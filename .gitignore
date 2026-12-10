@@ -29,3 +29,6 @@ Thumbs.db
 test-results/
 playwright-report/
 coverage/
+
+# Local dev data (Jellyfin fixture server, etc.)
+.dev/

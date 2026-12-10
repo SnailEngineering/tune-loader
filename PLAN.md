@@ -11,7 +11,7 @@ Working title: **Offline Syncer** (repo and internal name). The kids see the app
 - **Pi 400:** 32- vs 64-bit (`uname -m`) and OS release (`cat /etc/os-release`).
 - **HTTPS cert:** public CA (e.g. Let's Encrypt) or a private home CA; the latter needs the CA trusted on each computer (Q3).
 - **Update hosting** for a private repo: public releases repo vs `latest.json` on the home server (Q18, decide in Phase 6).
-- **Kid playlist permission** in Jellyfin 12.x (Q16, Phase 1 SDK check).
+- ~~**Kid playlist permission** in Jellyfin 12.x~~ **Resolved 2026-12-09:** a default non-admin 12.4 user can create playlists (verified by the dev fixture).
 
 Original prompt: you can reply "go with defaults", or override any item by its number.
 
@@ -584,7 +584,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **CI skeleton**: lint, typecheck and unit on ubuntu. Native-addon guard script. *Done when:* CI is green on a PR and the guard fails if a `.node` file is introduced. *(Workflow and guard written and verified locally; "green on a PR" pending until a GitHub remote exists.)*
 
 ### Phase 1: Jellyfin connect and browse
-- [ ] **Docker Jellyfin dev fixture**: `scripts/dev-jellyfin.sh` starts a container, runs the startup wizard via API, creates two restricted kid users with different library access, and generates a test music library with ffmpeg (FLAC/MP3/M4A, Unicode titles, multi-disc, compilation). *Done when:* one command gives a browsable server at localhost:8096.
+- [x] **Docker Jellyfin dev fixture**: `scripts/dev-jellyfin.sh` starts a container, runs the startup wizard via API, creates two restricted kid users with different library access, and generates a test music library with ffmpeg (FLAC/MP3/M4A, Unicode titles, multi-disc, compilation). *Done when:* one command gives a browsable server at localhost:8096.
 - [ ] **JellyfinService: connect** with `/System/Info/Public`, version gate and serverId. *Done when:* the app rejects a 10.11 fixture with a friendly "please update" message and accepts 12.4.
 - [ ] **HTTPS via `net.fetch`** (Q3): axios adapter for `@jellyfin/sdk` built on Electron `net.fetch`, plus the parent-mode CA-pin fallback. *Done when:* the app connects to a dev Jellyfin behind nginx with a cert from a throwaway private CA, (a) trusted in the OS/NSS store and (b) untrusted but pinned in the app; an unpinned untrusted cert shows a friendly "can't verify this server" message.
 - [ ] **UDP discovery as a hint only** on port 7359 with a 2 s timeout; prefer the server's Published Server URL, otherwise ask for the HTTPS address. *Done when:* a unit test passes using a fake UDP responder and the wizard never saves a plain `http://` discovered address without the parent confirming it.
