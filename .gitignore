@@ -2,11 +2,11 @@
 node_modules/
 
 # Build output
-dist/
-out/
-build/
-release/
-target/
+/dist/
+/out/
+/build/
+/release/
+/target/
 
 # Logs
 *.log
