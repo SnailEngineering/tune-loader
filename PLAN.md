@@ -53,7 +53,7 @@ You can reply "go with defaults", or override any item by its number.
 
 11. **Per-kid profiles?** How many kids, and roughly what ages (reading level)?
     *Why:* This sets how text-heavy the UI can be.
-    **ℹ️ Partial answer (2026-12-09): two kids.** Design for 2 profiles (the "Whose card?" screen is two big avatar buttons; still allow adding more later). Ages TBD.
+    **ℹ️ Partial answer (2026-12-09): two kids.** Design for 2 profiles (the "Whose card?" screen is two big avatar buttons; still allow adding more later). **Both kids can read**, so short labels (1–3 words) next to icons are fine and **search is a first-class tab** (on the Pi 400 they have a real keyboard; type-to-search with instant results and forgiving matching, e.g. ignore "the", accents and small typos). Keep cover art as the main way to browse for the younger kid; avoid paragraphs, jargon ("sync", "eject", "MB") and anything that needs reading to be safe.
     *Default:* 2 to 4 profiles. The UI is icon-first, with large text for early readers and no typing needed (search is optional).
 
 12. **How should sync treat what is already on the card?**
