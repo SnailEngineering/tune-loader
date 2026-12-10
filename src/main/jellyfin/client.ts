@@ -19,7 +19,7 @@ import type {
   SearchResults,
   Track,
 } from '@shared/library';
-import type { ContentSource } from '../sources/contentSource';
+import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { NetError, toNetError } from '../net/errors';
 import { isSupportedJellyfin, MIN_JELLYFIN_VERSION } from '../net/versions';
 import { toAlbum, toArtist, toPlaylist, toTrack } from './mapping';
@@ -321,22 +321,62 @@ export class JellyfinSource implements ContentSource {
     };
   }
 
-  async fetchCover(itemId: string, imageTag: string | undefined, size: number): Promise<Response> {
+  async fetchCover(
+    itemId: string,
+    imageTag: string | undefined,
+    size: number,
+    opts: { jpeg?: boolean; quality?: number; signal?: AbortSignal } = {},
+  ): Promise<Response> {
     const url = new URL(`${this.api.basePath}/Items/${encodeURIComponent(itemId)}/Images/Primary`);
     url.searchParams.set('fillWidth', String(size));
     url.searchParams.set('fillHeight', String(size));
-    url.searchParams.set('quality', '85');
+    url.searchParams.set('quality', String(opts.quality ?? 85));
+    if (opts.jpeg) url.searchParams.set('format', 'Jpg');
     if (imageTag) url.searchParams.set('tag', imageTag);
+    return this.authedGet(url, 'cover', opts.signal);
+  }
+
+  /**
+   * Original file via /Items/{id}/Download, or an MP3 transcode via /Audio/{id}/stream.mp3
+   * (PLAN §3.2). Transcodes have no reliable Content-Length.
+   */
+  async fetchAudio(trackId: string, req: AudioRequest, signal?: AbortSignal): Promise<Response> {
+    const id = encodeURIComponent(trackId);
+    if (!req.transcode)
+      return this.authedGet(
+        new URL(`${this.api.basePath}/Items/${id}/Download`),
+        'download',
+        signal,
+      );
+    const url = new URL(`${this.api.basePath}/Audio/${id}/stream.mp3`);
+    url.searchParams.set('static', 'false');
+    url.searchParams.set('audioCodec', 'mp3');
+    url.searchParams.set('audioBitRate', String(req.bitrate ?? 320_000));
+    url.searchParams.set('audioSampleRate', '44100');
+    url.searchParams.set('maxAudioChannels', '2');
+    return this.authedGet(url, 'transcode', signal);
+  }
+
+  private async authedGet(url: URL, what: string, signal?: AbortSignal): Promise<Response> {
     try {
       const res = await this.fetchImpl(url, {
         headers: { Authorization: this.api.authorizationHeader },
+        signal,
       });
-      if (!res.ok)
-        throw new NetError(
-          res.status === 404 ? 'not-found' : 'bad-response',
-          `cover ${res.status}`,
-          res.status,
-        );
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        const code =
+          res.status === 404
+            ? 'not-found'
+            : res.status === 401
+              ? 'unauthorized'
+              : res.status === 403
+                ? 'forbidden'
+                : res.status >= 500
+                  ? 'server-error'
+                  : 'bad-response';
+        throw new NetError(code, `${what} ${res.status}`, res.status);
+      }
       return res;
     } catch (err) {
       throw toNetError(err);

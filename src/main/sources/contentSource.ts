@@ -24,5 +24,18 @@ export interface ContentSource {
   playlistEntries(playlistId: string): Promise<PlaylistEntry[]>;
   search(term: string): Promise<SearchResults>;
   /** Fetch cover art bytes at roughly `size` px (never upscaled by the server on 12.x). */
-  fetchCover(itemId: string, imageTag: string | undefined, size: number): Promise<Response>;
+  fetchCover(
+    itemId: string,
+    imageTag: string | undefined,
+    size: number,
+    opts?: { jpeg?: boolean; quality?: number; signal?: AbortSignal },
+  ): Promise<Response>;
+  /** The track's audio: the original file, or a server transcode to MP3 (PLAN §5.3). */
+  fetchAudio(trackId: string, req: AudioRequest, signal?: AbortSignal): Promise<Response>;
+}
+
+export interface AudioRequest {
+  transcode: boolean;
+  /** Target bitrate for transcodes, bits/s. */
+  bitrate?: number;
 }

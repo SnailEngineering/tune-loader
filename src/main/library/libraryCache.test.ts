@@ -44,6 +44,7 @@ function fakeSource(): ContentSource & { online: boolean; albums: AlbumSummary[]
     playlistEntries: () => Promise.resolve([]),
     search: () => Promise.resolve({ artists: [], albums: [], tracks: [] }),
     fetchCover: () => offline() as Promise<Response>,
+    fetchAudio: () => offline() as Promise<Response>,
   };
   return src;
 }
