@@ -72,6 +72,10 @@ You can reply "go with defaults", or override any item by its number.
 9. **Audiobooks or audio plays (Hörspiele / kids' stories)?** Are they in a separate Jellyfin library?
    *Why:* Kids often love these. They need different folder layout and naming, and "resume position" isn't something we can control on the player.
    *Default:* Not in the MVP, but the design allows extra library types. Phase 7 item.
+   **✅ Decided (2026-12-09): future feature, sourced from Audiobookshelf (not Jellyfin).** Not in the MVP, but the MVP is built so a second server type can plug in later:
+   - **Source abstraction from day one:** the library, download and sync code talks to a `ContentSource` interface (browse items, get cover, list files with sizes/formats, download a file, check access). `JellyfinSource` is the only MVP implementation; `AudiobookshelfSource` comes later. The card manifest records `source` (`jellyfin` | `audiobookshelf`) and the source's server ID per item, so music and audiobooks can share one card.
+   - **Audiobookshelf specifics to design for later** (verify against the ABS API docs when we get there): its own login and token per kid (ABS has per-user library access, like Jellyfin), library/item listing, per-file download and cover endpoints. Books are often `.m4b` or many-part MP3s with chapters; whether the Y2 plays `.m4b` and keeps chapters is unknown, so the likely plan is server- or locally-transcoded MP3 split per chapter into `Audiobooks/<Author>/<Title>/NN - <Chapter>.mp3`.
+   - **Resume position** lives on the player and can't be synced back; the app doesn't try.
 
 10. **Which libraries, genres or albums may kids see?**
     **✅ Decided (2026-12-09): Jellyfin decides, the app adds no filtering of its own.** You set up kid restrictions in Jellyfin (library access, parental rating, blocked tags), and the app shows exactly what the signed-in Jellyfin account can see. No local hide lists. The first-run wizard's policy check warns if the account can't download or transcode audio, so a misconfigured account is caught early.
@@ -178,6 +182,7 @@ Why:
 |  AppController (lifecycle, windows, IPC router, single-instance lock)          |
 |  SettingsStore      userData/settings.json (server URL, profiles, PIN hash)    |
 |  SecretStore        tokens via safeStorage (fallback: obfuscated + warning)    |
+|  ContentSource      interface; JellyfinSource now, AudiobookshelfSource later |
 |  JellyfinService    @jellyfin/sdk wrapper, auth, discovery, retries            |
 |  LibraryCache       userData/cache/<serverId>/library.json + images/           |
 |  ImageProtocol      custom protocol "jfimg://" -> disk cache -> Jellyfin       |
@@ -561,6 +566,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **UDP discovery as a hint only** on port 7359 with a 2 s timeout; prefer the server's Published Server URL, otherwise ask for the HTTPS address. *Done when:* a unit test passes using a fake UDP responder and the wizard never saves a plain `http://` discovered address without the parent confirming it.
 - [ ] **Login via AuthenticateByName** with token stored via safeStorage. *Done when:* restarting the app stays logged in, and a bad password shows a friendly error.
 - [ ] **Per-profile Jellyfin accounts** (Q2): one token per kid profile, the active account follows the inserted card, library cache keyed by userId. *Done when:* with the two dev-fixture kid users, inserting kid A's card shows only A's libraries, swapping to kid B's card shows only B's, and neither token reaches the renderer.
+- [ ] **`ContentSource` interface** (Q9) with `JellyfinSource` as its first implementation; library, planner and downloader depend only on the interface, and manifest items carry `source` + server ID. *Done when:* a fake second source in tests can feed albums through the planner with no Jellyfin-specific code involved.
 - [ ] **Verify the SDK against Jellyfin 12.4**: check `@jellyfin/sdk` 1.0.x covers every endpoint we use with non-obsolete parameters; if not, generate a typed client from the 12.4 `/api-docs/openapi.json`. *Done when:* a typecheck plus an integration test against the 12.4 container pass for every call in §3.2.
 - [ ] **Quick Connect login** (`POST /QuickConnect/Initiate` only). *Done when:* the parent approves the code in the Jellyfin web UI and the app logs in.
 - [ ] **Policy check** through `/Users/Me` for download and transcode permissions. *Done when:* the wizard shows a specific fix-it message when either is disabled.
@@ -652,7 +658,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### Phase 7: Nice-to-haves
 - [ ] **Song preview** (tap to listen, streamed via `/Audio/{id}/universal`). *Done when:* a 30 s preview plays on all OSes including a Pi.
-- [ ] **Audiobooks / audio plays library support** with its own layout preset. *Done when:* an audiobook library syncs into `Audiobooks/<Author>/<Title>/` with chapter order preserved.
+- [ ] **Audiobookshelf support** (Q9): `AudiobookshelfSource` (login per kid, libraries, items, covers, file download), an "Audiobooks" tab in the kid UI, and an audiobook layout preset. First test whether the Y2 plays `.m4b` with chapters; if not, transcode to MP3 per chapter (needs the local ffmpeg item). *Done when:* a kid can put a book from Audiobookshelf on the same card as their music and it plays on the Y2 in `Audiobooks/<Author>/<Title>/` with chapters in order.
 - [ ] **Local ffmpeg fallback** (system ffmpeg on Linux, `ffmpeg-static` elsewhere). *Done when:* sync works with the server transcode policy disabled.
 - [ ] **"Sort my card" tool** (FATSort-style: rewrite directory order for existing folders). *Done when:* a card with scrambled order plays correctly after the tool runs.
 - [ ] **Per-track picking UX** (select single songs). *Done when:* a kid can put 3 songs from an album on the card and the meter is accurate.
