@@ -1,0 +1,23 @@
+:root {
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 20px;
+  color: #1b1b1f;
+  background: #fff8e7;
+}
+body {
+  margin: 0;
+}
+.hello {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+.muted {
+  opacity: 0.6;
+}

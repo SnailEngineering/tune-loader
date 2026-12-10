@@ -576,8 +576,8 @@ Staging also means a slow or failed transcode never leaves half-written files on
 ### Phase 0: Decisions and scaffolding
 - [x] **Record answers to the open questions** in `docs/DECISIONS.md`. *Done when:* every Q1–Q23 has a chosen answer, even if it's the default.
 - [ ] **Innioasis Y2 hands-on check** (Q6 unknowns): note the card's filesystem as shipped/formatted by the Y2; plug the Y2 in over USB and see if it mounts as a drive (mass storage) or MTP; copy 3 tagged MP3s in reversed write order and see how it sorts; check that a VBR MP3 shows the right length and seeks correctly; test a 1000 px vs 500 px embedded cover; import a hand-made relative-path `.m3u`. *Done when:* `presets/innioasis-y2.json` is updated with the findings and Q6's "still unknown" list is resolved.
-- [ ] **Scaffold the Electron + electron-vite + React + TS project** with strict TS, ESLint, Prettier and Vitest. *Done when:* `npm run dev` opens a window that says "Hello", and `npm test` runs one passing test.
-- [ ] **Security baseline:** contextIsolation, sandbox, CSP, preload with a typed `window.api`, single-instance lock. *Done when:* the renderer can't `require`, and a typed IPC ping-pong test passes.
+- [x] **Scaffold the Electron + electron-vite + React + TS project** with strict TS, ESLint, Prettier and Vitest. *Done when:* `npm run dev` opens a window that says "Hello", and `npm test` runs one passing test.
+- [x] **Security baseline:** contextIsolation, sandbox, CSP, preload with a typed `window.api`, single-instance lock. *Done when:* the renderer can't `require`, and a typed IPC ping-pong test passes.
 - [ ] **Shared types package** (`src/shared/`): IPC contract types, zod schemas for settings and manifest. *Done when:* main and renderer import the same types and schema tests pass.
 - [ ] **Persistence utility** `atomicWriteJson(path, data)` (tmp, fsync, rename) and `readJsonWithFallback`. *Done when:* unit tests cover a crash between steps (simulated) and recovery from `.bak`.
 - [ ] **Logging** with electron-log (rotation) and an IPC log bridge. *Done when:* main and renderer logs land in `userData/logs`.
