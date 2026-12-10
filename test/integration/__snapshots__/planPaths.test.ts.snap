@@ -1,0 +1,85 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`card paths for the fixture library (Y2, very basic, ASCII) > generic, ASCII only 1`] = `
+[
+  "Music/Grown Up Band/Morning Coffee (2016)/01 - Espresso.mp3",
+  "Music/Grown Up Band/Morning Coffee (2016)/02 - Latte.mp3",
+  "Music/Lion Pride/The Lion Story (1994)/01 - Circle of Friends.mp3",
+  "Music/Lion Pride/The Lion Story (1994)/02 - Roar Loud.mp3",
+  "Music/Lion Pride/The Lion Story (1994)/03 - Savannah Sunset.mp3",
+  "Music/Nandu Uenicode/Cafe Senor_ Ca Va_ (2020)/01 - Que Tal_ _ Si_.mp3",
+  "Music/Nandu Uenicode/Cafe Senor_ Ca Va_ (2020)/02 - Ueber _Cool_ _Song_.mp3",
+  "Music/Nandu Uenicode/Cafe Senor_ Ca Va_ (2020)/03 - CON.mp3",
+  "Music/Nandu Uenicode/Cafe Senor_ Ca Va_ (2020)/04 - Trailing dot.mp3",
+  "Music/Nandu Uenicode/Cafe Senor_ Ca Va_ (2020)/05 - A Very Long Title That Goes On And On And On Well Past.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/01 - Good Morning Sun.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/02 - Jump Around.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/03 - Rainy Day Dance.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/04 - Goodnight Moon.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/1-01 - Disc One Opener.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/1-02 - Disc One Closer.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/2-01 - Disc Two Opener.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/2-02 - Disc Two Closer.mp3",
+  "Music/Unknown Artist/Late Night (2015)/01 - Quiet Jazz.mp3",
+  "Music/Unknown Artist/Late Night (2015)/02 - Slow Blues.mp3",
+  "Music/Various Artists/Kids Party Mix (2021)/01 - Party Starter.mp3",
+  "Music/Various Artists/Kids Party Mix (2021)/02 - Silly Song.mp3",
+  "Music/Various Artists/Kids Party Mix (2021)/03 - Freeze Dance.mp3",
+]
+`;
+
+exports[`card paths for the fixture library (Y2, very basic, ASCII) > innioasis-y2 1`] = `
+[
+  "Music/Grown Up Band/Morning Coffee (2016)/01 - Espresso.mp3",
+  "Music/Grown Up Band/Morning Coffee (2016)/02 - Latte.mp3",
+  "Music/Lion Pride/The Lion Story (1994)/01 - Circle of Friends.mp3",
+  "Music/Lion Pride/The Lion Story (1994)/02 - Roar Loud.mp3",
+  "Music/Lion Pride/The Lion Story (1994)/03 - Savannah Sunset.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/01 - Good Morning Sun.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/02 - Jump Around.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/03 - Rainy Day Dance.mp3",
+  "Music/Sunny Band/Happy Songs (2019)/04 - Goodnight Moon.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/1-01 - Disc One Opener.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/1-02 - Disc One Closer.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/2-01 - Disc Two Opener.mp3",
+  "Music/Twin Drums/Double Trouble (2018)/2-02 - Disc Two Closer.mp3",
+  "Music/Unknown Artist/Late Night (2015)/01 - Quiet Jazz.mp3",
+  "Music/Unknown Artist/Late Night (2015)/02 - Slow Blues.mp3",
+  "Music/Various Artists/Kids Party Mix (2021)/01 - Party Starter.mp3",
+  "Music/Various Artists/Kids Party Mix (2021)/02 - Silly Song.mp3",
+  "Music/Various Artists/Kids Party Mix (2021)/03 - Freeze Dance.mp3",
+  "Music/Ñandú Ünïcode/Café Señor_ Ça Va_ (2020)/01 - Qué Tal_ _ Sí_.mp3",
+  "Music/Ñandú Ünïcode/Café Señor_ Ça Va_ (2020)/02 - Über _Cool_ _Song_.mp3",
+  "Music/Ñandú Ünïcode/Café Señor_ Ça Va_ (2020)/03 - CON.mp3",
+  "Music/Ñandú Ünïcode/Café Señor_ Ça Va_ (2020)/04 - Trailing dot.mp3",
+  "Music/Ñandú Ünïcode/Café Señor_ Ça Va_ (2020)/05 - A Very Long Title That Goes On And On And On Well Past.mp3",
+]
+`;
+
+exports[`card paths for the fixture library (Y2, very basic, ASCII) > very-basic (flat) 1`] = `
+[
+  "Music/Grown Up Band - Morning Coffee/01 - Espresso.mp3",
+  "Music/Grown Up Band - Morning Coffee/02 - Latte.mp3",
+  "Music/Lion Pride - The Lion Story/01 - Circle of Friends.mp3",
+  "Music/Lion Pride - The Lion Story/02 - Roar Loud.mp3",
+  "Music/Lion Pride - The Lion Story/03 - Savannah Sunset.mp3",
+  "Music/Nandu Uenicode - Cafe Senor_ Ca Va_/01 - Que Tal_ _ Si_.mp3",
+  "Music/Nandu Uenicode - Cafe Senor_ Ca Va_/02 - Ueber _Cool_ _Song_.mp3",
+  "Music/Nandu Uenicode - Cafe Senor_ Ca Va_/03 - CON.mp3",
+  "Music/Nandu Uenicode - Cafe Senor_ Ca Va_/04 - Trailing dot.mp3",
+  "Music/Nandu Uenicode - Cafe Senor_ Ca Va_/05 - A Very Long Title That Goes On And On And On Well Past.mp3",
+  "Music/Sunny Band - Happy Songs/01 - Good Morning Sun.mp3",
+  "Music/Sunny Band - Happy Songs/02 - Jump Around.mp3",
+  "Music/Sunny Band - Happy Songs/03 - Rainy Day Dance.mp3",
+  "Music/Sunny Band - Happy Songs/04 - Goodnight Moon.mp3",
+  "Music/Twin Drums - Double Trouble/1-01 - Disc One Opener.mp3",
+  "Music/Twin Drums - Double Trouble/1-02 - Disc One Closer.mp3",
+  "Music/Twin Drums - Double Trouble/2-01 - Disc Two Opener.mp3",
+  "Music/Twin Drums - Double Trouble/2-02 - Disc Two Closer.mp3",
+  "Music/Unknown Artist - Late Night/01 - Quiet Jazz.mp3",
+  "Music/Unknown Artist - Late Night/02 - Slow Blues.mp3",
+  "Music/Various Artists - Kids Party Mix/01 - Party Starter.mp3",
+  "Music/Various Artists - Kids Party Mix/02 - Silly Song.mp3",
+  "Music/Various Artists - Kids Party Mix/03 - Freeze Dance.mp3",
+]
+`;
