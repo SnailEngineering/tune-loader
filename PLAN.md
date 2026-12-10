@@ -1,6 +1,6 @@
 # Offline Syncer: Implementation Plan
 
-Working title: **Offline Syncer** (the kids see a friendlier name, see Q20). This is a cross-platform desktop app. Kids use it to browse the family Jellyfin music library and copy what they pick onto a microSD card or USB MP3 player.
+Working title: **Offline Syncer** (repo and internal name). The kids see the app as **Tune Loader** (Q20). This is a cross-platform desktop app. Kids use it to browse the family Jellyfin music library and copy what they pick onto a microSD card or USB MP3 player.
 
 ---
 
@@ -119,6 +119,7 @@ You can reply "go with defaults", or override any item by its number.
 
 20. **App name, language(s) and theme?**
     *Default:* The kids see the name "Music Card" (you can rename it). English UI that is translation-ready (i18n keys from day one), with German as a likely second language if needed. Bright, high-contrast theme.
+    **✅ Decided (2026-12-09): the app is called "Tune Loader"** (for now; the name lives in one place, `productName` plus an i18n key, so it's easy to change). The repo and internal IDs stay `offline-syncer`. Theme: the default above (bright, high-contrast, each kid's color through their screens) until we do the design-system step in Phase 4.
 
 21. **Same computer for all kids, or several computers?**
     *Why:* Settings live per computer, but the card carries the kid's identity and choices.
@@ -363,7 +364,7 @@ Write-confinement rules:
   .offline-syncer/
     manifest.json
     manifest.bak.json
-    README.txt                     ("This card is managed by Music Card. Don't delete this folder.")
+    README.txt                     ("This card is managed by Tune Loader. Don't delete this folder.")
 ```
 
 - "Various Artists" compilations go under `Music/Various Artists/<Album>/` with the track artist in the ID3 tag.
