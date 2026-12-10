@@ -1,9 +1,14 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { registerIpcHandlers } from './ipc/handlers';
+import { initLogging } from './logging';
 import { hardenSession, hardenWindow } from './security';
 
-const devServerUrl = process.env['ELECTRON_RENDERER_URL'] ?? null;
+const devServerUrl = process.env['ELECTRON_RENDERER_URL'] || null;
+
+// Tests and side-by-side dev profiles can point userData somewhere disposable.
+const userDataOverride = process.env['TUNE_LOADER_USER_DATA'];
+if (userDataOverride) app.setPath('userData', userDataOverride);
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -48,6 +53,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+    const log = initLogging();
+    log.info(`Tune Loader ${app.getVersion()} starting on ${process.platform}/${process.arch}`);
+    const rendererLog = log.scope('renderer');
     hardenSession(session.defaultSession);
     registerIpcHandlers(ipcMain, {
       appInfo: () => ({
@@ -56,6 +64,7 @@ if (!app.requestSingleInstanceLock()) {
         platform: process.platform,
         arch: process.arch,
       }),
+      log: (level, message) => rendererLog[level](message),
     });
     mainWindow = createMainWindow();
 
