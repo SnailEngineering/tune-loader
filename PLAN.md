@@ -15,6 +15,12 @@ You can reply "go with defaults", or override any item by its number.
 2. **Auth model: one shared Jellyfin account, or one Jellyfin user per kid?**
    *Why:* Jellyfin's per-user policy (allowed libraries, max parental rating, blocked tags, download permission) is the most robust parental control. The server enforces it, not our app.
    *Default:* One restricted Jellyfin user called **"kids"**. It sees only the music libraries you choose and has "Allow media downloading" and "Allow audio transcoding" turned on. **Kid profiles live locally in the app** (name, avatar, color) and each one owns cards. A profile can optionally get its own Jellyfin user later.
+   **✅ Decided (2026-12-09): one Jellyfin user per kid.** Each kid profile is bound to its own restricted Jellyfin account (different rules for each kid, separate favorites and playlists). Consequences:
+   - The wizard signs in **once per kid** (Quick Connect code or username/password, entered by the parent) and stores one token per profile. Kids never type passwords.
+   - A card belongs to a profile, so inserting a card selects that kid's Jellyfin account automatically. Browse, search, playlists and favorites all use that kid's token. Switching cards switches accounts.
+   - Library cache is **per Jellyfin user**: `userData/cache/<serverId>/<userId>/library.json`. The image cache stays shared (images aren't user-restricted once the item is visible).
+   - The manifest records `ownerProfileId` and `jellyfinUserId`. On sync, any manifest item the current kid's account can no longer see (restrictions tightened) is shown as "not available any more"; it stays on the card until removed, and is never re-downloaded.
+   - Phase 7 "Favorites" shelf becomes more useful (each kid's own Jellyfin favorites).
 
 3. **Is the server reachable only on the home LAN? Is it HTTP or HTTPS (self-signed)?**
    *Why:* This drives discovery, certificate handling and the offline behavior.
@@ -206,7 +212,7 @@ Do not use the `api_key` query parameter or the `X-Emby-Token` header, since 10.
 |---|---|---|
 | Settings (server URL, serverId, profiles, layout/transcode options, PIN scrypt hash, trusted cert fingerprint, trusted drives) | `app.getPath('userData')/settings.json` | JSON with a zod schema, atomic write (write tmp, fsync, rename) |
 | Tokens | `userData/secrets.json`, encrypted with `safeStorage` | On Linux without a keyring (common on Pi), `safeStorage` falls back to `basic_text`. We log a warning and accept that risk, since it's a LAN media token. |
-| Library cache | `userData/cache/<serverId>/library.json` | Artists and albums (no MediaSources). Tracks are fetched per album on demand and cached in `albums/<id>.json`. |
+| Library cache | `userData/cache/<serverId>/<userId>/library.json` (one per kid account, Q2) | Artists and albums (no MediaSources). Tracks are fetched per album on demand and cached in `albums/<id>.json`. |
 | Image cache | `userData/cache/<serverId>/images/<id>-<tag>-<w>.jpg` | LRU-capped at about 300 MB |
 | Staging (downloads before card write) | `userData/staging/<cardId>/` | Cleared after each album is committed. The startup sweep deletes leftovers. |
 | Card state | `<card>/.offline-syncer/manifest.json` (+ `manifest.bak.json`) | See §5.7 |
@@ -494,7 +500,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 | User policy disallows download or transcode | Sync fails | Policy check in the setup wizard with exact instructions. Fallback `/Audio/{id}/stream?static=true` for originals |
 | Electron is too heavy on a Pi 3 or 32-bit | Sluggish UI | Pi lite mode (no animations, smaller thumbnails 200 px, a stricter virtualization window). Document Pi 4 or newer. Tauri stays a fallback |
 | Native-module creep breaks armv7 builds | ARM releases blocked | A CI guard against `.node` files, and pure-JS dependencies only |
-| `safeStorage` without a keyring on Pi | Token stored weakly | Accept it for a LAN media token, log a warning, and use a restricted "kids" Jellyfin user (least privilege) |
+| `safeStorage` without a keyring on Pi | Token stored weakly | Accept it for a LAN media token, log a warning, and use restricted per-kid Jellyfin users (least privilege) |
 | Card pulled mid-write, card corruption | Partial files, bad manifest | Journal, fsync, size verify, manifest `.tmp`/`.bak` plus a `userData` backup, auto-resume, never `.part` renames on the card |
 | macOS `._` files and Spotlight on the card | Ghost tracks on the player | `.metadata_never_index` and cleanup of `._*` next to owned files |
 | Windows eject unreliable | Kid pulls the card before the flush | fsync per file plus a final flush, so pulling after "Done" is safe even if eject fails. The message stays friendly |
@@ -518,10 +524,11 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **CI skeleton**: lint, typecheck and unit on ubuntu. Native-addon guard script. *Done when:* CI is green on a PR and the guard fails if a `.node` file is introduced.
 
 ### Phase 1: Jellyfin connect and browse
-- [ ] **Docker Jellyfin dev fixture**: `scripts/dev-jellyfin.sh` starts a container, runs the startup wizard via API, creates the "kids" user, and generates a test music library with ffmpeg (FLAC/MP3/M4A, Unicode titles, multi-disc, compilation). *Done when:* one command gives a browsable server at localhost:8096.
+- [ ] **Docker Jellyfin dev fixture**: `scripts/dev-jellyfin.sh` starts a container, runs the startup wizard via API, creates two restricted kid users with different library access, and generates a test music library with ffmpeg (FLAC/MP3/M4A, Unicode titles, multi-disc, compilation). *Done when:* one command gives a browsable server at localhost:8096.
 - [ ] **JellyfinService: connect** with `/System/Info/Public`, version gate and serverId. *Done when:* the app rejects a 10.8 fixture with a friendly message and accepts 10.10.
 - [ ] **UDP discovery** on port 7359 with a 2 s timeout. *Done when:* the dev server is found on the LAN (manual test) and a unit test passes using a fake UDP responder.
 - [ ] **Login via AuthenticateByName** with token stored via safeStorage. *Done when:* restarting the app stays logged in, and a bad password shows a friendly error.
+- [ ] **Per-profile Jellyfin accounts** (Q2): one token per kid profile, the active account follows the inserted card, library cache keyed by userId. *Done when:* with the two dev-fixture kid users, inserting kid A's card shows only A's libraries, swapping to kid B's card shows only B's, and neither token reaches the renderer.
 - [ ] **Quick Connect login.** *Done when:* the parent approves the code in the Jellyfin web UI and the app logs in.
 - [ ] **Policy check** through `/Users/Me` for download and transcode permissions. *Done when:* the wizard shows a specific fix-it message when either is disabled.
 - [ ] **Library fetch**: views (music only), album artists, all albums, written to the `library.json` cache. *Done when:* a cold fetch of 500 fixture albums takes under 3 s and a warm start renders from cache with no network.
@@ -603,7 +610,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Pi 32-bit armv7l `.deb`** (best effort). *Done when:* it installs and completes one sync, or limitations are documented.
 - [ ] **Pi lite mode** auto-suggested on ARM with 2 GB RAM or less. *Done when:* the toggle disables animations and reduces thumbnail size, and scrolling 500 albums is acceptable on a Pi 4 2 GB.
 - [ ] **Auto-update** (electron-updater) for NSIS, AppImage and DMG (if signed), plus an update banner for `.deb`. *Done when:* v0.1.0 updates to v0.1.1 on Windows and AppImage.
-- [ ] **INSTALL.md** for each OS, including Jellyfin user setup steps (kids user, library access, download and transcode permissions, Quick Connect). *Done when:* a second adult sets everything up from the doc alone.
+- [ ] **INSTALL.md** for each OS, including Jellyfin user setup steps (one restricted user per kid, library access, parental rating, download and transcode permissions, Quick Connect). *Done when:* a second adult sets everything up from the doc alone.
 - [ ] **Optional signing** (Apple notarization, Azure Trusted Signing), wired up but disabled without secrets. *Done when:* builds succeed both with and without secrets.
 
 ### Phase 7: Nice-to-haves
