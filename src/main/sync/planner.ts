@@ -1,0 +1,150 @@
+import type { Track } from '@shared/library';
+import type { ManifestFile } from '@shared/schemas/manifest';
+import { availableBytes, estimateTrackBytes } from './estimate';
+import { planAlbumPaths, pathState } from './paths';
+import type { PlayerPreset } from './presets';
+import { decideOutput, type OutputDecision } from './transcode';
+
+/**
+ * The sync planner (PLAN §5.4): a pure function from desired state + manifest + card scan to
+ * the operations that make the card match. Re-running after a completed sync yields no adds
+ * and no deletes.
+ */
+
+export interface DesiredSelection {
+  /** `selectionKey(...)` */
+  key: string;
+  /** Tracks in play order. */
+  tracks: Track[];
+}
+
+export interface PlannedAdd {
+  track: Track;
+  path: string;
+  output: OutputDecision;
+  ownedBy: string[];
+  estimatedBytes: number;
+  /** True when replacing our own file that went missing or changed size. */
+  readd: boolean;
+}
+
+export interface SyncPlan {
+  /** Our files no longer wanted; size matched, safe to delete. */
+  deletes: ManifestFile[];
+  /** Manifest entries to drop without touching the card (already gone, or changed by someone). */
+  forgets: ManifestFile[];
+  /** Files that stay, with ownedBy updated. */
+  keeps: ManifestFile[];
+  /** In write order: album by album, in selection order. */
+  adds: PlannedAdd[];
+  bytesToAdd: number;
+  bytesFreed: number;
+}
+
+export interface PlanInput {
+  desired: DesiredSelection[];
+  manifestFiles: ManifestFile[];
+  /** Every file on the card: card-relative path → size. */
+  card: Map<string, number>;
+  preset: PlayerPreset;
+  asciiOnly: boolean;
+  musicRoot: string;
+  bitrate: number;
+  cluster: number;
+}
+
+export function plan(input: PlanInput): SyncPlan {
+  const { preset: p } = input;
+
+  // Desired tracks, deduped, with the union of selections that want them; first-seen order.
+  const wanted = new Map<string, { track: Track; ownedBy: string[] }>();
+  for (const sel of input.desired) {
+    for (const track of sel.tracks) {
+      const w = wanted.get(track.id);
+      if (w) {
+        if (!w.ownedBy.includes(sel.key)) w.ownedBy.push(sel.key);
+      } else wanted.set(track.id, { track, ownedBy: [sel.key] });
+    }
+  }
+
+  const deletes: ManifestFile[] = [];
+  const forgets: ManifestFile[] = [];
+  const keeps: ManifestFile[] = [];
+  const readd = new Map<string, ManifestFile>();
+  const kept = new Set<string>();
+
+  for (const f of input.manifestFiles) {
+    const onCard = input.card.get(f.path);
+    const w = wanted.get(f.itemId);
+    if (!w) {
+      if (onCard === f.size) deletes.push(f);
+      else forgets.push(f);
+      continue;
+    }
+    if (onCard === f.size && !kept.has(f.itemId)) {
+      keeps.push({ ...f, ownedBy: [...w.ownedBy] });
+      kept.add(f.itemId);
+    } else if (!kept.has(f.itemId) && !readd.has(f.itemId)) {
+      readd.set(f.itemId, f);
+    } else {
+      forgets.push(f); // duplicate manifest entry for the same item
+    }
+  }
+
+  // Paths: kept and re-added files keep their path; new tracks get fresh ones, album by album.
+  const state = pathState(
+    input.musicRoot,
+    input.manifestFiles.filter((f) => kept.has(f.itemId) || readd.has(f.itemId)),
+    [...input.card.keys()],
+  );
+  const albums = new Map<string, Track[]>();
+  for (const { track } of wanted.values()) {
+    if (kept.has(track.id)) continue;
+    const list = albums.get(track.albumId) ?? [];
+    list.push(track);
+    albums.set(track.albumId, list);
+  }
+
+  const adds: PlannedAdd[] = [];
+  for (const tracks of albums.values()) {
+    const outputs = new Map(tracks.map((t) => [t.id, decideOutput(t, p, input.bitrate)]));
+    const paths = planAlbumPaths(tracks, (t) => outputs.get(t.id)!.ext, p, input.asciiOnly, state);
+    for (const t of tracks) {
+      const output = outputs.get(t.id)!;
+      adds.push({
+        track: t,
+        path: paths.get(t.id)!,
+        output,
+        ownedBy: [...wanted.get(t.id)!.ownedBy],
+        estimatedBytes: estimateTrackBytes(t, output, {
+          cluster: input.cluster,
+          withArt: p.artPx > 0,
+        }),
+        readd: readd.has(t.id),
+      });
+    }
+  }
+
+  return {
+    deletes,
+    forgets,
+    keeps,
+    adds,
+    bytesToAdd: adds.reduce((n, a) => n + a.estimatedBytes, 0),
+    bytesFreed: deletes.reduce((n, f) => n + f.size, 0),
+  };
+}
+
+/** Does the plan fit? (PLAN §5.8: refuse to start if not.) */
+export function fits(
+  planned: SyncPlan,
+  card: { freeBytes: number; sizeBytes: number },
+): { fits: boolean; shortBy: number } {
+  const avail = availableBytes({
+    freeBytes: card.freeBytes,
+    cardBytes: card.sizeBytes,
+    freedByDeletes: planned.bytesFreed,
+  });
+  const shortBy = Math.max(0, planned.bytesToAdd - avail);
+  return { fits: shortBy === 0, shortBy };
+}

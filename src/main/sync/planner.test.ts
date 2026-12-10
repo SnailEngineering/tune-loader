@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import type { Track } from '@shared/library';
+import type { ManifestFile } from '@shared/schemas/manifest';
+import { fits, plan, type PlanInput } from './planner';
+import { PRESETS } from './presets';
+
+const track = (id: string, albumId = 'alb1', n = 1): Track => ({
+  source: 'jellyfin',
+  serverId: 's',
+  id,
+  albumId,
+  album: albumId === 'alb1' ? 'Happy Songs' : 'Lion Story',
+  name: `Song ${id}`,
+  artists: ['Band'],
+  albumArtist: 'Band',
+  trackNumber: n,
+  genres: [],
+  durationMs: 100_000,
+  file: { container: 'mp3', codec: 'mp3', bitrate: 320_000, sizeBytes: 4_000_000 },
+});
+
+const file = (
+  itemId: string,
+  path: string,
+  size: number,
+  ownedBy = ['sel:A'],
+  albumId = 'alb1',
+): ManifestFile => ({
+  path,
+  source: 'jellyfin',
+  serverId: 's',
+  itemId,
+  albumId,
+  ownedBy,
+  size,
+  origin: { container: 'mp3' },
+  output: { codec: 'mp3', transcoded: false },
+  writtenAt: '2026-12-09T00:00:00.000Z',
+});
+
+const base = (over: Partial<PlanInput>): PlanInput => ({
+  desired: [],
+  manifestFiles: [],
+  card: new Map(),
+  preset: PRESETS['innioasis-y2']!,
+  asciiOnly: false,
+  musicRoot: 'Music',
+  bitrate: 320_000,
+  cluster: 32768,
+  ...over,
+});
+
+const A1 = 'Music/Band/Happy Songs/01 - Song a1.mp3';
+const A2 = 'Music/Band/Happy Songs/02 - Song a2.mp3';
+
+describe('plan (PLAN §5.4)', () => {
+  it('adds everything to an empty card, album by album in selection order', () => {
+    const p = plan(
+      base({
+        desired: [
+          { key: 'sel:B', tracks: [track('b1', 'alb2')] },
+          { key: 'sel:A', tracks: [track('a1'), track('a2', 'alb1', 2)] },
+        ],
+      }),
+    );
+    expect(p.adds.map((a) => a.track.id)).toEqual(['b1', 'a1', 'a2']);
+    expect(p.adds.map((a) => a.path)).toEqual(['Music/Band/Lion Story/01 - Song b1.mp3', A1, A2]);
+    expect(p.deletes).toEqual([]);
+    expect(p.bytesToAdd).toBeGreaterThan(3 * 4_000_000);
+  });
+
+  it('keeps present files: re-running a completed sync is a no-op', () => {
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:A', tracks: [track('a1'), track('a2', 'alb1', 2)] }],
+        manifestFiles: [file('a1', A1, 100), file('a2', A2, 200)],
+        card: new Map([
+          [A1, 100],
+          [A2, 200],
+        ]),
+      }),
+    );
+    expect(p.adds).toEqual([]);
+    expect(p.deletes).toEqual([]);
+    expect(p.keeps.map((k) => k.itemId)).toEqual(['a1', 'a2']);
+  });
+
+  it('re-adds a file the kid deleted on the player, at the same path', () => {
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:A', tracks: [track('a1')] }],
+        manifestFiles: [file('a1', A1, 100)],
+        card: new Map(),
+      }),
+    );
+    expect(p.adds).toMatchObject([{ path: A1, readd: true }]);
+  });
+
+  it('re-adds a file whose size changed (corruption)', () => {
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:A', tracks: [track('a1')] }],
+        manifestFiles: [file('a1', A1, 100)],
+        card: new Map([[A1, 50]]),
+      }),
+    );
+    expect(p.adds).toMatchObject([{ path: A1, readd: true }]);
+  });
+
+  it('deletes unwanted files only when the size still matches; otherwise forgets them', () => {
+    const p = plan(
+      base({
+        manifestFiles: [file('a1', A1, 100), file('a2', A2, 200)],
+        card: new Map([
+          [A1, 100],
+          [A2, 999],
+        ]),
+      }),
+    );
+    expect(p.deletes.map((d) => d.itemId)).toEqual(['a1']);
+    expect(p.forgets.map((d) => d.itemId)).toEqual(['a2']);
+    expect(p.bytesFreed).toBe(100);
+  });
+
+  it('never overwrites a foreign file at the planned path', () => {
+    const p = plan(
+      base({ desired: [{ key: 'sel:A', tracks: [track('a1')] }], card: new Map([[A1, 5]]) }),
+    );
+    expect(p.adds[0]!.path).not.toBe(A1);
+    expect(p.adds[0]!.path).toBe('Music/Band/Happy Songs (2)/01 - Song a1.mp3');
+  });
+
+  it('a track shared by an album and a playlist is written once, owned by both', () => {
+    const t = track('a1');
+    const p = plan(
+      base({
+        desired: [
+          { key: 'sel:A', tracks: [t] },
+          { key: 'sel:P', tracks: [t] },
+        ],
+      }),
+    );
+    expect(p.adds).toHaveLength(1);
+    expect(p.adds[0]!.ownedBy).toEqual(['sel:A', 'sel:P']);
+  });
+
+  it('removing the album keeps a track the playlist still needs', () => {
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:P', tracks: [track('a1')] }],
+        manifestFiles: [file('a1', A1, 100, ['sel:A', 'sel:P']), file('a2', A2, 200, ['sel:A'])],
+        card: new Map([
+          [A1, 100],
+          [A2, 200],
+        ]),
+      }),
+    );
+    expect(p.keeps).toMatchObject([{ itemId: 'a1', ownedBy: ['sel:P'] }]);
+    expect(p.deletes.map((d) => d.itemId)).toEqual(['a2']);
+  });
+
+  it('new tracks of a partly synced album go into its existing folder', () => {
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:A', tracks: [track('a1'), track('a2', 'alb1', 2)] }],
+        manifestFiles: [file('a1', 'Music/Renamed/Old/01 - x.mp3', 100)],
+        card: new Map([['Music/Renamed/Old/01 - x.mp3', 100]]),
+      }),
+    );
+    expect(p.adds.map((a) => a.path)).toEqual(['Music/Renamed/Old/02 - Song a2.mp3']);
+  });
+
+  it('fits() refuses plans bigger than free space + deletes − margin', () => {
+    const p = plan(base({ desired: [{ key: 'sel:A', tracks: [track('a1')] }] }));
+    expect(fits(p, { freeBytes: 1e9, sizeBytes: 2e9 }).fits).toBe(true);
+    const tight = fits(p, { freeBytes: 64 * 1024 * 1024, sizeBytes: 2e9 });
+    expect(tight.fits).toBe(false);
+    expect(tight.shortBy).toBeGreaterThan(0);
+  });
+});
