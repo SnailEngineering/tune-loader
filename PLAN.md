@@ -115,10 +115,12 @@ You can reply "go with defaults", or override any item by its number.
 
 18. **Packaging and updates?**
     *Default:* GitHub Releases. Windows gets an NSIS installer (auto-update), macOS a DMG (auto-update only if signed), Linux an AppImage (auto-update) plus a `.deb` for x64/arm64/armv7l. On the Pi you install the `.deb` and the app shows an "update available" banner.
+    **✅ Decided (2026-12-09): local builds while developing, then GitHub Releases.** Tagging a version builds installers in CI (macOS DMG and Pi `.deb` first, Windows/Ubuntu later). Correction to the original default: **an unsigned Mac app can't update itself** (macOS auto-update requires a signed app), so on the Mac and the Pi the app shows an "update available" banner with a download link, and you install the new version by hand. If the repo is **private**, the app can't check GitHub for updates without an embedded token (which we won't ship), so the banner needs either a public repo, a public releases-only repo, or a small `latest.json` hosted on the home server. Decide when we reach Phase 6.
 
 19. **Code signing budget?**
     *Why:* Unsigned macOS apps need a right-click > Open workaround (stricter on recent macOS). Unsigned Windows apps get a SmartScreen warning.
     *Default:* **Ship unsigned at first** (it's a family app) with clear install notes. Optional later: Apple Developer ($99/yr) and Azure Trusted Signing (about $10/month).
+    **✅ Decided (2026-12-09): unsigned.** One-time "Open Anyway" in System Settings > Privacy & Security on each Mac; the Pi needs nothing. Signing stays wired up but off (Phase 6 optional item).
 
 20. **App name, language(s) and theme?**
     *Default:* The kids see the name "Music Card" (you can rename it). English UI that is translation-ready (i18n keys from day one), with German as a likely second language if needed. Bright, high-contrast theme.
