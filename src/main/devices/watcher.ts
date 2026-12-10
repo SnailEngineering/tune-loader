@@ -1,0 +1,128 @@
+import { statfs } from 'node:fs/promises';
+import type { CardView } from '@shared/ipc';
+import type { CardManifest } from '@shared/schemas/manifest';
+import { classifyVolume, type SafetyContext } from './safety';
+import type { DeviceProvider, VolumeInfo } from './types';
+
+/**
+ * Polls the OS adapter (PLAN §3.5), classifies volumes (§3.6), reads card manifests and emits
+ * the card list whenever it changes. Removable volumes that fail only "soft" rules (wrong
+ * filesystem, read-only, too big) are included with `problems` so the UI can explain them.
+ */
+
+const HINT_PROBLEMS = new Set(['unsupported-fs', 'read-only', 'too-big']);
+
+export interface WatcherDeps {
+  provider: DeviceProvider;
+  safety: () => SafetyContext;
+  readManifest: (mount: string) => Promise<CardManifest | null>;
+  matchProfile: (owner: CardManifest['owner']) => string | null;
+  freeBytes?: (mount: string, volume: VolumeInfo) => Promise<number>;
+  intervalMs?: number;
+  onChange: (cards: CardView[]) => void;
+  onError?: (err: unknown) => void;
+}
+
+async function defaultFree(mount: string, volume: VolumeInfo): Promise<number> {
+  const fs = await statfs(mount);
+  return Math.min(Number(fs.bavail) * Number(fs.bsize), volume.sizeBytes);
+}
+
+export class DeviceWatcher {
+  private timer: NodeJS.Timeout | null = null;
+  private last = '';
+  private current: CardView[] = [];
+  private volumes = new Map<string, VolumeInfo>();
+  private polling: Promise<CardView[]> | null = null;
+
+  constructor(private readonly deps: WatcherDeps) {}
+
+  cards(): CardView[] {
+    return this.current;
+  }
+
+  volume(volumeId: string): VolumeInfo | undefined {
+    return this.volumes.get(volumeId);
+  }
+
+  start(): void {
+    if (this.timer) return;
+    const tick = () => {
+      void this.poll().finally(() => {
+        if (this.timer) this.timer = setTimeout(tick, this.deps.intervalMs ?? 2000);
+      });
+    };
+    this.timer = setTimeout(tick, 0);
+  }
+
+  stop(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Poll now (coalesced with an in-flight poll). Emits onChange only when something changed. */
+  poll(): Promise<CardView[]> {
+    this.polling ??= this.doPoll().finally(() => {
+      this.polling = null;
+    });
+    return this.polling;
+  }
+
+  private async doPoll(): Promise<CardView[]> {
+    try {
+      const volumes = await this.deps.provider.list();
+      const ctx = this.deps.safety();
+      const cards: CardView[] = [];
+      const seen = new Map<string, VolumeInfo>();
+      for (const v of volumes) {
+        const { eligible, reasons } = classifyVolume(v, ctx);
+        const hintOnly =
+          !eligible &&
+          v.removable &&
+          !v.hostsSystem &&
+          !v.virtual &&
+          reasons.every((r) => HINT_PROBLEMS.has(r));
+        if ((!eligible && !hintOnly) || !v.mountPoint) continue;
+        seen.set(v.id, v);
+        const manifest = eligible
+          ? await this.deps.readManifest(v.mountPoint).catch(() => null)
+          : null;
+        const free = await (this.deps.freeBytes ?? defaultFree)(v.mountPoint, v).catch(() => 0);
+        cards.push({
+          volumeId: v.id,
+          label: v.label,
+          mountPoint: v.mountPoint,
+          fsType: v.fsType,
+          sizeBytes: v.sizeBytes,
+          freeBytes: free,
+          cardId: manifest?.cardId ?? null,
+          owner: manifest
+            ? {
+                profileId: manifest.owner.profileId,
+                name: manifest.owner.name,
+                avatar: manifest.owner.avatar,
+                color: manifest.owner.color,
+              }
+            : null,
+          localProfileId: manifest ? this.deps.matchProfile(manifest.owner) : null,
+          problems: eligible ? [] : reasons,
+        });
+      }
+      cards.sort((a, b) => a.label.localeCompare(b.label) || a.volumeId.localeCompare(b.volumeId));
+      this.volumes = seen;
+      this.current = cards;
+      // Free space changes constantly during a sync; only membership/identity drive events.
+      const key = JSON.stringify(
+        cards.map((c) => [c.volumeId, c.cardId, c.owner?.profileId, c.localProfileId, c.problems]),
+      );
+      if (key !== this.last) {
+        this.last = key;
+        this.deps.onChange(cards);
+      }
+      return cards;
+    } catch (err) {
+      this.deps.onError?.(err);
+      return this.current;
+    }
+  }
+}

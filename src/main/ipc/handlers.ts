@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppInfo, LogLevel, Result, TuneLoaderApi } from '@shared/ipc';
+import type { AppInfo, LogLevel, Result } from '@shared/ipc';
 import { IpcChannels, LogLevels } from '@shared/ipc';
 import { asResult, type AppServices } from '../app/services';
 
@@ -25,6 +25,10 @@ export interface HandlerDeps {
     | 'albumTracks'
     | 'playlistEntries'
     | 'search'
+    | 'cards'
+    | 'selectCard'
+    | 'claimCard'
+    | 'ejectCard'
   >;
 }
 
@@ -63,7 +67,7 @@ async function validated<S extends z.ZodType, T>(
   return asResult(() => fn(parsed.data));
 }
 
-type Handlers = { [K in keyof TuneLoaderApi]: (...args: unknown[]) => unknown };
+type Handlers = { [K in keyof typeof IpcChannels]: (...args: unknown[]) => unknown };
 
 export function createHandlers(deps: HandlerDeps): Handlers {
   const s = deps.services;
@@ -81,6 +85,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     albumTracks: (id) => validated(Id, id, (v) => s.albumTracks(v)),
     playlistEntries: (id) => validated(Id, id, (v) => s.playlistEntries(v)),
     search: (term) => validated(z.string().max(200), term, (v) => s.search(v)),
+    cards: () => s.cards(),
+    selectCard: (id) => validated(Id, id, (v) => s.selectCard(v)),
+    claimCard: (volumeId, profileId) =>
+      validated(z.tuple([Id, Id]), [volumeId, profileId], ([v, p]) => s.claimCard(v, p)),
+    ejectCard: (id) => validated(Id, id, (v) => s.ejectCard(v)),
   };
 }
 
@@ -90,7 +99,10 @@ function isFailedResult(v: unknown): v is { ok: false; error: { code: string; me
 
 export function registerIpcHandlers(ipc: IpcMainLike, deps: HandlerDeps): void {
   const handlers = createHandlers(deps);
-  for (const [method, channel] of Object.entries(IpcChannels) as [keyof TuneLoaderApi, string][]) {
+  for (const [method, channel] of Object.entries(IpcChannels) as [
+    keyof typeof IpcChannels,
+    string,
+  ][]) {
     const handler = handlers[method];
     ipc.handle(channel, async (_event, ...args) => {
       const out = await handler(...args);

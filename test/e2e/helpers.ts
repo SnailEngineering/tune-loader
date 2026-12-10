@@ -1,7 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { join, resolve } from 'node:path';
+import {
+  _electron as electron,
+  expect,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
 
 export interface Launched {
   app: ElectronApplication;
@@ -10,14 +15,20 @@ export interface Launched {
   close: () => Promise<void>;
 }
 
-/** Launch the built app with a throwaway userData dir. */
+/** Launch the built app with a throwaway userData dir and optional fake card dirs. */
 export async function launch(
-  userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-')),
-  keep = false,
+  opts: { userData?: string; keep?: boolean; fakeCards?: string[] } = {},
 ): Promise<Launched> {
+  const userData = opts.userData ?? mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const app = await electron.launch({
     args: ['.'],
-    env: { ...process.env, ELECTRON_RENDERER_URL: '', TUNE_LOADER_USER_DATA: userData },
+    env: {
+      ...process.env,
+      ELECTRON_RENDERER_URL: '',
+      TUNE_LOADER_USER_DATA: userData,
+      // Always use fake devices in E2E so a real card in the machine never matters.
+      OFFLINE_SYNCER_FAKE_DEVICES: (opts.fakeCards ?? [join(userData, 'no-such-card')]).join(':'),
+    },
   });
   const page = await app.firstWindow();
   return {
@@ -26,7 +37,44 @@ export async function launch(
     userData,
     close: async () => {
       await app.close();
-      if (!keep) rmSync(userData, { recursive: true, force: true });
+      if (!opts.keep) rmSync(userData, { recursive: true, force: true });
     },
   };
+}
+
+export interface DevCreds {
+  server: string;
+  kids: { name: string; password: string }[];
+}
+
+export async function devCreds(): Promise<DevCreds | null> {
+  const file = resolve('.dev/jellyfin/credentials.json');
+  if (!existsSync(file)) return null;
+  const creds = JSON.parse(readFileSync(file, 'utf8')) as DevCreds;
+  const up = await fetch(`${creds.server}/System/Info/Public`, {
+    signal: AbortSignal.timeout(2000),
+  }).then(
+    (r) => r.ok,
+    () => false,
+  );
+  return up ? creds : null;
+}
+
+/** Connect to the dev server and add kids "Ava" (kid-a) and "Ben" (kid-b). Ends on the insert-card screen. */
+export async function setUpKids(page: Page, creds: DevCreds): Promise<void> {
+  await page.getByLabel('Jellyfin address').fill(creds.server);
+  await page.getByRole('button', { name: 'Connect' }).click();
+  for (const [i, display] of ['Ava', 'Ben'].entries()) {
+    if (i > 0) {
+      await page.getByRole('button', { name: 'Grown-ups' }).click();
+      await page.getByRole('button', { name: 'Add a kid' }).click();
+    }
+    await expect(page.getByRole('heading', { name: 'Add a kid' })).toBeVisible();
+    await page.getByLabel("Kid's name").fill(display);
+    await page.getByRole('button', { name: i ? 'owl' : 'fox' }).click();
+    await page.getByLabel('Their Jellyfin username').fill(creds.kids[i]!.name);
+    await page.getByLabel('Their Jellyfin password').fill(creds.kids[i]!.password);
+    await page.getByRole('button', { name: 'Add kid' }).click();
+    await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+  }
 }

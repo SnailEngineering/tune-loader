@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { LibraryView, ProfileView } from '@shared/ipc';
+import type { CardView, LibraryView, ProfileView } from '@shared/ipc';
 import type { AlbumSummary, PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
+import { gigabytes } from './Cards';
 
 type Tab = 'new' | 'albums' | 'artists' | 'playlists' | 'search';
 type View =
@@ -21,10 +22,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 
 export function Browse({
   profile,
+  card,
   onSwitchKid,
+  onEject,
 }: {
   profile: ProfileView;
+  card: CardView | null;
   onSwitchKid: () => void;
+  onEject: (card: CardView) => void;
 }) {
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,8 +63,16 @@ export function Browse({
     <div className="browse" style={{ ['--kid-color' as string]: profile.color }}>
       <header className="topbar">
         <button className="kidchip" onClick={onSwitchKid} title="Switch kid">
-          <span>{AVATARS[profile.avatar] ?? '🙂'}</span> {profile.name}'s music
+          <span>{AVATARS[profile.avatar] ?? '🙂'}</span> {profile.name}'s {card ? 'card' : 'music'}
         </button>
+        {card && (
+          <span className="cardinfo" data-testid="card-info">
+            💾 {gigabytes(card.freeBytes)} free
+            <button className="button button--ghost button--small" onClick={() => onEject(card)}>
+              ⏏ Eject
+            </button>
+          </span>
+        )}
         <nav className="tabs" aria-label="Browse">
           {TABS.map((t) => (
             <button

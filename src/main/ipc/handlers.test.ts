@@ -30,6 +30,10 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     albumTracks: vi.fn(),
     playlistEntries: vi.fn(),
     search: vi.fn(async () => ({ artists: [], albums: [], tracks: [] })),
+    cards: vi.fn(() => []),
+    selectCard: vi.fn(async () => null),
+    claimCard: vi.fn(async () => null),
+    ejectCard: vi.fn(async () => null),
     ...overrides,
   } as unknown as HandlerDeps['services'];
   return {

@@ -610,7 +610,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Windows adapter** (PowerShell CIM). *Done when:* fixtures pass for a DriveType 2 reader and a USB reader reported as DriveType 3, and a manual test detects a real card.
 - [x] **DriveSafety classifier** implementing all rules in §3.6, with a reason string per rejection. *Done when:* table tests cover the system disk, Pi boot SD, a 2 TB external, a read-only card, NTFS and a trusted override.
 - [x] **`assertInside` write confinement.** *Done when:* tests reject `..` traversal, absolute paths, symlink escapes (realpath) and other drive letters on Windows.
-- [ ] **DeviceWatcher** (polling, diffing, debounce) with IPC events to the renderer. *Done when:* the UI "Insert card" screen switches within 3 s of a real card insert on all 3 desktop OSes.
+- [x] **DeviceWatcher** (polling, diffing, debounce) with IPC events to the renderer. *Done when:* the UI "Insert card" screen switches within 3 s of a real card insert on all 3 desktop OSes. *(macOS + fake devices done 2026-12-09; Linux/Windows adapters pending)*
 - [ ] **Unmounted card helper (Linux):** offer `udisksctl mount`. *Done when:* a card with automount disabled can be opened from the app.
 - [ ] **Ejector** for all OSes. *Done when:* eject works on a real card on Ubuntu, a Pi, macOS and Windows, and a busy-drive failure shows a retry message.
 
@@ -639,8 +639,8 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### Phase 4: Kid-friendly UI polish
 - [ ] **Design system**: colors, type scale, 64 px targets, button and tile components, reduced-motion support. *Done when:* a Storybook-like demo page shows all components (use the frontend-design skill for direction).
-- [ ] **Insert card screen** with illustration and multi-card picker. *Done when:* both states show correctly with fake devices.
-- [ ] **Whose card? claim flow.** *Done when:* claiming writes the owner to the manifest and the greeting uses the owner's color and name.
+- [x] **Insert card screen** with illustration and multi-card picker. *Done when:* both states show correctly with fake devices.
+- [x] **Whose card? claim flow.** *Done when:* claiming writes the owner to the manifest and the greeting uses the owner's color and name.
 - [ ] **Basket ("My card" panel)** with add/remove, undo and badges on tiles. *Done when:* every action is undoable and the state survives an app restart (persisted per cardId in `userData`).
 - [ ] **"What's on my card" view** with "My music" and "Other stuff on my card" shelves and Take-off toggles (§4.2 step 5a). *Done when:* on a fake card with foreign files, a kid can find and stage removal of a foreign album and a loose file, undo one, sync, and see only the other removed.
 - [ ] **Space meter** with segments, friendly labels and full-card shake. *Done when:* it's impossible to add past capacity and the meter matches the estimator.

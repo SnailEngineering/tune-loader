@@ -306,3 +306,37 @@ legend {
   list-style: none;
   padding: 0;
 }
+.hero {
+  font-size: 5rem;
+  margin: 2rem 0 1rem;
+}
+.row--center {
+  justify-content: center;
+  margin-top: 1.5rem;
+}
+.cardinfo {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  font-weight: 700;
+  margin-left: auto;
+}
+.button--small {
+  min-height: 48px;
+  padding: 0 1rem;
+}
+.toast {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: white;
+  padding: 1rem 1.5rem;
+  border-radius: 999px;
+  font-weight: 700;
+  z-index: 10;
+}
+.kid .warning {
+  font-size: 0.8rem;
+}

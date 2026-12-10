@@ -1,7 +1,13 @@
 import { hostname } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { PushChannels } from '@shared/ipc';
 import { AppServices, imagesDir } from './app/services';
+import { CardStore } from './cards/cardStore';
+import { FakeDeviceProvider } from './devices/adapters/fake';
+import { MacDeviceProvider } from './devices/adapters/macos';
+import type { DeviceProvider } from './devices/types';
+import { DeviceWatcher } from './devices/watcher';
 import { registerIpcHandlers } from './ipc/handlers';
 import type { FetchLike } from './jellyfin/client';
 import { ImageCache, parseCoverUrl } from './library/imageCache';
@@ -21,6 +27,14 @@ if (userDataOverride) app.setPath('userData', userDataOverride);
 protocol.registerSchemesAsPrivileged([
   { scheme: 'jfimg', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
+
+/** Fake cards (dev/tests) win; otherwise the OS adapter. Linux/Windows adapters come next. */
+function deviceProvider(): DeviceProvider {
+  const fake = FakeDeviceProvider.fromEnv(process.env['OFFLINE_SYNCER_FAKE_DEVICES'], delimiter);
+  if (fake) return fake;
+  if (process.platform === 'darwin') return new MacDeviceProvider();
+  return { name: 'none', list: async () => [], eject: async () => {} };
+}
 
 /** Chromium's network stack: uses the OS / NSS certificate store (PLAN Q3). */
 const netFetch: FetchLike = (input, init) =>
@@ -56,6 +70,7 @@ function createMainWindow(): BrowserWindow {
 }
 
 async function start(): Promise<BrowserWindow> {
+  let window: BrowserWindow | null = null;
   const log = initLogging();
   log.info(`Tune Loader ${app.getVersion()} starting on ${process.platform}/${process.arch}`);
   const rendererLog = log.scope('renderer');
@@ -72,7 +87,32 @@ async function start(): Promise<BrowserWindow> {
   const secrets = new SecretStore(join(userData, 'secrets.json'), cipher);
   await secrets.load();
 
-  const services = new AppServices({
+  const provider = deviceProvider();
+  const cardStore = new CardStore(join(userData, 'cards'), app.getVersion());
+  // Dev only: let hdiutil FAT images act as cards (never in a packaged app).
+  const allowVirtual = !app.isPackaged && process.env['TUNE_LOADER_ALLOW_DISK_IMAGES'] === '1';
+  // eslint-disable-next-line prefer-const -- assigned after services, which the watcher needs
+  let services: AppServices;
+  const watcher = new DeviceWatcher({
+    provider,
+    safety: () => ({
+      maxEligibleBytes: settings.get().drives.maxEligibleBytes,
+      trustedVolumeIds: settings.get().drives.trustedVolumeIds,
+      appPaths: [dirname(app.getPath('exe')), app.getAppPath(), userData],
+      allowVirtual,
+    }),
+    readManifest: async (mount) => (await cardStore.read(mount))?.manifest ?? null,
+    matchProfile: (owner) => services.matchProfile(owner),
+    onChange: (cards) => {
+      log.info(
+        `cards: ${cards.map((c) => `${c.label}${c.cardId ? `(${c.owner?.name})` : ''}`).join(', ') || 'none'}`,
+      );
+      services.onCardsChanged(cards);
+      window?.webContents.send(PushChannels.cardsChanged, cards);
+    },
+    onError: (err) => log.warn('device poll failed', err),
+  });
+  services = new AppServices({
     settings,
     secrets,
     fetch: netFetch,
@@ -81,7 +121,9 @@ async function start(): Promise<BrowserWindow> {
     deviceName: hostname(),
     appVersion: app.getVersion(),
     log: (level, message) => log[level](message),
+    devices: { watcher, provider, cards: cardStore },
   });
+  log.info(`device provider: ${provider.name}${allowVirtual ? ' (disk images allowed)' : ''}`);
 
   const images = new ImageCache(imagesDir(userData));
   void images.prune().catch((err) => log.warn('image cache prune failed', err));
@@ -116,7 +158,10 @@ async function start(): Promise<BrowserWindow> {
     logMain: (level, message) => log[level](message),
     services,
   });
-  return createMainWindow();
+  window = createMainWindow();
+  watcher.start();
+  app.on('before-quit', () => watcher.stop());
+  return window;
 }
 
 // One Tune Loader at a time: two instances writing to one card would be bad.

@@ -36,6 +36,7 @@ export type ErrorCode =
   | 'no-server'
   | 'no-profile'
   | 'invalid-input'
+  | 'card-busy'
   | 'internal';
 
 export interface AppError {
@@ -65,6 +66,35 @@ export interface AppState {
   server: ServerView | null;
   profiles: ProfileView[];
   activeProfileId: string | null;
+  /** The card the kid is working on (PLAN §4.2); null = browse-only. */
+  activeCardVolumeId: string | null;
+}
+
+/** Why a removable volume can't be used as a card (PLAN §3.6), for parent hints. */
+export type CardProblem =
+  | 'not-mounted'
+  | 'system-volume'
+  | 'not-removable'
+  | 'virtual'
+  | 'contains-app'
+  | 'too-big'
+  | 'read-only'
+  | 'unsupported-fs';
+
+export interface CardView {
+  volumeId: string;
+  label: string;
+  mountPoint: string;
+  fsType: string;
+  sizeBytes: number;
+  freeBytes: number;
+  /** Set when the card has a valid Tune Loader manifest. */
+  cardId: string | null;
+  owner: { profileId: string; name: string; avatar: string; color: string } | null;
+  /** The local profile that owns it (matched by profile ID or Jellyfin user), if any. */
+  localProfileId: string | null;
+  /** Non-empty when the volume is removable but not usable; such cards are view-only hints. */
+  problems: CardProblem[];
 }
 
 export interface NewKidInput {
@@ -99,8 +129,17 @@ export interface TuneLoaderApi {
   connectServer(url: string): Promise<Result<ServerView>>;
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
-  /** Temporary until card detection (Phase 2) chooses the profile from the inserted card. */
+  /** Browse-only mode without a card ("just look around"). */
   setActiveProfile(profileId: string): Promise<Result<null>>;
+
+  cards(): Promise<CardView[]>;
+  /** Work on this card: makes its owner the active kid. */
+  selectCard(volumeId: string): Promise<Result<null>>;
+  /** "Whose card is this?": write a manifest making `profileId` the owner. */
+  claimCard(volumeId: string, profileId: string): Promise<Result<CardView>>;
+  ejectCard(volumeId: string): Promise<Result<null>>;
+  /** Push updates when cards come and go. Returns an unsubscribe function. */
+  onCardsChanged(listener: (cards: CardView[]) => void): () => void;
 
   library(): Promise<Result<LibraryView>>;
   refreshLibrary(): Promise<Result<LibraryView>>;
@@ -109,7 +148,14 @@ export interface TuneLoaderApi {
   search(term: string): Promise<Result<SearchResults>>;
 }
 
-/** IPC channel names, one per `TuneLoaderApi` method. */
+/** Main → renderer push channels (not request/response). */
+export const PushChannels = {
+  cardsChanged: 'cards:changed',
+} as const;
+
+type InvokeApi = Omit<TuneLoaderApi, 'onCardsChanged'>;
+
+/** IPC channel names, one per request/response `TuneLoaderApi` method. */
 export const IpcChannels = {
   ping: 'app:ping',
   appInfo: 'app:info',
@@ -124,7 +170,11 @@ export const IpcChannels = {
   albumTracks: 'library:album-tracks',
   playlistEntries: 'library:playlist-entries',
   search: 'library:search',
-} as const satisfies Record<keyof TuneLoaderApi, string>;
+  cards: 'cards:list',
+  selectCard: 'cards:select',
+  claimCard: 'cards:claim',
+  ejectCard: 'cards:eject',
+} as const satisfies Record<keyof InvokeApi, string>;
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];
 

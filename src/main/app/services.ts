@@ -4,6 +4,7 @@ import type {
   AccountWarning,
   AppError,
   AppState,
+  CardView,
   LibraryView,
   NewKidInput,
   ProfileView,
@@ -12,6 +13,11 @@ import type {
 } from '@shared/ipc';
 import type { PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { HexColor } from '@shared/schemas/common';
+import type { CardManifest } from '@shared/schemas/manifest';
+import type { CardStore } from '../cards/cardStore';
+import type { DeviceWatcher } from '../devices/watcher';
+import type { DeviceProvider } from '../devices/types';
+import { EjectError } from '../devices/types';
 import {
   JellyfinServer,
   normalizeServerUrl,
@@ -38,6 +44,8 @@ export interface ServicesDeps {
   deviceName: string;
   appVersion: string;
   log?: (level: 'info' | 'warn' | 'error', message: string) => void;
+  /** Card detection; absent in tests that only exercise Jellyfin. */
+  devices?: { watcher: DeviceWatcher; provider: DeviceProvider; cards: CardStore };
 }
 
 interface Session {
@@ -72,6 +80,7 @@ export async function asResult<T>(fn: () => Promise<T>): Promise<Result<T>> {
 export class AppServices {
   private sessions = new Map<string, Session>();
   private activeProfileId: string | null = null;
+  private activeCardVolumeId: string | null = null;
 
   constructor(private readonly deps: ServicesDeps) {}
 
@@ -95,6 +104,7 @@ export class AppServices {
         : null,
       profiles: s.profiles.map((p) => this.profileView(p.id)!),
       activeProfileId: this.activeProfileId,
+      activeCardVolumeId: this.activeCardVolumeId,
     };
   }
 
@@ -179,6 +189,107 @@ export class AppServices {
   async setActiveProfile(profileId: string): Promise<null> {
     this.session(profileId);
     this.activeProfileId = profileId;
+    this.activeCardVolumeId = null; // browse-only
+    return null;
+  }
+
+  // ---- Cards (PLAN §3.4, §4.2) ----
+
+  /** Which local profile owns a card: same profile ID, else same Jellyfin account. */
+  matchProfile(owner: CardManifest['owner']): string | null {
+    const profiles = this.deps.settings.get().profiles;
+    return (
+      profiles.find((p) => p.id === owner.profileId)?.id ??
+      (owner.jellyfinUserId
+        ? profiles.find((p) => p.jellyfin?.userId === owner.jellyfinUserId)?.id
+        : undefined) ??
+      null
+    );
+  }
+
+  private devices() {
+    if (!this.deps.devices) fail('internal', 'Card detection is not available');
+    return this.deps.devices;
+  }
+
+  cards(): CardView[] {
+    return this.deps.devices?.watcher.cards() ?? [];
+  }
+
+  private usableCard(volumeId: string): { card: CardView; mount: string } {
+    const card = this.cards().find((c) => c.volumeId === volumeId);
+    if (!card) fail('not-found', 'That card is not inserted any more');
+    if (card.problems.length)
+      fail('invalid-input', `This card can't be used: ${card.problems.join(', ')}`);
+    return { card, mount: card.mountPoint };
+  }
+
+  /** Called by main whenever the watcher reports a change. */
+  onCardsChanged(cards: CardView[]): void {
+    if (this.activeCardVolumeId && !cards.some((c) => c.volumeId === this.activeCardVolumeId)) {
+      this.deps.log?.('info', 'Active card was removed');
+      this.activeCardVolumeId = null;
+      this.activeProfileId = null;
+    }
+  }
+
+  async selectCard(volumeId: string): Promise<null> {
+    const { card } = this.usableCard(volumeId);
+    if (!card.cardId) fail('invalid-input', 'This card needs an owner first');
+    if (!card.localProfileId)
+      fail('no-profile', 'This card belongs to a kid who is not set up on this computer');
+    this.session(card.localProfileId);
+    this.activeProfileId = card.localProfileId;
+    this.activeCardVolumeId = volumeId;
+    return null;
+  }
+
+  async claimCard(volumeId: string, profileId: string): Promise<CardView> {
+    const { card, mount } = this.usableCard(volumeId);
+    if (card.cardId) fail('invalid-input', 'This card already belongs to someone');
+    const settings = this.deps.settings.get();
+    const profile = settings.profiles.find((p) => p.id === profileId);
+    if (!profile) fail('no-profile', 'Unknown profile');
+    if (!settings.server) fail('no-server', 'No server configured yet');
+    const { watcher, cards } = this.devices();
+    const volume = watcher.volume(volumeId);
+    if (!volume) fail('not-found', 'That card is not inserted any more');
+    await cards.claim(
+      mount,
+      volume,
+      {
+        profileId: profile.id,
+        name: profile.name,
+        avatar: profile.avatar,
+        color: profile.color,
+        jellyfinUserId: profile.jellyfin?.userId,
+      },
+      { id: settings.server.id, name: settings.server.name },
+      { preset: settings.player.preset, musicRoot: 'Music', asciiOnly: false, sanitizerVersion: 1 },
+    );
+    this.deps.log?.('info', `Card ${volumeId} claimed for profile ${profile.id}`);
+    const updated = (await watcher.poll()).find((c) => c.volumeId === volumeId);
+    if (!updated?.cardId) fail('internal', 'Claimed the card but could not read it back');
+    await this.selectCard(volumeId);
+    return updated;
+  }
+
+  async ejectCard(volumeId: string): Promise<null> {
+    const { watcher, provider } = this.devices();
+    const volume = watcher.volume(volumeId);
+    if (!volume) return null; // already gone
+    try {
+      await provider.eject(volume);
+    } catch (err) {
+      if (err instanceof EjectError)
+        fail(err.reason === 'busy' ? 'card-busy' : 'internal', err.message);
+      throw err;
+    }
+    if (this.activeCardVolumeId === volumeId) {
+      this.activeCardVolumeId = null;
+      this.activeProfileId = null;
+    }
+    await watcher.poll();
     return null;
   }
 

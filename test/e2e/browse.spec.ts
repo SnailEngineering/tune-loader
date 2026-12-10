@@ -1,46 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch } from './helpers';
+import { devCreds, launch, setUpKids } from './helpers';
 
-interface Creds {
-  server: string;
-  kids: { name: string; password: string }[];
-}
+const creds = await devCreds();
+test.skip(!creds, 'needs `npm run dev:jellyfin`');
 
-const credsFile = resolve('.dev/jellyfin/credentials.json');
-const creds: Creds | null = existsSync(credsFile)
-  ? JSON.parse(readFileSync(credsFile, 'utf8'))
-  : null;
-const serverUp = creds
-  ? await fetch(`${creds.server}/System/Info/Public`, { signal: AbortSignal.timeout(2000) }).then(
-      (r) => r.ok,
-      () => false,
-    )
-  : false;
-
-test.skip(!serverUp, 'needs `npm run dev:jellyfin`');
-
-test('set up two kids, browse covers, open an album, search, switch kids', async () => {
+test('browse-only: covers, album page, search, switching kids', async () => {
   const { page, close } = await launch();
   try {
-    await page.getByLabel('Jellyfin address').fill(creds!.server);
-    await page.getByRole('button', { name: 'Connect' }).click();
-
-    for (const [i, display] of ['Ava', 'Ben'].entries()) {
-      if (i > 0) {
-        await page.getByRole('button', { name: 'Grown-ups' }).click();
-        await page.getByRole('button', { name: 'Add a kid' }).click();
-      }
-      await expect(page.getByRole('heading', { name: 'Add a kid' })).toBeVisible();
-      await page.getByLabel("Kid's name").fill(display);
-      await page.getByRole('button', { name: i ? 'owl' : 'fox' }).click();
-      await page.getByLabel('Their Jellyfin username').fill(creds!.kids[i]!.name);
-      await page.getByLabel('Their Jellyfin password').fill(creds!.kids[i]!.password);
-      await page.getByRole('button', { name: 'Add kid' }).click();
-      await expect(page.getByRole('heading', { name: "Who's loading music?" })).toBeVisible();
-    }
-
+    await setUpKids(page, creds!);
+    await page.getByRole('button', { name: 'Just look around' }).click();
     await page.getByRole('button', { name: /Ava/ }).click();
     await expect(page.getByRole('button', { name: /Ava's music/ })).toBeVisible();
     const lion = page.getByRole('button', { name: /The Lion Story/ });
