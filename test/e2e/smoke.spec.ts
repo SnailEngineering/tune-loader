@@ -23,7 +23,12 @@ test('app launches, IPC works, renderer is sandboxed, logs land in userData', as
     }));
     expect(leaks).toEqual({ require: 'undefined', process: 'undefined', api: 'object' });
 
-    await page.evaluate(() => window.api.log('warn', 'hello from renderer Token="shh"'));
+    await page.evaluate(() =>
+      (globalThis as unknown as { api: import('../../src/shared/ipc').TuneLoaderApi }).api.log(
+        'warn',
+        'hello from renderer Token="shh"',
+      ),
+    );
     await expect
       .poll(() => {
         try {
