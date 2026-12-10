@@ -581,7 +581,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Shared types package** (`src/shared/`): IPC contract types, zod schemas for settings and manifest. *Done when:* main and renderer import the same types and schema tests pass.
 - [x] **Persistence utility** `atomicWriteJson(path, data)` (tmp, fsync, rename) and `readJsonWithFallback`. *Done when:* unit tests cover a crash between steps (simulated) and recovery from `.bak`.
 - [x] **Logging** with electron-log (rotation) and an IPC log bridge. *Done when:* main and renderer logs land in `userData/logs`.
-- [ ] **CI skeleton**: lint, typecheck and unit on ubuntu. Native-addon guard script. *Done when:* CI is green on a PR and the guard fails if a `.node` file is introduced.
+- [x] **CI skeleton**: lint, typecheck and unit on ubuntu. Native-addon guard script. *Done when:* CI is green on a PR and the guard fails if a `.node` file is introduced. *(Workflow and guard written and verified locally; "green on a PR" pending until a GitHub remote exists.)*
 
 ### Phase 1: Jellyfin connect and browse
 - [ ] **Docker Jellyfin dev fixture**: `scripts/dev-jellyfin.sh` starts a container, runs the startup wizard via API, creates two restricted kid users with different library access, and generates a test music library with ffmpeg (FLAC/MP3/M4A, Unicode titles, multi-disc, compilation). *Done when:* one command gives a browsable server at localhost:8096.

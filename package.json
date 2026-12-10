@@ -21,9 +21,10 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm test && npm run check:native",
     "postinstall": "node node_modules/electron/install.js",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "check:native": "node scripts/check-no-native.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
