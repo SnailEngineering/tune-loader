@@ -1,25 +1,47 @@
 # Plan: release builds on Woodpecker CI
 
-Status: **plan, not built yet.** Covers PLAN Phase 6 "CI packaging matrix", "ARM smoke test job"
-and the update banner. It replaces the GitHub Actions packaging matrix in PLAN §6.2.
+Status: **built 2026-12-10; your Woodpecker server isn't connected yet.** Covers PLAN Phase 6
+"CI packaging matrix", "ARM smoke test job" and the update banner. It replaces the GitHub Actions
+packaging matrix in PLAN §6.2.
 
-## 0. Open questions (answer before building)
+## 0. Decisions (2026-12-10)
 
-1. **Which forge is the Woodpecker server connected to?** Woodpecker logs in through one forge
-   (GitHub, Gitea, Forgejo, GitLab…). If it is already connected to something other than GitHub, we
-   need either Woodpecker's multi-forge support (v3+, check your version) or a second small
-   Woodpecker server for GitHub. _Default:_ connect it to GitHub with a GitHub OAuth app.
-2. **Can GitHub reach the Woodpecker server?** Webhooks (push, tag) come _from_ github.com. A
-   home-only server never receives them. _Default:_ don't expose anything. Start releases with
-   Woodpecker's **"Run pipeline"** button (a `manual` event). It needs no inbound connection, and
-   the release script creates the tag itself (§3). Tag-push triggers stay possible later if you
-   expose only the webhook path (`/api/hook`) through a tunnel.
-3. **Pi 400 as a second agent?** It would run the real-hardware smoke test (§4). _Default:_ yes, an
-   arm64 agent with the Docker backend and the label `platform=linux/arm64`. It is optional: the x86
-   agent builds the ARM packages either way.
-4. **Mac DMG: local or GitHub-hosted?** Woodpecker can't build it without a macOS agent.
-   _Default:_ `npm run release:mac` on your Mac uploads the DMG to the same draft release. The other
-   choice is a GitHub Actions job on a free macOS runner, which builds it automatically (see §7).
+1. **Forge:** your Woodpecker server already uses GitHub.
+2. **Trigger:** the server is home-only, so no webhooks reach it. Releases are **manual pipelines**
+   (Run pipeline → branch `main`), as for your other apps. `.woodpecker/release.yml` only matches
+   `event: manual`, so pushes to this repo start nothing in Woodpecker.
+3. **Pi 400 agent:** optional. `docs/ci/pi-smoke.yml` is ready to move into `.woodpecker/` once an
+   arm64 agent exists.
+4. **Mac DMG:** built on your Mac with `npm run release:mac`.
+
+## Setting it up (your side)
+
+1. **Token:** GitHub → Settings → Developer settings → Fine-grained tokens → Generate. Choose
+   repository access **Only select repositories: tune-loader**, and the permission **Contents:
+   Read and write**. Nothing else is needed.
+2. **Woodpecker:** add the repo `SnailEngineering/tune-loader`. In its settings:
+   - **Secrets:** add `github_release_token` with the token, limited to the `manual` event;
+   - **Project:** "require approval" = all forks; leave **Trusted** off.
+3. **Release:** set `"version"` in package.json (for example `0.1.0`), commit and push, wait for
+   GitHub Actions to go green. Then Woodpecker → tune-loader → **Run pipeline** → `main`. When it
+   finishes, run `npm run release:mac` on the Mac, then publish the draft on GitHub.
+4. **Pi agent (optional):** install `woodpecker-agent` on the Pi with the Docker backend and
+   `WOODPECKER_AGENT_LABELS=platform=linux/arm64`, then
+   `git mv docs/ci/pi-smoke.yml .woodpecker/pi-smoke.yml`.
+
+## Verified locally (2026-12-10)
+
+With `woodpecker-cli exec` and Docker on the Mac, against the real GitHub repo:
+
+- `release.yml` without the Windows step: check, Linux packaging, then a draft `v0.0.1` with
+  the amd64 and arm64 `.deb` and both AppImages.
+- `pi-smoke.yml` on native arm64 Docker: downloaded the arm64 `.deb` from the draft, installed it
+  on Debian 13 (it pulled in udisks2) and printed `smoke ok`.
+- `npm run release:mac` added the DMG to the same draft. The test draft was then deleted, and no
+  tag was ever created.
+- **Not verified:** the Windows step. Wine crashes under x86 emulation on Apple silicon
+  (`anon_mmap_fixed` assertion), after electron-builder had prepared the installer. It should work
+  on the x86 VM; the first real run will show.
 
 ## 1. Who does what
 
