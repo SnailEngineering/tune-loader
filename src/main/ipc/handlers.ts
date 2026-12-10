@@ -31,6 +31,8 @@ export interface HandlerDeps {
     | 'ejectCard'
     | 'cardContents'
     | 'setSelection'
+    | 'otherStuff'
+    | 'setOtherRemoval'
     | 'startSync'
     | 'cancelSync'
   >;
@@ -105,6 +107,13 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         }),
         input,
         (v) => s.setSelection(v),
+      ),
+    otherStuff: () => asResult(() => s.otherStuff()),
+    setOtherRemoval: (id, on) =>
+      validated(
+        z.object({ id: z.string().regex(/^[0-9a-f]{16}$/), on: z.boolean() }),
+        { id, on },
+        (v) => s.setOtherRemoval(v.id, v.on),
       ),
     startSync: () => asResult(() => s.startSync()),
     cancelSync: () => asResult(() => s.cancelSync()),

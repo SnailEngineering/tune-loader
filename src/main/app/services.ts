@@ -6,6 +6,7 @@ import type {
   AppState,
   CardContentsView,
   CardView,
+  OtherStuffView,
   SelectionInput,
   LibraryView,
   NewKidInput,
@@ -18,7 +19,12 @@ import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
-import { CardFullError, SyncBusyError, type SyncController } from './syncController';
+import {
+  CardFullError,
+  NotInScanError,
+  SyncBusyError,
+  type SyncController,
+} from './syncController';
 import type { DeviceProvider } from '../devices/types';
 import { EjectError } from '../devices/types';
 import {
@@ -342,6 +348,20 @@ export class AppServices {
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       if (err instanceof CardFullError) fail('card-full', err.message);
+      throw err;
+    }
+  }
+
+  otherStuff(): Promise<OtherStuffView[]> {
+    return this.syncer().otherStuff(this.activeCard());
+  }
+
+  async setOtherRemoval(id: string, on: boolean): Promise<OtherStuffView[]> {
+    try {
+      return await this.syncer().setOtherRemoval(this.activeCard(), id, on);
+    } catch (err) {
+      if (err instanceof SyncBusyError) fail('card-busy', err.message);
+      if (err instanceof NotInScanError) fail('not-found', err.message);
       throw err;
     }
   }

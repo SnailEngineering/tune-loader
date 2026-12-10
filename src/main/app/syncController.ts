@@ -3,6 +3,7 @@ import type {
   CardContentsView,
   CardSelectionView,
   CardView,
+  OtherStuffView,
   SelectionInput,
   SyncEvent,
   SyncOutcome,
@@ -11,6 +12,7 @@ import type {
 } from '@shared/ipc';
 import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
+import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
 import type { ContentSource } from '../sources/contentSource';
 import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
@@ -25,6 +27,14 @@ export class SyncBusyError extends Error {
   constructor() {
     super('A sync is running on this card');
     this.name = 'SyncBusyError';
+  }
+}
+
+/** The picked "other stuff" item is not in the latest scan (rescan and try again). */
+export class NotInScanError extends Error {
+  constructor() {
+    super('That is not on the card any more');
+    this.name = 'NotInScanError';
   }
 }
 
@@ -52,6 +62,8 @@ export class SyncController {
   private progress: SyncProgressView | null = null;
   private lost: { cardId: string; name: string } | null = null;
   private lostListeners: (() => void)[] = [];
+  /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
+  private otherScans = new Map<string, OtherScan>();
 
   constructor(private readonly deps: SyncControllerDeps) {}
 
@@ -134,6 +146,11 @@ export class SyncController {
     });
     const space = await this.space(card);
     const pending = pendingBytes(manifest);
+    const removeOther = manifest.removeOther ?? [];
+    const otherScan = this.otherScans.get(manifest.cardId);
+    const otherFreeing = (otherScan?.items ?? [])
+      .filter((i) => removeOther.includes(i.path))
+      .reduce((n, i) => n + i.bytes, 0);
     const lastWrite = manifest.files.reduce<string | null>(
       (a, f) => (!a || f.writtenAt > a ? f.writtenAt : a),
       null,
@@ -146,8 +163,8 @@ export class SyncController {
       freeBytes: space.freeBytes,
       sizeBytes: card.sizeBytes,
       pendingAddBytes: pending.adding,
-      pendingFreeBytes: pending.freeing,
-      pendingChanges: selections.filter((s) => s.pending).length,
+      pendingFreeBytes: pending.freeing + otherFreeing,
+      pendingChanges: selections.filter((s) => s.pending).length + removeOther.length,
       lastSyncAt: lastWrite,
       interrupted: !!manifest.inProgress,
     };
@@ -199,6 +216,50 @@ export class SyncController {
     return this.contents(card, saved);
   }
 
+  private otherView(scan: OtherScan, manifest: CardManifest): OtherStuffView[] {
+    const removing = new Set(manifest.removeOther ?? []);
+    return scan.items.map((i) => ({ ...i, removing: removing.has(i.path) }));
+  }
+
+  /** Scan the card for things Tune Loader didn't write. */
+  async otherStuff(card: CardView): Promise<OtherStuffView[]> {
+    const manifest = await this.manifest(card);
+    const scan = await scanOtherStuff(card.mountPoint, manifest);
+    this.otherScans.set(manifest.cardId, scan);
+    return this.otherView(scan, manifest);
+  }
+
+  async setOtherRemoval(card: CardView, id: string, on: boolean): Promise<OtherStuffView[]> {
+    if (this.isRunning(card.volumeId)) throw new SyncBusyError();
+    const manifest = await this.manifest(card);
+    const scan = this.otherScans.get(manifest.cardId);
+    const item = scan?.items.find((i) => i.id === id);
+    if (!scan || !item) throw new NotInScanError();
+    const current = (manifest.removeOther ?? []).filter((p) => p !== item.path);
+    const removeOther = on ? [...current, item.path] : current;
+    const saved = await this.deps.cards.save(card.mountPoint, {
+      ...manifest,
+      removeOther: removeOther.length ? removeOther : undefined,
+    });
+    return this.otherView(scan, saved);
+  }
+
+  /** Take off the "other stuff" the kid picked; only files the latest scan saw, unchanged. */
+  private async removeOther(card: CardView, manifest: CardManifest): Promise<number> {
+    const paths = manifest.removeOther ?? [];
+    if (!paths.length) return 0;
+    // After a restart there is no scan in memory: the kid's pick still names the folder.
+    const scan =
+      this.otherScans.get(manifest.cardId) ?? (await scanOtherStuff(card.mountPoint, manifest));
+    const ids = scan.items.filter((i) => paths.includes(i.path)).map((i) => i.id);
+    const result = await removeOtherStuff(card.mountPoint, scan, ids, (m) =>
+      this.deps.log('info', m),
+    );
+    this.otherScans.delete(manifest.cardId);
+    await this.deps.cards.save(card.mountPoint, { ...manifest, removeOther: undefined });
+    return result.removed.length;
+  }
+
   /** Start loading the card in the background; events go through `push`. */
   start(card: CardView, source: ContentSource): void {
     if (this.running) throw new SyncBusyError();
@@ -211,6 +272,7 @@ export class SyncController {
     void (async () => {
       let outcome: SyncOutcome;
       try {
+        const otherRemoved = await this.removeOther(card, await this.manifest(card));
         const manifest = await this.manifest(card);
         const result = await runSync(manifest, {
           source,
@@ -238,7 +300,7 @@ export class SyncController {
             : {
                 status: result.status,
                 added: result.added,
-                removed: result.removed,
+                removed: result.removed + otherRemoved,
                 failed: result.failed.map(({ title, album }) => ({ title, album })),
               };
         if (result.status !== 'too-big' && result.failed.length) {

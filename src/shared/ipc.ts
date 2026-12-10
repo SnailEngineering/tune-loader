@@ -155,6 +155,10 @@ export interface TuneLoaderApi {
   cardContents(): Promise<Result<CardContentsView>>;
   /** Put an album or playlist on the card (or take it off); files change at the next sync. */
   setSelection(input: SelectionInput): Promise<Result<CardContentsView>>;
+  /** Things on the card Tune Loader didn't put there, grouped by folder (scans the card). */
+  otherStuff(): Promise<Result<OtherStuffView[]>>;
+  /** Mark an "other stuff" group to be taken off at the next load (or unmark it). */
+  setOtherRemoval(id: string, on: boolean): Promise<Result<OtherStuffView[]>>;
   /** Load the card. Progress and the outcome arrive through onSyncEvent. */
   startSync(): Promise<Result<null>>;
   cancelSync(): Promise<Result<null>>;
@@ -196,6 +200,21 @@ export interface CardContentsView {
   pendingFreeBytes: number;
   /** The last load stopped part-way (app closed or card pulled): offer to finish it. */
   interrupted: boolean;
+}
+
+/** A folder (or loose file) on the card that Tune Loader didn't write (PLAN Q12). */
+export interface OtherStuffView {
+  id: string;
+  kind: 'folder' | 'file';
+  path: string;
+  name: string;
+  album?: string;
+  artist?: string;
+  songs: number;
+  files: number;
+  bytes: number;
+  /** Picked to come off at the next load. */
+  removing: boolean;
 }
 
 export interface SelectionInput {
@@ -255,6 +274,8 @@ export const IpcChannels = {
   ejectCard: 'cards:eject',
   cardContents: 'card:contents',
   setSelection: 'card:select-item',
+  otherStuff: 'card:other-stuff',
+  setOtherRemoval: 'card:other-removal',
   startSync: 'sync:start',
   cancelSync: 'sync:cancel',
 } as const satisfies Record<keyof InvokeApi, string>;

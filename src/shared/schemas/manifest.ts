@@ -114,6 +114,8 @@ export const CardManifest = z.object({
   files: z.array(ManifestFile),
   playlists: z.array(ManifestPlaylist),
   inProgress: InProgress,
+  /** "Other stuff" folders/files (card-relative paths) the kid picked to take off at the next load. */
+  removeOther: z.array(z.string().min(1)).optional(),
 });
 export type CardManifest = z.infer<typeof CardManifest>;
 

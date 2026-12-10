@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { CardSelectionView, CardView, LibraryView, ProfileView } from '@shared/ipc';
+import type {
+  CardSelectionView,
+  CardView,
+  LibraryView,
+  OtherStuffView,
+  ProfileView,
+} from '@shared/ipc';
 import type { AlbumSummary, PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
@@ -536,6 +542,64 @@ function MyCard({ library }: { library: LibraryView }) {
           ))}
         </ul>
       )}
+      <OtherStuff />
     </div>
+  );
+}
+
+/** "Other stuff on my card" (PLAN §4.2 5a): things Tune Loader didn't put there. */
+function OtherStuff() {
+  const card = useCard();
+  const [items, setItems] = useState<OtherStuffView[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Scans when the tab opens; the sync screen replaces this view, so it rescans after a load.
+  useEffect(() => {
+    let live = true;
+    void api.otherStuff().then((r) => {
+      if (!live) return;
+      if (r.ok) setItems(r.value);
+      else setError(kidMessage(r.error));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (error) return <p className="muted">{error}</p>;
+  if (!items || items.length === 0) return null;
+  const toggle = async (item: OtherStuffView) => {
+    const r = await api.setOtherRemoval(item.id, !item.removing);
+    if (r.ok) {
+      setItems(r.value);
+      await card?.refresh();
+    } else setError(kidMessage(r.error));
+  };
+  return (
+    <section aria-label="Other stuff on my card">
+      <h2>Other stuff on my card</h2>
+      <ul className="plainlist">
+        {items.map((i) => (
+          <li key={i.id} className="mycard__item">
+            <span className="othericon" aria-hidden>
+              {i.songs > 0 ? '🎶' : i.kind === 'folder' ? '📁' : '📄'}
+            </span>
+            <span className="mycard__name">
+              {i.album ?? i.name}
+              <span className="muted">
+                {i.artist ? ` · ${i.artist}` : ''}
+                {i.songs > 0
+                  ? ` · ${i.songs} song${i.songs === 1 ? '' : 's'}`
+                  : i.kind === 'folder'
+                    ? ` · ${i.files} file${i.files === 1 ? '' : 's'}`
+                    : ''}
+                {i.removing ? ' · Coming off' : ''}
+              </span>
+            </span>
+            <button className="button button--ghost button--small" onClick={() => void toggle(i)}>
+              {i.removing ? 'Keep it' : 'Take off'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

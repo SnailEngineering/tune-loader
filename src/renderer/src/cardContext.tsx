@@ -18,6 +18,8 @@ export interface CardCtx {
   startSync: () => Promise<void>;
   cancelSync: () => void;
   dismissOutcome: () => void;
+  /** Re-read the card's contents (after a change made outside `toggle`). */
+  refresh: () => Promise<void>;
   error: string | null;
 }
 
@@ -108,6 +110,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
     },
     cancelSync: () => void api.cancelSync(),
     dismissOutcome: () => setSync((s) => ({ ...s, outcome: null })),
+    refresh: reload,
     error,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
