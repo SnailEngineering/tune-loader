@@ -5,6 +5,7 @@ import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { PushChannels } from '@shared/ipc';
 import { AppServices, imagesDir, toAppError } from './app/services';
 import { ParentLock } from './app/parentLock';
+import { runSmokeTest } from './app/smokeTest';
 import { SyncController } from './app/syncController';
 import { CardStore } from './cards/cardStore';
 import { FakeDeviceProvider } from './devices/adapters/fake';
@@ -24,6 +25,7 @@ import { SecretStore } from './storage/secretStore';
 import { SettingsStore } from './storage/settingsStore';
 
 const devServerUrl = process.env['ELECTRON_RENDERER_URL'] || null;
+const smokeTest = process.argv.includes('--smoke-test');
 
 // Tests and side-by-side dev profiles can point userData somewhere disposable.
 const userDataOverride = process.env['TUNE_LOADER_USER_DATA'];
@@ -81,7 +83,11 @@ function createMainWindow(): BrowserWindow {
   if (devServerUrl) {
     void win.loadURL(devServerUrl);
   } else {
-    void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+    // Tests can break the renderer on purpose to prove --smoke-test fails (dev builds only).
+    const broken = !app.isPackaged && process.env['TUNE_LOADER_TEST_BREAK_RENDERER'] === '1';
+    void win.loadFile(
+      join(import.meta.dirname, broken ? '../renderer/missing.html' : '../renderer/index.html'),
+    );
   }
   return win;
 }
@@ -203,9 +209,41 @@ async function start(): Promise<BrowserWindow> {
     services,
   });
   window = createMainWindow();
+  if (smokeTest) {
+    const win = window;
+    void runSmokeTest({
+      rendererReady: () => rendererDrew(win),
+      listCards: () => provider.list(),
+      log: (level, message) => {
+        log[level](message);
+        (level === 'error' ? process.stderr : process.stdout).write(`${message}\n`);
+      },
+    }).then((code) => app.exit(code));
+    return window;
+  }
   watcher.start();
   app.on('before-quit', () => watcher.stop());
   return window;
+}
+
+/** True once the page has loaded and React has put something in #root. */
+async function rendererDrew(win: BrowserWindow): Promise<boolean> {
+  const wc = win.webContents;
+  if (wc.isLoading()) {
+    const loaded = await new Promise<boolean>((resolve) => {
+      wc.once('did-finish-load', () => resolve(true));
+      wc.once('did-fail-load', () => resolve(false));
+    });
+    if (!loaded) return false;
+  }
+  for (let i = 0; i < 50; i++) {
+    const children = (await wc
+      .executeJavaScript('document.getElementById("root")?.childElementCount ?? 0')
+      .catch(() => 0)) as number;
+    if (children > 0) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
 }
 
 // One Tune Loader at a time: two instances writing to one card would be bad.

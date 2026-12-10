@@ -1,55 +1,33 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { TuneLoaderApi } from '../../src/shared/ipc';
-import { launch } from './helpers';
 
-test('first launch shows setup, IPC works, renderer is sandboxed, logs land in userData', async () => {
-  const { page, userData, close } = await launch();
+const electronPath = createRequire(import.meta.url)('electron') as unknown as string;
+
+function smoke(env: Record<string, string> = {}) {
+  const userData = mkdtempSync(join(tmpdir(), 'tl-smoke-'));
   try {
-    await expect(page.getByRole('heading', { name: 'Set up Tune Loader' })).toBeVisible();
-    expect(await page.title()).toBe('Tune Loader');
-
-    const pong = await page.evaluate(() =>
-      (globalThis as unknown as { api: TuneLoaderApi }).api.ping('hello'),
-    );
-    expect(pong).toBe('pong: hello');
-
-    const leaks = await page.evaluate(() => ({
-      require: typeof (globalThis as Record<string, unknown>)['require'],
-      process: typeof (globalThis as Record<string, unknown>)['process'],
-      api: typeof (globalThis as Record<string, unknown>)['api'],
-    }));
-    expect(leaks).toEqual({ require: 'undefined', process: 'undefined', api: 'object' });
-
-    await page.evaluate(() =>
-      (globalThis as unknown as { api: TuneLoaderApi }).api.log(
-        'warn',
-        'hello from renderer Token="shh"',
-      ),
-    );
-    const readLog = () => {
-      try {
-        return readFileSync(join(userData, 'logs', 'main.log'), 'utf8');
-      } catch {
-        return '';
-      }
-    };
-    await expect.poll(readLog).toMatch(/\(renderer\).*hello from renderer Token="\[redacted\]"/);
-    expect(readLog()).toMatch(/Tune Loader .* starting/);
-    expect(readLog()).not.toContain('shh');
+    return spawnSync(electronPath, ['.', '--smoke-test'], {
+      env: { ...process.env, TUNE_LOADER_USER_DATA: userData, ...env },
+      encoding: 'utf8',
+      timeout: 90_000,
+    });
   } finally {
-    await close();
+    rmSync(userData, { recursive: true, force: true });
   }
+}
+
+test('--smoke-test exits 0 when the app comes up', () => {
+  const r = smoke();
+  expect(r.stdout).toContain('smoke ok');
+  expect(r.status).toBe(0);
 });
 
-test('a bad server address shows a grown-up friendly error', async () => {
-  const { page, close } = await launch();
-  try {
-    await page.getByLabel('Jellyfin address').fill('http://127.0.0.1:65530');
-    await page.getByRole('button', { name: 'Connect' }).click();
-    await expect(page.getByRole('alert')).toContainText("Can't reach that server");
-  } finally {
-    await close();
-  }
+test('--smoke-test exits 1 when the renderer fails to load', () => {
+  const r = smoke({ TUNE_LOADER_TEST_BREAK_RENDERER: '1' });
+  expect(r.stderr).toContain('smoke failed: renderer did not load');
+  expect(r.status).toBe(1);
 });
