@@ -11,6 +11,15 @@ You can reply "go with defaults", or override any item by its number.
 1. **Jellyfin server version?**
    *Why:* Jellyfin 10.9 moved many `/Users/{userId}/...` endpoints to `/Items?userId=...` and added `/UserViews`. Version 10.11 tightens legacy auth (the `X-Emby-*` headers and the `api_key` query parameter).
    *Default:* Support **10.9 and newer**, and test against 10.10 and 10.11. We always send the modern `Authorization: MediaBrowser ...` header. On connect we show a clear "please update your server" message if `/System/Info/Public` reports a version below 10.9.
+   **✅ Decided (2026-12-09): target the latest, Jellyfin 12.x** (12.4, released 2026-10-26, verified on GitHub releases). **Minimum supported: 12.0**; older servers get the friendly "please update" message. Jellyfin 12 changes that matter here (from the 12.0–12.4 release notes):
+   - **Legacy auth is off by default** (`X-Emby-*` headers, `api_key`, `/emby/*` and `/mediabrowser/*` routes). We already use only the `Authorization: MediaBrowser ...` header.
+   - **`GET /QuickConnect/Initiate` was removed.** Use `POST /QuickConnect/Initiate` only.
+   - **Use only endpoints and parameters in the server's OpenAPI spec that aren't marked obsolete** (Jellyfin's stated 12.x client policy). The spec changed with Swashbuckle v10, so the SDK must target 12.x: use `@jellyfin/sdk` 1.0.x if its generated API matches 12.x, otherwise generate a client from the server's `/api-docs/openapi.json`. Phase 1 verifies this.
+   - **Name sorting now uses `SortName`/`CleanName`.** Let the server sort (`sortBy=SortName`) rather than re-sorting locally, so the app matches the Jellyfin web UI.
+   - **Image endpoints no longer upscale.** Request covers at the size we want, accept smaller images, and never upscale embedded art ourselves (embed at the source size when it's under 500 px).
+   - **Progressive audio transcodes now apply the stereo downmix consistently** (12.2). Good for `stream.mp3`, but keep `maxAudioChannels=2`.
+   - **Parental filtering is enforced on more endpoints** (12.0), which strengthens the per-kid account model (Q2).
+   - **Playlists are now relational and can be filtered per library**, so kids' playlists should be fetched per music library.
 
 2. **Auth model: one shared Jellyfin account, or one Jellyfin user per kid?**
    *Why:* Jellyfin's per-user policy (allowed libraries, max parental rating, blocked tags, download permission) is the most robust parental control. The server enforces it, not our app.
@@ -183,12 +192,12 @@ Why:
 
 All requests send this header:
 `Authorization: MediaBrowser Client="OfflineSyncer", Device="<hostname>", DeviceId="<stable uuid per install>", Version="<app version>", Token="<token>"`
-Do not use the `api_key` query parameter or the `X-Emby-Token` header, since 10.11+ may disable legacy auth.
+Do not use the `api_key` query parameter or the `X-Emby-Token` header: Jellyfin 12 disables legacy auth by default.
 
 | Purpose | Endpoint | Notes |
 |---|---|---|
 | Discover on LAN | UDP broadcast `"Who is JellyfinServer?"` to port 7359 | The reply has Address/Id/Name. Manual URL entry is the fallback. |
-| Server identity/version | `GET /System/Info/Public` | Check `Version` is at least 10.9 and store `Id` as serverId. |
+| Server identity/version | `GET /System/Info/Public` | Check `Version` is at least 12.0 and store `Id` as serverId. |
 | Login (password) | `POST /Users/AuthenticateByName` `{Username, Pw}` | Store `AccessToken` and `User.Id`. Tokens don't expire until revoked. |
 | Login (no password typing) | `POST /QuickConnect/Initiate` → poll `GET /QuickConnect/Connect?secret=` → `POST /Users/AuthenticateWithQuickConnect` | The best parent UX. Requires Quick Connect to be enabled on the server. |
 | Validate token / policy | `GET /Users/Me` | Check `Policy.EnableContentDownloading` and `Policy.EnableAudioPlaybackTranscoding`, and warn the parent if either is off. |
@@ -207,7 +216,7 @@ Do not use the `api_key` query parameter or the `X-Emby-Token` header, since 10.
 | Change detection | `fields=DateLastSaved` / `Etag` on items | Used for refreshes. |
 
 **Version concerns:**
-- Target 10.9+ only. Pre-10.9 used `/Users/{userId}/Items` and `/Users/{userId}/Views`.
+- Target 12.0+ only (Q1). Pre-10.9 used `/Users/{userId}/Items` and `/Users/{userId}/Views`; 12.0 removed `GET /QuickConnect/Initiate` and the `/emby` and `/mediabrowser` route prefixes.
 - In Phase 1, verify the query parameter names against each test server's `/api-docs/openapi.json`. The `stream` parameters have changed casing and naming across versions. `@jellyfin/sdk` gives you typed names.
 - Item `Path` is a server path, so it is informational only. Never use it as a client file path.
 
@@ -451,7 +460,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### 6.1 Testing without hardware
 - **Unit (Vitest):** sanitizer (table-driven: reserved names, Unicode, collisions, length), planner (every state combination), size estimator, `assertInside`, DriveSafety classifier, and lsblk/diskutil/PowerShell parsers (fed with **recorded JSON/plist fixtures** from real machines, including a Pi with `mmcblk0` root, a Mac with a built-in SD slot, and Windows with a USB reader), manifest read/migrate/recover.
-- **Mock Jellyfin:** a small Fastify/MSW fake server with fixtures recorded from a real 10.10 server: users, views, albums, tracks with MediaSources, images, and download and stream endpoints that serve tiny generated MP3/FLAC files. The stream endpoint omits Content-Length on purpose.
+- **Mock Jellyfin:** a small Fastify/MSW fake server with fixtures recorded from a real 12.4 server: users, views, albums, tracks with MediaSources, images, and download and stream endpoints that serve tiny generated MP3/FLAC files. The stream endpoint omits Content-Length on purpose.
 - **Real Jellyfin integration (CI, Linux):** a `jellyfin/jellyfin` Docker container started with a scripted setup (the startup wizard API: `/Startup/Configuration`, `/Startup/User`, `/Startup/Complete`, then add a library via `/Library/VirtualFolders`) over a test library of **generated** tracks (ffmpeg sine tones, tagged, mixed FLAC/MP3/M4A, Unicode and illegal-char titles, multi-disc). Tests run login, browse, download and transcode end to end.
 - **Fake removable drives:** `OFFLINE_SYNCER_FAKE_DEVICES` (see §3.5). Playwright E2E drives the full kid flow: insert (mkdir), claim, add albums, sync, remove the dir mid-sync, recreate it, resume, then verify the files and manifest.
 - **Real FAT32 behavior:**
@@ -501,7 +510,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 | Player is MTP, not mass storage | The feature doesn't work for that player | Ask in Q6/Q7. A card reader is the supported path. MTP is a possible later project (libmtp on Linux only, so not worth it) |
 | Player plays in FAT entry order, or needs FAT32/ASCII | Songs out of order, or not visible | Sequential writes in track order from staging (§5.5), presets, ASCII option, filesystem warning |
 | Server transcode strips tags and has no Content-Length | No metadata on the player, wrong progress | Always retag locally. Byte-agnostic progress by estimate, then correct from the staged size |
-| Jellyfin API drift (10.9 → 10.11+; legacy auth removal) | Broken browse or download | Use `@jellyfin/sdk`, the modern auth header only, a version check on connect, and a CI integration test against pinned and latest Jellyfin images |
+| Jellyfin API drift (12.x minor releases; future removals of obsolete endpoints) | Broken browse or download | Use `@jellyfin/sdk`, the modern auth header only, a version check on connect, and a CI integration test against the pinned `jellyfin/jellyfin:12.4` image plus `latest` (allowed to fail, as an early warning) |
 | User policy disallows download or transcode | Sync fails | Policy check in the setup wizard with exact instructions. Fallback `/Audio/{id}/stream?static=true` for originals |
 | Electron is too heavy on a Pi 3 or 32-bit | Sluggish UI | Pi lite mode (no animations, smaller thumbnails 200 px, a stricter virtualization window). Document Pi 4 or newer. Tauri stays a fallback |
 | Native-module creep breaks armv7 builds | ARM releases blocked | A CI guard against `.node` files, and pure-JS dependencies only |
@@ -530,12 +539,13 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### Phase 1: Jellyfin connect and browse
 - [ ] **Docker Jellyfin dev fixture**: `scripts/dev-jellyfin.sh` starts a container, runs the startup wizard via API, creates two restricted kid users with different library access, and generates a test music library with ffmpeg (FLAC/MP3/M4A, Unicode titles, multi-disc, compilation). *Done when:* one command gives a browsable server at localhost:8096.
-- [ ] **JellyfinService: connect** with `/System/Info/Public`, version gate and serverId. *Done when:* the app rejects a 10.8 fixture with a friendly message and accepts 10.10.
+- [ ] **JellyfinService: connect** with `/System/Info/Public`, version gate and serverId. *Done when:* the app rejects a 10.11 fixture with a friendly "please update" message and accepts 12.4.
 - [ ] **HTTPS via `net.fetch`** (Q3): axios adapter for `@jellyfin/sdk` built on Electron `net.fetch`, plus the parent-mode CA-pin fallback. *Done when:* the app connects to a dev Jellyfin behind nginx with a cert from a throwaway private CA, (a) trusted in the OS/NSS store and (b) untrusted but pinned in the app; an unpinned untrusted cert shows a friendly "can't verify this server" message.
 - [ ] **UDP discovery as a hint only** on port 7359 with a 2 s timeout; prefer the server's Published Server URL, otherwise ask for the HTTPS address. *Done when:* a unit test passes using a fake UDP responder and the wizard never saves a plain `http://` discovered address without the parent confirming it.
 - [ ] **Login via AuthenticateByName** with token stored via safeStorage. *Done when:* restarting the app stays logged in, and a bad password shows a friendly error.
 - [ ] **Per-profile Jellyfin accounts** (Q2): one token per kid profile, the active account follows the inserted card, library cache keyed by userId. *Done when:* with the two dev-fixture kid users, inserting kid A's card shows only A's libraries, swapping to kid B's card shows only B's, and neither token reaches the renderer.
-- [ ] **Quick Connect login.** *Done when:* the parent approves the code in the Jellyfin web UI and the app logs in.
+- [ ] **Verify the SDK against Jellyfin 12.4**: check `@jellyfin/sdk` 1.0.x covers every endpoint we use with non-obsolete parameters; if not, generate a typed client from the 12.4 `/api-docs/openapi.json`. *Done when:* a typecheck plus an integration test against the 12.4 container pass for every call in §3.2.
+- [ ] **Quick Connect login** (`POST /QuickConnect/Initiate` only). *Done when:* the parent approves the code in the Jellyfin web UI and the app logs in.
 - [ ] **Policy check** through `/Users/Me` for download and transcode permissions. *Done when:* the wizard shows a specific fix-it message when either is disabled.
 - [ ] **Library fetch**: views (music only), album artists, all albums, written to the `library.json` cache. *Done when:* a cold fetch of 500 fixture albums takes under 3 s and a warm start renders from cache with no network.
 - [ ] **Per-album track fetch** with MediaSources, cached per album. *Done when:* opening an album shows its tracks with durations and per-track size and format available in main.
