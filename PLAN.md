@@ -133,6 +133,11 @@ You can reply "go with defaults", or override any item by its number.
 
 22. **Preview playback in the app** (tap to hear a song before adding)?
     *Default:* Yes, as a Phase 7 nice-to-have, streamed from Jellyfin.
+    **✅ Decided (2026-12-09): yes, in the first version (Phase 4).** Design:
+    - **Streaming without exposing the token:** the renderer plays `jfaudio://<itemId>` in a normal `<audio>` element; main handles that protocol by proxying `GET /Audio/{id}/universal` (MP3/AAC containers, `maxStreamingBitrate` ~192k for quick start) through `net.fetch` with the kid's token, passing `Range` headers through so seeking works.
+    - **Kid UI:** a big ▶ on every song row and album page (album ▶ plays from track 1), plus a mini player bar at the bottom (cover, title, play/pause, next, a big stop). One thing plays at a time. Keyboard: space = play/pause on the Pi 400.
+    - **Parent settings:** max volume cap (default 70%) and "preview full songs vs. 30-second clips" (default full songs).
+    - Playback pauses automatically when a sync starts, and preview is disabled while the server is offline.
 
 23. **How much should the app log, and where?**
     *Default:* A local rotating log file plus an "Export diagnostics" button in parent mode. No telemetry.
@@ -636,6 +641,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Playlist maker UI** (§4.2 step 5b): name suggestions, sticker and color, auto mosaic cover, + Playlist from songs/albums/search, drag and Up/Down reordering, undo, shuffle, total time. *Done when:* the younger kid can make a 5-song playlist using only the mouse, and the older kid can reorder it with the keyboard, in the usability session.
 - [ ] **Playlist sync**: playlists as selections in the planner (partial albums, shared `ownedBy`, playlist order), `.m3u` written per playlist. *Done when:* tests cover a playlist that overlaps a synced album, removing the playlist (only its exclusive songs are deleted), a reordered playlist (`.m3u` rewritten, no re-copy) and an unavailable song (skipped, reported).
 - [ ] **Y2 playlist import guide** on the Done screen. *Done when:* the guide appears only when a playlist was added or changed, and the steps match the real Y2.
+- [ ] **Song preview** (Q22): `jfaudio://` protocol proxy with Range support, ▶ on songs and albums, mini player bar, volume cap and clip-length settings, auto-pause on sync. *Done when:* a song starts within 2 s on the Mac over the nginx HTTPS URL, seeking works, the token never appears in the renderer, and it plays on the Pi 400.
 - [ ] **Usability session with the kids** (observe and take notes). *Done when:* the top 5 issues are logged as follow-up tasks.
 
 ### Phase 5: Parent mode
@@ -667,7 +673,6 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Optional signing** (Apple notarization, Azure Trusted Signing), wired up but disabled without secrets. *Done when:* builds succeed both with and without secrets.
 
 ### Phase 7: Nice-to-haves
-- [ ] **Song preview** (tap to listen, streamed via `/Audio/{id}/universal`). *Done when:* a 30 s preview plays on all OSes including a Pi.
 - [ ] **Audiobookshelf support** (Q9): `AudiobookshelfSource` (login per kid, libraries, items, covers, file download), an "Audiobooks" tab in the kid UI, and an audiobook layout preset. First test whether the Y2 plays `.m4b` with chapters; if not, transcode to MP3 per chapter (needs the local ffmpeg item). *Done when:* a kid can put a book from Audiobookshelf on the same card as their music and it plays on the Y2 in `Audiobooks/<Author>/<Title>/` with chapters in order.
 - [ ] **Local ffmpeg fallback** (system ffmpeg on Linux, `ffmpeg-static` elsewhere). *Done when:* sync works with the server transcode policy disabled.
 - [ ] **"Sort my card" tool** (FATSort-style: rewrite directory order for existing folders). *Done when:* a card with scrambled order plays correctly after the tool runs.
