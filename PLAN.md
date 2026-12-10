@@ -95,6 +95,11 @@ You can reply "go with defaults", or override any item by its number.
 
 16. **Playlists:** sync Jellyfin playlists?
     *Default:* Yes, kids can pick playlists. Their tracks are copied into the normal Artist/Album layout and a `.m3u` is written to `/Playlists/` if the player supports it (Q6).
+    **✅ Decided (2026-12-09): yes, plus a kid-friendly playlist maker in the app.** Kids build and edit playlists in the app, and syncing a playlist guarantees every song in it is on the card.
+    - **Stored as real Jellyfin playlists** owned by the kid's own account (Q2): `POST /Playlists`, `POST /Playlists/{id}/Items`, `DELETE /Playlists/{id}/Items`, `POST /Playlists/{id}/Items/{itemId}/Move/{newIndex}`, `GET /Playlists/{id}/Items`. They show up in Jellyfin too, so a playlist made on the Pi is there on any computer. Verify kid accounts may create playlists in 12.x (Phase 1 SDK check).
+    - **Offline drafts:** if the server is unreachable, edits are saved locally and pushed when it's back; the playlist can still go on the card if all its songs are already cached or on the card.
+    - **Sync:** picking a playlist adds its songs to the card even when the rest of the album isn't there (the album folder then holds only those songs). Each song's manifest `ownedBy` lists the album and/or playlists that need it, so removing a playlist only deletes songs nothing else needs. Order on the card follows the playlist, and an `.m3u` (UTF-8, relative paths) goes in `/Playlists/`.
+    - **Getting it onto the Y2:** the Y2 imports `.m3u` files from its Settings menu, so the Done screen shows a short picture guide ("On your player: Settings → Playlists → Import → pick *Road Trip*") whenever a new or changed playlist was synced. Exact menu path confirmed in the Phase 0 hands-on check.
 
 17. **Which Raspberry Pi model, RAM and OS?** (Pi 3/4/5? Raspberry Pi OS Bookworm or Trixie? 32-bit or 64-bit?)
     **✅ Answered (2026-12-09): Raspberry Pi 400** (Pi 4 internals, 4 GB RAM) on Raspberry Pi OS. Plenty for Electron, so the framework choice stands. Still to check: 32- vs 64-bit (`uname -m`: `aarch64` = 64-bit, `armv7l` = 32-bit) and OS release (`cat /etc/os-release`). We build both arches regardless. The Pi 400's keyboard-only form factor (no touchscreen) means the kid UI must work well with mouse and keyboard, including arrow-key navigation of the cover grid.
@@ -214,6 +219,7 @@ Do not use the `api_key` query parameter or the `X-Emby-Token` header: Jellyfin 
 | Tracks of album | `GET /Items?userId=&parentId=<albumId>&includeItemTypes=Audio&sortBy=ParentIndexNumber,IndexNumber,SortName&fields=MediaSources,Path,RunTimeTicks,AlbumArtist,Artists,ProductionYear,Genres` | `MediaSources[0]` gives `Container`, `Size`, `Bitrate`, and `MediaStreams[].Codec/SampleRate/Channels`. |
 | Playlists | `GET /Items?userId=&includeItemTypes=Playlist&recursive=true` and `GET /Playlists/{id}/Items?userId=&fields=MediaSources` | Filter to audio playlists (`MediaType=Audio`). |
 | Search | `GET /Items?userId=&searchTerm=&includeItemTypes=MusicAlbum,MusicArtist,Audio&recursive=true&limit=50` | |
+| Kid playlists (Q16) | `GET /Items?userId=&includeItemTypes=Playlist&recursive=true`, `GET /Playlists/{id}/Items?userId=`, `POST /Playlists` (`{Name, UserId, MediaType: "Audio", Ids}`), `POST /Playlists/{id}/Items?ids=`, `DELETE /Playlists/{id}/Items?entryIds=`, `POST /Playlists/{id}/Items/{itemId}/Move/{newIndex}`, `DELETE /Items/{id}` (delete playlist) | Always with the kid's own token. Removal and reordering use **playlist entry IDs** (`PlaylistItemId`), not track IDs, so the same song can appear twice. |
 | Cover art | `GET /Items/{id}/Images/Primary?fillWidth=400&fillHeight=400&quality=85&tag=<ImageTags.Primary>` | Fetched via `jfimg://` in main and cached on disk keyed by `id+tag+size`. |
 | Art for card (embedded) | `GET /Items/{albumId}/Images/Primary?maxWidth=300&maxHeight=300&quality=85&format=Jpg` | Embedded small and baseline for cheap players. |
 | Original file | `GET /Items/{id}/Download` | Requires the download policy. Fallback: `GET /Audio/{id}/stream?static=true`. |
@@ -310,6 +316,12 @@ Write-confinement rules:
    - Giant primary button: **Put it on my card!** It is disabled with an explanation when the card is full or the server is offline and there is something to add.
    - If an item would exceed capacity, the add button shakes and shows "Card is full, take something off first!" and nothing is added.
 5. **Syncing screen:** a full screen where covers "fly" into a card graphic, with one big progress bar (by bytes) and "Album 3 of 7: The Lion King". A persistent banner says **"Don't take the card out yet!"**. A Cancel button asks "Stop now? Songs already copied stay on your card".
+5b. **Playlist maker** (a "My playlists" tab):
+   - **New playlist:** pick a name (type it, or tap a suggestion like "Road Trip", "Dance Party", "Bedtime"), an emoji/sticker and a color. The cover is an automatic 2x2 mosaic of the first four album covers, with the sticker on top.
+   - **Adding songs:** every song row and album page gets a big **+ Playlist** button that opens "Which playlist?" (tiles, plus "New playlist"). Adding a whole album adds all its songs. A little confetti burst confirms it. Search results can be added directly.
+   - **Editing:** big rows with cover, title and length. Reorder by drag, or with **Up/Down** buttons and keyboard shortcuts (the Pi 400 has no touchscreen). Remove with an undo toast. Shuffle button ("Mix it up!"). The total time shows as "about 47 minutes".
+   - **Put it on my card:** the same toggle as albums. The space meter counts only songs not already on the card. Songs that are already on the card show a small green check.
+   - Songs the kid's account can no longer see are shown greyed out ("not available any more") and skipped at sync.
 5a. **What's on my card** (a tab next to Browse, also reachable by tapping the space meter): two shelves. **"My music"** lists albums the app put on the card, with covers. **"Other stuff on my card"** lists everything else found by the card scan, grouped by folder, showing tag-derived album/artist names and embedded art where available, otherwise a generic folder/file icon with the name. Every item has a big **Take off my card** toggle that adds it to the basket's "Taking off" list (with undo). Protected system items are not shown.
 6. **Card removed mid-sync:** a full-screen "Oops! Put the card back in to keep going". When the same `cardId` reappears, the sync resumes automatically.
 7. **Done screen:** "All done! 42 songs on your card" with a big **Eject** button. After a successful eject: "You can take the card out now!" with an animated hand. If eject fails: "Wait a sec... try again".
@@ -606,6 +618,10 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Done and eject screens.** *Done when:* the full kid flow works with only mouse or touch and no text input.
 - [ ] **Friendly error catalog**: map every engine error code to kid text plus an action. *Done when:* no raw error string can reach the kid UI (a test asserts that unknown codes map to a generic friendly message).
 - [ ] **i18n scaffolding** (all strings in `locales/en.json`). *Done when:* a pseudo-locale run shows no hard-coded strings.
+- [ ] **Playlist service** (main): list, create, rename, delete, add, remove by entry ID, move, using the kid's token; offline draft queue that replays when the server is back. *Done when:* integration tests against the 12.4 container cover every operation, including a duplicate song and a replay after a simulated outage.
+- [ ] **Playlist maker UI** (§4.2 step 5b): name suggestions, sticker and color, auto mosaic cover, + Playlist from songs/albums/search, drag and Up/Down reordering, undo, shuffle, total time. *Done when:* the younger kid can make a 5-song playlist using only the mouse, and the older kid can reorder it with the keyboard, in the usability session.
+- [ ] **Playlist sync**: playlists as selections in the planner (partial albums, shared `ownedBy`, playlist order), `.m3u` written per playlist. *Done when:* tests cover a playlist that overlaps a synced album, removing the playlist (only its exclusive songs are deleted), a reordered playlist (`.m3u` rewritten, no re-copy) and an unavailable song (skipped, reported).
+- [ ] **Y2 playlist import guide** on the Done screen. *Done when:* the guide appears only when a playlist was added or changed, and the steps match the real Y2.
 - [ ] **Usability session with the kids** (observe and take notes). *Done when:* the top 5 issues are logged as follow-up tasks.
 
 ### Phase 5: Parent mode
