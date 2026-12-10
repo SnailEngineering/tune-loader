@@ -30,6 +30,19 @@ describe('sanitizeComponent (PLAN §5.2)', () => {
     ['only spaces', '   ', 'Unknown'],
     ['emoji kept', 'Party 🎉 Time', 'Party 🎉 Time'],
     ['NFD → NFC', 'Café', 'Café'],
+    ['reserved LPT9', 'LPT9', 'LPT9_'],
+    ['COM0 is not reserved', 'COM0', 'COM0'],
+    ['reserved PRN mixed case', 'Prn', 'Prn_'],
+    ['newline', 'Line\nBreak', 'Line Break'],
+    ['NUL byte', 'a\u0000b', 'a_b'],
+    ['slash in title', 'AC/DC', 'AC_DC'],
+    ['backslash', 'a\\b', 'a_b'],
+    ['pipe and star', 'a|b*c', 'a_b_c'],
+    ['question at end', 'Why?', 'Why_'],
+    ['inner dots kept', 'Mr. Blue Sky', 'Mr. Blue Sky'],
+    ['leading dot (hidden on unix)', '.hidden', 'hidden'],
+    ['unicode letters kept', 'Ñandú Ünïcode', 'Ñandú Ünïcode'],
+    ['CJK kept', '音楽', '音楽'],
   ])('%s', (_label, input, expected) => {
     expect(sanitizeComponent(input, U)).toBe(expected);
   });

@@ -615,9 +615,9 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Ejector** for all OSes. *Done when:* eject works on a real card on Ubuntu, a Pi, macOS and Windows, and a busy-drive failure shows a retry message.
 
 ### Phase 3: Sync MVP
-- [ ] **Filename sanitizer** (§5.2) with ASCII option. *Done when:* more than 40 table tests pass, including reserved names, trailing dots, surrogate pairs, length limits and case collisions.
+- [x] **Filename sanitizer** (§5.2) with ASCII option. *Done when:* more than 40 table tests pass, including reserved names, trailing dots, surrogate pairs, length limits and case collisions.
 - [ ] **Path planner**: album and tracks mapped to card paths (multi-disc, compilations, flat preset). *Done when:* snapshot tests over the fixture library are stable.
-- [ ] **Card manifest module**: create/claim, read with fallback chain, write atomically, `userData` backup, schema v1. *Done when:* tests for a corrupted, missing or `.tmp`-only manifest recover correctly.
+- [x] **Card manifest module**: create/claim, read with fallback chain, write atomically, `userData` backup, schema v1. *Done when:* tests for a corrupted, missing or `.tmp`-only manifest recover correctly.
 - [ ] **Space estimator** (§5.8). *Done when:* the estimate for the fixture library is within 5% of the actual synced size.
 - [ ] **Sync planner** (a pure function, §5.4). *Done when:* tests cover add, keep, delete, re-add of a missing file, foreign file at the target path, a shared `ownedBy`, and a no-op second run.
 - [ ] **Transcode decision** per track (§5.3). *Done when:* the table test across codecs, bitrates and presets passes.
