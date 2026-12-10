@@ -1,0 +1,162 @@
+{
+ "AllDisksAndPartitions": [
+  {
+   "Partitions": [
+    {
+     "Size": 524288000,
+     "Content": "Apple_APFS_ISC",
+     "DeviceIdentifier": "disk0s1",
+     "DiskUUID": "06516728-28CD-AA02-CA7E-50D4D1EF3C19"
+    },
+    {
+     "Size": 1995218165760,
+     "Content": "Apple_APFS",
+     "DeviceIdentifier": "disk0s2",
+     "DiskUUID": "C5998E5E-0D37-C78E-740C-11F92CFC1EAE"
+    },
+    {
+     "Size": 5368664064,
+     "Content": "Apple_APFS_Recovery",
+     "DeviceIdentifier": "disk0s3",
+     "DiskUUID": "F5963EFB-AFF7-184F-FAC5-A17D3B9BFD20"
+    }
+   ],
+   "Size": 2001111162880,
+   "Content": "GUID_partition_scheme",
+   "DeviceIdentifier": "disk0",
+   "OSInternal": false
+  },
+  {
+   "APFSPhysicalStores": [
+    {
+     "DeviceIdentifier": "disk0s2"
+    }
+   ],
+   "DeviceIdentifier": "disk3",
+   "Size": 1995218165760,
+   "OSInternal": false,
+   "Content": "Apple_APFS_Container",
+   "APFSVolumes": [
+    {
+     "DiskUUID": "368152E7-3010-CBAB-00C6-457388931051",
+     "DeviceIdentifier": "disk3s1",
+     "Size": 1995218165760,
+     "OSInternal": false,
+     "MountedSnapshots": [
+      {
+       "SnapshotMountPoint": "/",
+       "SnapshotUUID": "3E7C2FEB-B482-DBE4-804B-A611A4DB133B",
+       "SnapshotName": "com.apple.os.update-0000000000000000000000000000000000000000000000000000000000000000",
+       "SnapshotBSD": "disk3s1s1",
+       "Sealed": "Yes"
+      }
+     ],
+     "VolumeName": "Macintosh HD",
+     "CapacityInUse": 13837377536,
+     "VolumeUUID": "368152E7-3010-CBAB-00C6-457388931051"
+    },
+    {
+     "DiskUUID": "3E7C2FEB-B482-DBE4-804B-A611A4DB133B",
+     "DeviceIdentifier": "disk3s1s1",
+     "Size": 1995218165760,
+     "OSInternal": false,
+     "MountPoint": "/",
+     "VolumeName": "Macintosh HD",
+     "CapacityInUse": 13837377536,
+     "VolumeUUID": "3E7C2FEB-B482-DBE4-804B-A611A4DB133B"
+    },
+    {
+     "DiskUUID": "5AFD7E22-03C4-B1A5-6FE2-22645259D602",
+     "DeviceIdentifier": "disk3s2",
+     "Size": 1995218165760,
+     "OSInternal": false,
+     "MountPoint": "/System/Volumes/Preboot",
+     "MountedSnapshots": [],
+     "VolumeName": "Preboot",
+     "CapacityInUse": 9970581504,
+     "VolumeUUID": "5AFD7E22-03C4-B1A5-6FE2-22645259D602"
+    },
+    {
+     "DiskUUID": "A81FC27F-ED73-E2D4-10A5-A40B0907E26F",
+     "DeviceIdentifier": "disk3s3",
+     "Size": 1995218165760,
+     "OSInternal": false,
+     "MountPoint": "/Volumes/Recovery",
+     "MountedSnapshots": [],
+     "VolumeName": "Recovery",
+     "CapacityInUse": 1524838400,
+     "VolumeUUID": "A81FC27F-ED73-E2D4-10A5-A40B0907E26F"
+    },
+    {
+     "DiskUUID": "28AEB12F-14CF-D7D9-E357-FE0A3991281F",
+     "DeviceIdentifier": "disk3s4",
+     "Size": 1995218165760,
+     "OSInternal": true,
+     "MountPoint": "/System/Volumes/Update",
+     "MountedSnapshots": [],
+     "VolumeName": "Update",
+     "CapacityInUse": 86179840,
+     "VolumeUUID": "28AEB12F-14CF-D7D9-E357-FE0A3991281F"
+    },
+    {
+     "DiskUUID": "FD1BDA69-2B38-435A-5FBA-9E60EEBC96BA",
+     "DeviceIdentifier": "disk3s5",
+     "Size": 1995218165760,
+     "OSInternal": false,
+     "MountPoint": "/System/Volumes/Data",
+     "MountedSnapshots": [],
+     "VolumeName": "Data",
+     "CapacityInUse": 1063033315328,
+     "VolumeUUID": "FD1BDA69-2B38-435A-5FBA-9E60EEBC96BA"
+    },
+    {
+     "DiskUUID": "DB94685F-9810-54F7-02E8-E562F2CFEFF8",
+     "DeviceIdentifier": "disk3s6",
+     "Size": 1995218165760,
+     "OSInternal": false,
+     "MountPoint": "/System/Volumes/VM",
+     "MountedSnapshots": [],
+     "VolumeName": "VM",
+     "CapacityInUse": 4294987776,
+     "VolumeUUID": "DB94685F-9810-54F7-02E8-E562F2CFEFF8"
+    }
+   ],
+   "Partitions": []
+  },
+  {
+   "Partitions": [
+    {
+     "Size": 67108352,
+     "VolumeUUID": "127A5030-FBF1-F541-9FCA-13FA3E5CBADF",
+     "VolumeName": "TESTCARD",
+     "Content": "DOS_FAT_32",
+     "DeviceIdentifier": "disk44s1",
+     "MountPoint": "/Volumes/TESTCARD"
+    }
+   ],
+   "Size": 67108864,
+   "Content": "FDisk_partition_scheme",
+   "DeviceIdentifier": "disk44",
+   "OSInternal": false
+  }
+ ],
+ "VolumesFromDisks": [
+  "Macintosh HD",
+  "Preboot",
+  "Recovery",
+  "Update",
+  "Data",
+  "VM",
+  "TESTCARD"
+ ],
+ "AllDisks": [
+  "disk0",
+  "disk3",
+  "disk44"
+ ],
+ "WholeDisks": [
+  "disk0",
+  "disk3",
+  "disk44"
+ ]
+}

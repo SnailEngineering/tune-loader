@@ -1,0 +1,169 @@
+import { readFileSync } from 'node:fs';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mountedUnderVolumes, volumeFromInfo } from './adapters/macos';
+import { FakeDeviceProvider } from './adapters/fake';
+import { classifyVolume, isInside, type SafetyContext } from './safety';
+import type { VolumeInfo } from './types';
+
+const fx = (name: string) =>
+  JSON.parse(readFileSync(join('test/fixtures/devices/macos', name), 'utf8'));
+
+const ctx: SafetyContext = {
+  maxEligibleBytes: 256 * 1024 ** 3,
+  trustedVolumeIds: [],
+  appPaths: ['/Applications/Tune Loader.app', '/Users/me/Library/Application Support/Tune Loader'],
+  allowVirtual: false,
+};
+
+const card = (over: Partial<VolumeInfo> = {}): VolumeInfo => ({
+  id: 'UUID-1',
+  devicePath: '/dev/disk4s1',
+  wholeDisk: 'disk4',
+  mountPoint: '/Volumes/CARD',
+  label: 'CARD',
+  fsType: 'vfat',
+  sizeBytes: 32 * 1024 ** 3,
+  removable: true,
+  internal: false,
+  virtual: false,
+  writable: true,
+  bus: 'USB',
+  hostsSystem: false,
+  ...over,
+});
+
+describe('macOS diskutil parsing', () => {
+  it('finds volumes mounted under /Volumes', () => {
+    const mounted = mountedUnderVolumes(fx('list-with-fat-image.json'));
+    expect(mounted).toContainEqual({
+      deviceIdentifier: 'disk44s1',
+      wholeDisk: 'disk44',
+      mountPoint: '/Volumes/TESTCARD',
+    });
+    expect(mounted.map((m) => m.mountPoint)).toContain('/Volumes/Recovery');
+  });
+
+  it('normalizes a FAT32 disk image', () => {
+    const v = volumeFromInfo(
+      fx('info-fat32-image-partition.json'),
+      fx('info-fat32-image-whole.json'),
+    );
+    expect(v).toMatchObject({
+      devicePath: '/dev/disk44s1',
+      wholeDisk: 'disk44',
+      mountPoint: '/Volumes/TESTCARD',
+      label: 'TESTCARD',
+      fsType: 'vfat',
+      removable: true,
+      virtual: true,
+      writable: true,
+      hostsSystem: false,
+    });
+    expect(v.id).toMatch(/^[0-9A-F-]{36}$/);
+    expect(classifyVolume(v, ctx)).toEqual({ eligible: false, reasons: ['virtual'] });
+    expect(classifyVolume(v, { ...ctx, allowVirtual: true }).eligible).toBe(true);
+  });
+
+  it('rejects the internal system disk and root volume', () => {
+    const disk0 = volumeFromInfo(fx('info-internal-disk0.json'), null);
+    expect(classifyVolume(disk0, ctx).eligible).toBe(false);
+    const root = volumeFromInfo(fx('info-root-volume.json'), fx('info-internal-disk0.json'));
+    const c = classifyVolume(root, ctx);
+    expect(c.eligible).toBe(false);
+    expect(c.reasons).toEqual(expect.arrayContaining(['system-volume', 'not-removable']));
+  });
+
+  it('accepts a USB card reader (synthetic, derived from the image fixture)', () => {
+    const part = { ...fx('info-fat32-image-partition.json'), BusProtocol: 'USB' };
+    const whole = {
+      ...fx('info-fat32-image-whole.json'),
+      BusProtocol: 'USB',
+      VirtualOrPhysical: 'Physical',
+    };
+    expect(classifyVolume(volumeFromInfo(part, whole), ctx)).toEqual({
+      eligible: true,
+      reasons: [],
+    });
+  });
+
+  it('accepts a built-in SD slot (Internal=true but RemovableMedia=true)', () => {
+    const part = {
+      ...fx('info-fat32-image-partition.json'),
+      BusProtocol: 'Secure Digital',
+      Internal: true,
+    };
+    const whole = {
+      ...fx('info-fat32-image-whole.json'),
+      BusProtocol: 'Secure Digital',
+      VirtualOrPhysical: 'Physical',
+    };
+    const v = volumeFromInfo(part, whole);
+    expect(v.internal).toBe(true);
+    expect(classifyVolume(v, ctx).eligible).toBe(true);
+  });
+});
+
+describe('classifyVolume (PLAN §3.6)', () => {
+  it.each<[string, Partial<VolumeInfo>, string]>([
+    ['unmounted', { mountPoint: null }, 'not-mounted'],
+    ['system', { hostsSystem: true }, 'system-volume'],
+    ['fixed disk', { removable: false }, 'not-removable'],
+    ['2 TB external', { sizeBytes: 2 * 1024 ** 4 }, 'too-big'],
+    ['read-only', { writable: false }, 'read-only'],
+    ['NTFS', { fsType: 'ntfs' }, 'unsupported-fs'],
+    ['APFS', { fsType: 'apfs' }, 'unsupported-fs'],
+    ['contains the app', { mountPoint: '/Applications' }, 'contains-app'],
+  ])('rejects %s', (_label, over, reason) => {
+    expect(classifyVolume(card(over), ctx).reasons).toContain(reason);
+  });
+
+  it('accepts FAT32 and exFAT cards', () => {
+    expect(classifyVolume(card(), ctx).eligible).toBe(true);
+    expect(classifyVolume(card({ fsType: 'exfat' }), ctx).eligible).toBe(true);
+  });
+
+  it('trust overrides removable/size/fs but never the system rule', () => {
+    const trusted = { ...ctx, trustedVolumeIds: ['UUID-1'] };
+    expect(
+      classifyVolume(card({ removable: false, sizeBytes: 2 * 1024 ** 4, fsType: 'ntfs' }), trusted)
+        .eligible,
+    ).toBe(true);
+    expect(classifyVolume(card({ hostsSystem: true }), trusted).reasons).toEqual(['system-volume']);
+  });
+
+  it('isInside handles prefixes correctly', () => {
+    expect(isInside('/Volumes/CARD', '/Volumes/CARD/Music')).toBe(true);
+    expect(isInside('/Volumes/CARD', '/Volumes/CARD')).toBe(true);
+    expect(isInside('/Volumes/CARD', '/Volumes/CARD2/x')).toBe(false);
+    expect(isInside('/Volumes/CARD', '/Volumes/CARD/../other')).toBe(false);
+  });
+});
+
+describe('FakeDeviceProvider', () => {
+  let root: string;
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'fakedev-'));
+  });
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('lists existing dirs as removable FAT cards; removal and eject hide them', async () => {
+    const a = join(root, 'card-a');
+    const b = join(root, 'card-b');
+    const p = FakeDeviceProvider.fromEnv(`${a}:${b}`, ':')!;
+    expect(await p.list()).toEqual([]);
+    await mkdir(a);
+    const [v] = await p.list();
+    expect(v).toMatchObject({ mountPoint: a, fsType: 'vfat', removable: true, label: 'CARD-A' });
+    expect(classifyVolume(v!, ctx).eligible).toBe(true);
+    await p.eject(v!);
+    expect(await p.list()).toEqual([]);
+    await rm(a, { recursive: true });
+    await mkdir(a);
+    expect(await p.list()).toHaveLength(1);
+  });
+});
