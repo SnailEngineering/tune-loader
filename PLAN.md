@@ -596,10 +596,10 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Policy check** through `/Users/Me` for download and transcode permissions. *Done when:* the wizard shows a specific fix-it message when either is disabled.
 - [ ] **Library fetch**: views (music only), album artists, all albums, written to the `library.json` cache. *Done when:* a cold fetch of 500 fixture albums takes under 3 s and a warm start renders from cache with no network.
 - [x] **Per-album track fetch** with MediaSources, cached per album. *Done when:* opening an album shows its tracks with durations and per-track size and format available in main.
-- [ ] **`jfimg://` image protocol** with disk cache and LRU cap. *Done when:* covers load in the renderer without the token ever appearing in the renderer, and the second launch loads them from disk.
-- [ ] **Basic browse UI** (unstyled): tabs for Artists/Albums/New!/Playlists, a virtualized grid, album page. *Done when:* you can reach every fixture album in at most 3 clicks and scrolling 500 covers is smooth on a laptop.
+- [x] **`jfimg://` image protocol** with disk cache and LRU cap. *Done when:* covers load in the renderer without the token ever appearing in the renderer, and the second launch loads them from disk.
+- [x] **Basic browse UI** (unstyled) *(done 2026-12-09 with a temporary kid picker in place of card detection; 500-album smoothness still to measure)*: tabs for Artists/Albums/New!/Playlists, a virtualized grid, album page. *Done when:* you can reach every fixture album in at most 3 clicks and scrolling 500 covers is smooth on a laptop.
 - [x] **Playlists browse** via `/Playlists/{id}/Items`. *Done when:* fixture playlists list their tracks.
-- [ ] **Search.** *Done when:* typing "lion" finds the album and the artist.
+- [x] **Search.** *Done when:* typing "lion" finds the album and the artist.
 - [x] **Offline mode**: the server is unreachable, so the app browses from cache and shows a banner. *Done when:* the app starts and browses with the container stopped.
 
 ### Phase 2: Device detection and safety

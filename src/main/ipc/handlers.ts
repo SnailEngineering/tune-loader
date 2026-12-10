@@ -11,6 +11,8 @@ export interface IpcMainLike {
 export interface HandlerDeps {
   appInfo: () => AppInfo;
   log: (level: LogLevel, message: string) => void;
+  /** Main-process logger for failed calls (diagnostics; secrets are redacted by the logger). */
+  logMain?: (level: 'warn' | 'error', message: string) => void;
   services: Pick<
     AppServices,
     | 'state'
@@ -82,10 +84,22 @@ export function createHandlers(deps: HandlerDeps): Handlers {
   };
 }
 
+function isFailedResult(v: unknown): v is { ok: false; error: { code: string; message: string } } {
+  return !!v && typeof v === 'object' && (v as { ok?: unknown }).ok === false;
+}
+
 export function registerIpcHandlers(ipc: IpcMainLike, deps: HandlerDeps): void {
   const handlers = createHandlers(deps);
   for (const [method, channel] of Object.entries(IpcChannels) as [keyof TuneLoaderApi, string][]) {
     const handler = handlers[method];
-    ipc.handle(channel, (_event, ...args) => handler(...args));
+    ipc.handle(channel, async (_event, ...args) => {
+      const out = await handler(...args);
+      if (isFailedResult(out)) {
+        const level =
+          out.error.code === 'internal' || out.error.code === 'bad-response' ? 'error' : 'warn';
+        deps.logMain?.(level, `${method} failed: ${out.error.code}: ${out.error.message}`);
+      }
+      return out;
+    });
   }
 }

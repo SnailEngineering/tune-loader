@@ -1,4 +1,13 @@
+/* Tune Loader base styles. Big targets, high contrast (PLAN §4.1). Full design system is Phase 4. */
 :root {
+  --bg: #fff8e7;
+  --ink: #1b1b1f;
+  --muted: #5d5d66;
+  --card: #ffffff;
+  --line: #e7dcc4;
+  --accent: #ff7a00;
+  --kid-color: var(--accent);
+  --radius: 18px;
   font-family:
     system-ui,
     -apple-system,
@@ -6,18 +15,294 @@
     Roboto,
     sans-serif;
   font-size: 20px;
-  color: #1b1b1f;
-  background: #fff8e7;
+  color: var(--ink);
+  background: var(--bg);
+}
+* {
+  box-sizing: border-box;
 }
 body {
   margin: 0;
 }
-.hello {
-  display: grid;
-  place-content: center;
-  min-height: 100vh;
-  text-align: center;
+h1 {
+  font-size: 1.8rem;
+  margin: 0 0 0.5rem;
+}
+h2 {
+  font-size: 1.4rem;
+  margin: 0.5rem 0;
 }
 .muted {
-  opacity: 0.6;
+  color: var(--muted);
+}
+.error {
+  color: #b00020;
+  font-weight: 600;
+}
+.warning {
+  background: #fff1c2;
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  margin: 0.4rem 0;
+}
+.panel {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+.panel--center {
+  text-align: center;
+}
+.form {
+  display: grid;
+  gap: 1rem;
+}
+.form label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+input {
+  font: inherit;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+input:focus-visible,
+button:focus-visible {
+  outline: 4px solid var(--kid-color);
+  outline-offset: 2px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+legend {
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+}
+.row {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.button {
+  font: inherit;
+  font-weight: 700;
+  min-height: 64px;
+  padding: 0 1.4rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--kid-color);
+  color: white;
+  cursor: pointer;
+}
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.button--ghost {
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--line);
+}
+.link {
+  font: inherit;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+  margin-top: 2rem;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.choice {
+  width: 64px;
+  height: 64px;
+  font-size: 2rem;
+  border-radius: 16px;
+  border: 3px solid var(--line);
+  background: var(--card);
+  cursor: pointer;
+}
+.choice--on {
+  border-color: var(--ink);
+  transform: scale(1.08);
+}
+.kids {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  margin: 2rem 0;
+}
+.kid {
+  font: inherit;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  width: 220px;
+  padding: 1.5rem;
+  border-radius: 28px;
+  border: 6px solid;
+  background: var(--card);
+  cursor: pointer;
+}
+.kid__avatar {
+  font-size: 5rem;
+}
+.kid__name {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.browse {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+}
+.topbar {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.8rem 1rem;
+  background: var(--card);
+  border-bottom: 4px solid var(--kid-color);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-wrap: wrap;
+}
+.kidchip {
+  font: inherit;
+  font-weight: 800;
+  border: 0;
+  background: var(--kid-color);
+  color: white;
+  border-radius: 999px;
+  padding: 0.6rem 1.1rem;
+  min-height: 56px;
+  cursor: pointer;
+}
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.tab {
+  font: inherit;
+  font-weight: 700;
+  min-height: 56px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+}
+.tab--on {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.banner {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  background: #fff1c2;
+  font-weight: 600;
+}
+.banner--error {
+  background: #ffd9de;
+}
+.content {
+  padding: 1rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 1rem;
+}
+.tile {
+  font: inherit;
+  text-align: left;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.6rem;
+  border-radius: var(--radius);
+  border: 0;
+  background: var(--card);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 180px 260px;
+}
+.tile:hover {
+  box-shadow: 0 0 0 3px var(--kid-color);
+}
+.tile__title {
+  font-weight: 700;
+  line-height: 1.2;
+}
+.tile__sub {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.cover {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--line);
+  display: block;
+}
+.cover--placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 3rem;
+}
+.back {
+  margin-bottom: 1rem;
+  min-height: 56px;
+}
+.albumpage__head {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) 1fr;
+  gap: 1.5rem;
+  align-items: end;
+  margin-bottom: 1rem;
+}
+.tracks {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  background: var(--card);
+  border-radius: var(--radius);
+}
+.track {
+  display: grid;
+  grid-template-columns: 3rem 1fr auto auto;
+  gap: 1rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.track__no {
+  color: var(--muted);
+  text-align: right;
+}
+.track__title {
+  font-weight: 600;
+}
+.search {
+  width: 100%;
+  font-size: 1.3rem;
+  margin-bottom: 1rem;
+}
+.plainlist {
+  list-style: none;
+  padding: 0;
 }

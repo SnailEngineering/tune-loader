@@ -65,8 +65,8 @@ describe('SecretStore', () => {
     const path = join(dir, 'secrets.json');
     const rot: Cipher = {
       mode: 'os',
-      encrypt: (s) => `enc:${[...s].reverse().join('')}`,
-      decrypt: (s) => [...s.slice(4)].reverse().join(''),
+      encrypt: async (s) => `enc:${[...s].reverse().join('')}`,
+      decrypt: async (s) => [...s.slice(4)].reverse().join(''),
     };
     const a = new SecretStore(path, rot);
     await a.load();

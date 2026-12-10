@@ -13,8 +13,8 @@ import { atomicWriteJson, readJsonWithFallback } from './atomicJson';
 export interface Cipher {
   /** 'os' = OS keychain-backed, 'basic' = Electron's weak fallback, 'none' = plaintext (tests). */
   readonly mode: 'os' | 'basic' | 'none';
-  encrypt(plain: string): string;
-  decrypt(cipherText: string): string;
+  encrypt(plain: string): Promise<string>;
+  decrypt(cipherText: string): Promise<string>;
 }
 
 const SecretsFile = z.object({
@@ -26,6 +26,8 @@ type SecretsFile = z.infer<typeof SecretsFile>;
 
 export class SecretStore {
   private file: SecretsFile;
+  /** Decrypted values, held in main-process memory only. */
+  private plain = new Map<string, string>();
 
   constructor(
     private readonly path: string,
@@ -42,25 +44,29 @@ export class SecretStore {
       read.value.mode === this.cipher.mode
         ? read.value
         : { schema: 1, mode: this.cipher.mode, entries: {} };
-  }
-
-  get(key: string): string | null {
-    const value = this.file.entries[key];
-    if (value === undefined) return null;
-    try {
-      return this.cipher.decrypt(value);
-    } catch {
-      return null;
+    this.plain.clear();
+    for (const [key, value] of Object.entries(this.file.entries)) {
+      try {
+        this.plain.set(key, await this.cipher.decrypt(value));
+      } catch {
+        /* undecryptable (e.g. keychain reset): treat as signed out */
+      }
     }
   }
 
+  get(key: string): string | null {
+    return this.plain.get(key) ?? null;
+  }
+
   async set(key: string, secret: string): Promise<void> {
-    this.file.entries[key] = this.cipher.encrypt(secret);
+    this.file.entries[key] = await this.cipher.encrypt(secret);
+    this.plain.set(key, secret);
     await this.persist();
   }
 
   async delete(key: string): Promise<void> {
     delete this.file.entries[key];
+    this.plain.delete(key);
     await this.persist();
   }
 
@@ -76,6 +82,6 @@ export class SecretStore {
 
 export const plaintextCipher: Cipher = {
   mode: 'none',
-  encrypt: (s) => Buffer.from(s, 'utf8').toString('base64'),
-  decrypt: (s) => Buffer.from(s, 'base64').toString('utf8'),
+  encrypt: async (s) => Buffer.from(s, 'utf8').toString('base64'),
+  decrypt: async (s) => Buffer.from(s, 'base64').toString('utf8'),
 };

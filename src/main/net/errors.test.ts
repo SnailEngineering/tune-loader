@@ -37,6 +37,7 @@ describe('toNetError', () => {
     expect(toNetError(new Error('net::ERR_CERT_AUTHORITY_INVALID')).code).toBe('tls-untrusted');
     expect(toNetError(new Error('net::ERR_CONNECTION_REFUSED')).code).toBe('unreachable');
     expect(toNetError(new Error('net::ERR_TIMED_OUT')).code).toBe('timeout');
+    expect(toNetError(new Error('net::ERR_UNSAFE_PORT')).code).toBe('unreachable');
   });
 
   it('maps Node connection refused', () => {

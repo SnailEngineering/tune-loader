@@ -46,10 +46,10 @@ describe('ipc handlers', () => {
     expect([...handlers.keys()].sort()).toEqual(Object.values(IpcChannels).sort());
   });
 
-  it('ping round-trips and rejects bad input', () => {
+  it('ping round-trips and rejects bad input', async () => {
     const { ipc, invoke } = fakeIpc();
     registerIpcHandlers(ipc, deps());
-    expect(invoke(IpcChannels.ping, 'hello')).toBe('pong: hello');
+    expect(await invoke(IpcChannels.ping, 'hello')).toBe('pong: hello');
     expect(() => ping(42)).toThrow(TypeError);
     expect(() => ping('x'.repeat(201))).toThrow(TypeError);
   });
@@ -89,6 +89,19 @@ describe('ipc handlers', () => {
       ok: false,
       error: { code: 'no-profile', message: 'No kid selected' },
     });
+  });
+});
+
+describe('failure logging', () => {
+  it('logs failed results in main with their code', async () => {
+    const { ipc, invoke } = fakeIpc();
+    const lines: string[] = [];
+    registerIpcHandlers(ipc, {
+      ...deps(),
+      logMain: (level, m) => void lines.push(`${level} ${m}`),
+    });
+    await invoke(IpcChannels.connectServer, 42);
+    expect(lines).toEqual(['warn connectServer failed: invalid-input: Invalid input']);
   });
 });
 

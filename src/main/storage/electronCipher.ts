@@ -1,21 +1,14 @@
 import { safeStorage } from 'electron';
-import type { Cipher } from './secretStore';
+import { plaintextCipher, type Cipher } from './secretStore';
 
-/** safeStorage-backed cipher. Call after app 'ready'. */
-export function electronCipher(): Cipher {
-  const available = safeStorage.isEncryptionAvailable();
+/** safeStorage-backed cipher (async API, Electron 45+). Call after app 'ready'. */
+export async function electronCipher(): Promise<Cipher> {
+  const available = await safeStorage.isAsyncEncryptionAvailable();
+  if (!available) return plaintextCipher;
   const backend = process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'os';
-  const mode: Cipher['mode'] = !available ? 'none' : backend === 'basic_text' ? 'basic' : 'os';
-  if (mode === 'none') {
-    return {
-      mode,
-      encrypt: (s) => Buffer.from(s, 'utf8').toString('base64'),
-      decrypt: (s) => Buffer.from(s, 'base64').toString('utf8'),
-    };
-  }
   return {
-    mode,
-    encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
-    decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')),
+    mode: backend === 'basic_text' ? 'basic' : 'os',
+    encrypt: async (s) => (await safeStorage.encryptStringAsync(s)).toString('base64'),
+    decrypt: async (s) => (await safeStorage.decryptStringAsync(Buffer.from(s, 'base64'))).result,
   };
 }

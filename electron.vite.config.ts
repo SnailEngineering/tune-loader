@@ -52,7 +52,9 @@ function cspPlugin(): Plugin {
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    // @jellyfin/sdk uses extensionless deep imports that Node's ESM loader can't resolve at
+    // runtime, so it is bundled (and tree-shaken) instead of loaded from node_modules.
+    plugins: [externalizeDepsPlugin({ exclude: ['@jellyfin/sdk'] })],
     resolve: { alias: shared },
   },
   preload: {

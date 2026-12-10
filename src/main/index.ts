@@ -67,7 +67,7 @@ async function start(): Promise<BrowserWindow> {
   if (loaded.recoveredFrom !== 'primary') log.warn(`settings loaded from ${loaded.recoveredFrom}`);
   if (loaded.recoveredFrom === 'defaults') await settings.update(() => undefined); // persist deviceId
 
-  const cipher = electronCipher();
+  const cipher = await electronCipher();
   if (cipher.mode !== 'os') log.warn(`token storage is ${cipher.mode} (no OS keychain available)`);
   const secrets = new SecretStore(join(userData, 'secrets.json'), cipher);
   await secrets.load();
@@ -113,6 +113,7 @@ async function start(): Promise<BrowserWindow> {
       arch: process.arch,
     }),
     log: (level, message) => rendererLog[level](message),
+    logMain: (level, message) => log[level](message),
     services,
   });
   return createMainWindow();
