@@ -51,6 +51,11 @@ export interface PlanInput {
   musicRoot: string;
   bitrate: number;
   cluster: number;
+  /**
+   * Selection keys whose tracks we can't list right now (item unavailable to the kid, or a
+   * fetch failed). Their files are kept untouched instead of being deleted.
+   */
+  pinned?: Set<string>;
 }
 
 export function plan(input: PlanInput): SyncPlan {
@@ -73,16 +78,23 @@ export function plan(input: PlanInput): SyncPlan {
   const readd = new Map<string, ManifestFile>();
   const kept = new Set<string>();
 
+  const pinned = input.pinned ?? new Set<string>();
   for (const f of input.manifestFiles) {
     const onCard = input.card.get(f.path);
     const w = wanted.get(f.itemId);
+    const pins = f.ownedBy.filter((k) => pinned.has(k));
+    if (!w && pins.length) {
+      if (onCard === undefined) forgets.push(f);
+      else keeps.push({ ...f, ownedBy: pins });
+      continue;
+    }
     if (!w) {
       if (onCard === f.size) deletes.push(f);
       else forgets.push(f);
       continue;
     }
     if (onCard === f.size && !kept.has(f.itemId)) {
-      keeps.push({ ...f, ownedBy: [...w.ownedBy] });
+      keeps.push({ ...f, ownedBy: [...new Set([...w.ownedBy, ...pins])] });
       kept.add(f.itemId);
     } else if (!kept.has(f.itemId) && !readd.has(f.itemId)) {
       readd.set(f.itemId, f);

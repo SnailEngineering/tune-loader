@@ -1,0 +1,365 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, open, readFile, readdir, rm, rmdir, stat, statfs, unlink } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import type { Track } from '@shared/library';
+import { selectionKey, type CardManifest, type ManifestFile } from '@shared/schemas/manifest';
+import type { CardStore } from '../cards/cardStore';
+import { assertInside, cardPath } from '../devices/confine';
+import { NetError } from '../net/errors';
+import type { ContentSource } from '../sources/contentSource';
+import { scanCard } from './cardScan';
+import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
+import type { PlayerPreset } from './presets';
+import { stageAlbum } from './stage';
+
+/**
+ * The sync engine (PLAN §5.4–5.6). Plain module with injected dependencies so it can move into
+ * a utilityProcess unchanged. Order: recover → expand selections → scan → plan → check space →
+ * deletes → adds (album by album: stage locally, then copy to the card one file at a time in
+ * track order, journaled in the manifest).
+ */
+
+export type SyncPhase = 'preparing' | 'removing' | 'downloading' | 'copying' | 'finishing';
+
+export interface SyncProgress {
+  phase: SyncPhase;
+  filesDone: number;
+  filesTotal: number;
+  bytesDone: number;
+  bytesTotal: number;
+  current?: { title: string; album: string };
+}
+
+export type SyncResult =
+  | {
+      status: 'done' | 'card-full' | 'cancelled';
+      added: number;
+      removed: number;
+      failed: { title: string; album: string; reason: string }[];
+      manifest: CardManifest;
+    }
+  | { status: 'too-big'; shortBy: number; manifest: CardManifest };
+
+export interface SyncDeps {
+  source: ContentSource;
+  cards: CardStore;
+  mount: string;
+  stagingRoot: string;
+  preset: PlayerPreset;
+  bitrate: number;
+  signal?: AbortSignal;
+  now?: () => Date;
+  onProgress?: (p: SyncProgress) => void;
+  log?: (level: 'info' | 'warn', message: string) => void;
+  /** For tests: retry backoff. */
+  retryDelay?: (attempt: number) => Promise<void>;
+}
+
+/** The card went away or failed under us (PLAN §5.6): pause and wait for it to come back. */
+export class CardLostError extends Error {
+  constructor(cause: unknown) {
+    super(`card lost: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'CardLostError';
+  }
+}
+
+const CARD_LOST_CODES = new Set(['EIO', 'EROFS', 'ENODEV', 'EBUSY', 'ENXIO']);
+const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code;
+
+function cardError(err: unknown, mount: string): unknown {
+  const code = codeOf(err);
+  if ((code && CARD_LOST_CODES.has(code)) || (code === 'ENOENT' && !existsSync(mount)))
+    return new CardLostError(err);
+  return err;
+}
+
+/** Undo a write that the journal says was interrupted (PLAN §5.4). */
+export async function recover(
+  manifest: CardManifest,
+  deps: Pick<SyncDeps, 'cards' | 'mount' | 'log'>,
+): Promise<CardManifest> {
+  if (!manifest.inProgress) return manifest;
+  const ours = new Set(manifest.files.map((f) => f.path));
+  const roots = [join(deps.mount, manifest.layout.musicRoot), join(deps.mount, 'Playlists')];
+  const partial = manifest.inProgress.pending[0];
+  if (partial && !ours.has(partial)) {
+    try {
+      const abs = cardPath(deps.mount, partial);
+      await assertInside(roots, abs);
+      await unlink(abs);
+      deps.log?.('info', `recovered: removed partial ${partial}`);
+    } catch (err) {
+      if (codeOf(err) !== 'ENOENT')
+        deps.log?.('warn', `recover: could not remove ${partial}: ${String(err)}`);
+    }
+  }
+  return deps.cards.save(deps.mount, { ...manifest, inProgress: null });
+}
+
+interface Expanded {
+  desired: DesiredSelection[];
+  pinned: Set<string>;
+  unavailable: Set<string>;
+}
+
+async function expand(manifest: CardManifest, source: ContentSource): Promise<Expanded> {
+  const desired: DesiredSelection[] = [];
+  const pinned = new Set<string>();
+  const unavailable = new Set<string>();
+  for (const sel of manifest.selections) {
+    const key = selectionKey(sel);
+    if (sel.source !== source.kind || sel.serverId !== source.serverId) {
+      pinned.add(key); // another server or source: leave its files alone
+      continue;
+    }
+    try {
+      let tracks: Track[];
+      if (sel.type === 'MusicAlbum') tracks = await source.albumTracks(sel.id);
+      else if (sel.type === 'Playlist')
+        tracks = (await source.playlistEntries(sel.id)).map((e) => e.track);
+      else {
+        const t = (await source.search(sel.name)).tracks.find((x) => x.id === sel.id);
+        if (!t) throw new NetError('not-found', 'track not found');
+        tracks = [t];
+      }
+      if (sel.type === 'MusicAlbum' && tracks.length === 0)
+        throw new NetError('not-found', 'album is empty');
+      desired.push({ key, tracks });
+    } catch (err) {
+      if (err instanceof NetError && (err.code === 'not-found' || err.code === 'forbidden')) {
+        pinned.add(key);
+        unavailable.add(key);
+        continue;
+      }
+      throw err; // offline or server trouble: don't sync on a partial picture
+    }
+  }
+  return { desired, pinned, unavailable };
+}
+
+async function removeIfEmpty(dir: string, stopAt: string): Promise<void> {
+  let cur = dir;
+  while (cur.startsWith(`${stopAt}/`) || cur.startsWith(`${stopAt}\\`)) {
+    const entries = await readdir(cur).catch(() => null);
+    if (!entries) return;
+    // AppleDouble and .DS_Store leftovers don't count as content.
+    const junk = entries.filter((e) => e === '.DS_Store' || e.startsWith('._'));
+    if (entries.length !== junk.length) return;
+    for (const j of junk) await unlink(join(cur, j)).catch(() => undefined);
+    await rmdir(cur).catch(() => undefined);
+    cur = dirname(cur);
+  }
+}
+
+const appleDouble = (abs: string) => join(dirname(abs), `._${abs.slice(dirname(abs).length + 1)}`);
+
+/** One stream per file, straight to the final name, then fsync (PLAN §5.5). */
+async function copyToCard(staged: string, dest: string): Promise<number> {
+  await mkdir(dirname(dest), { recursive: true });
+  const data = await readFile(staged);
+  const fh = await open(dest, 'w');
+  try {
+    await fh.writeFile(data);
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+  const size = (await stat(dest)).size;
+  if (size !== data.length)
+    throw new Error(`size check failed for ${dest}: ${size} != ${data.length}`);
+  await unlink(appleDouble(dest)).catch(() => undefined);
+  return size;
+}
+
+export async function runSync(start: CardManifest, deps: SyncDeps): Promise<SyncResult> {
+  const now = () => (deps.now ?? (() => new Date()))().toISOString();
+  const { mount, cards, preset, signal } = deps;
+  const musicRootAbs = join(mount, start.layout.musicRoot);
+  const roots = [musicRootAbs, join(mount, 'Playlists')];
+  const progress: SyncProgress = {
+    phase: 'preparing',
+    filesDone: 0,
+    filesTotal: 0,
+    bytesDone: 0,
+    bytesTotal: 0,
+  };
+  const emit = (p: Partial<SyncProgress> = {}) => deps.onProgress?.(Object.assign(progress, p));
+  const failed: { title: string; album: string; reason: string }[] = [];
+  let added = 0;
+  let removed = 0;
+
+  try {
+    emit();
+    let manifest = await recover(start, deps);
+    const { desired, pinned, unavailable } = await expand(manifest, deps.source);
+    const stamp = now();
+    manifest = {
+      ...manifest,
+      selections: manifest.selections.map((s) => {
+        const gone = unavailable.has(selectionKey(s));
+        return gone
+          ? { ...s, unavailableSince: s.unavailableSince ?? stamp }
+          : { ...s, unavailableSince: undefined };
+      }),
+    };
+
+    const card = await scanCard(mount);
+    const fsInfo = await statfs(mount);
+    const planned = plan({
+      desired,
+      manifestFiles: manifest.files,
+      card,
+      preset,
+      asciiOnly: manifest.layout.asciiOnly,
+      musicRoot: manifest.layout.musicRoot,
+      bitrate: deps.bitrate,
+      cluster: Number(fsInfo.bsize) || 32768,
+      pinned,
+    });
+    const room = fits(planned, {
+      freeBytes: Number(fsInfo.bavail) * Number(fsInfo.bsize),
+      sizeBytes: Number(fsInfo.blocks) * Number(fsInfo.bsize),
+    });
+    if (!room.fits) {
+      manifest = await cards.save(mount, manifest);
+      return { status: 'too-big', shortBy: room.shortBy, manifest };
+    }
+
+    // ---- Deletes first, to free space ----
+    emit({
+      phase: 'removing',
+      filesTotal: planned.deletes.length + planned.adds.length,
+      bytesTotal: planned.bytesToAdd,
+    });
+    for (const f of planned.deletes) {
+      signal?.throwIfAborted();
+      const abs = cardPath(mount, f.path);
+      await assertInside(roots, abs);
+      const st = await stat(abs).catch(() => null);
+      if (st && st.size === f.size) {
+        await unlink(abs);
+        await unlink(appleDouble(abs)).catch(() => undefined);
+        await removeIfEmpty(dirname(abs), musicRootAbs);
+        removed++;
+      }
+      emit({ filesDone: ++progress.filesDone });
+    }
+    const keepByItem = new Map(planned.keeps.map((k) => [k.itemId, k]));
+    manifest = await cards.save(mount, {
+      ...manifest,
+      files: manifest.files.flatMap((f) => {
+        const k = keepByItem.get(f.itemId);
+        return k && k.path === f.path
+          ? [k]
+          : planned.adds.some((a) => a.readd && a.path === f.path)
+            ? [f]
+            : [];
+      }),
+    });
+
+    // ---- Adds, album by album ----
+    const albums: PlannedAdd[][] = [];
+    for (const a of planned.adds) {
+      const last = albums[albums.length - 1];
+      if (last && last[0]!.track.albumId === a.track.albumId) last.push(a);
+      else albums.push([a]);
+    }
+    const jobId = randomUUID();
+    for (const album of albums) {
+      signal?.throwIfAborted();
+      const stagingDir = join(deps.stagingRoot, jobId, album[0]!.track.albumId);
+      emit({
+        phase: 'downloading',
+        current: { title: album[0]!.track.name, album: album[0]!.track.album },
+      });
+      const staged = await stageAlbum(deps.source, album, {
+        dir: stagingDir,
+        preset,
+        signal,
+        delay: deps.retryDelay,
+      });
+      try {
+        for (let i = 0; i < staged.length; i++) {
+          signal?.throwIfAborted();
+          const s = staged[i]!;
+          const { track } = s.add;
+          if (!s.file) {
+            failed.push({
+              title: track.name,
+              album: track.album,
+              reason: s.error ?? 'download failed',
+            });
+            emit({ filesDone: ++progress.filesDone });
+            continue;
+          }
+          emit({ phase: 'copying', current: { title: track.name, album: track.album } });
+          const dest = cardPath(mount, s.add.path);
+          await assertInside(roots, dest);
+          const pending = staged
+            .slice(i)
+            .filter((x) => x.file)
+            .map((x) => x.add.path);
+          manifest = await cards.save(mount, {
+            ...manifest,
+            inProgress: { jobId, startedAt: stamp, pending },
+          });
+          let size: number;
+          try {
+            size = await copyToCard(s.file, dest);
+          } catch (err) {
+            if (codeOf(err) === 'ENOSPC') {
+              await unlink(dest).catch(() => undefined);
+              manifest = await cards.save(mount, { ...manifest, inProgress: null });
+              return { status: 'card-full', added, removed, failed, manifest };
+            }
+            throw err;
+          }
+          const entry: ManifestFile = {
+            path: s.add.path,
+            source: track.source,
+            serverId: track.serverId,
+            itemId: track.id,
+            albumId: track.albumId,
+            musicBrainz: track.musicBrainz,
+            ownedBy: s.add.ownedBy,
+            size,
+            origin: { container: track.file.container },
+            output: {
+              codec: s.add.output.codec,
+              bitrate: s.add.output.bitrate,
+              transcoded: s.add.output.transcode,
+            },
+            writtenAt: now(),
+          };
+          manifest = await cards.save(mount, {
+            ...manifest,
+            files: [...manifest.files.filter((f) => f.path !== entry.path), entry],
+            inProgress:
+              pending.length > 1 ? { jobId, startedAt: stamp, pending: pending.slice(1) } : null,
+          });
+          added++;
+          emit({
+            filesDone: ++progress.filesDone,
+            bytesDone: progress.bytesDone + s.add.estimatedBytes,
+          });
+        }
+      } finally {
+        await rm(stagingDir, { recursive: true, force: true });
+      }
+    }
+
+    emit({ phase: 'finishing', current: undefined });
+    manifest = await cards.save(mount, { ...manifest, inProgress: null });
+    await rm(join(deps.stagingRoot, jobId), { recursive: true, force: true });
+    return { status: 'done', added, removed, failed, manifest };
+  } catch (err) {
+    if (signal?.aborted) {
+      // Undo the interrupted write now; the journal would also handle it on the next sync.
+      const read = await cards.read(mount).catch(() => null);
+      const m = read ? await recover(read.manifest, deps).catch(() => read.manifest) : start;
+      return { status: 'cancelled', added, removed, failed, manifest: m };
+    }
+    throw cardError(err, mount);
+  }
+}

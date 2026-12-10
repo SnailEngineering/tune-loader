@@ -621,13 +621,13 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Space estimator** (§5.8). *Done when:* the estimate for the fixture library is within 5% of the actual synced size.
 - [x] **Sync planner** (a pure function, §5.4). *Done when:* tests cover add, keep, delete, re-add of a missing file, foreign file at the target path, a shared `ownedBy`, and a no-op second run.
 - [x] **Transcode decision** per track (§5.3). *Done when:* the table test across codecs, bitrates and presets passes.
-- [ ] **Downloader** (Download vs stream.mp3, retries, staging, concurrency 2). *Done when:* the fixture album with FLAC and MP3 downloads to staging, with FLAC tracks arriving as MP3.
-- [ ] **Tagger**: ID3v2.3 + v1.1 + embedded 300 px art via node-id3. *Done when:* `ffprobe` on the output shows correct tags and art, and a v2.4-only source gets rewritten as v2.3.
+- [x] **Downloader** (Download vs stream.mp3, retries, staging, concurrency 2). *Done when:* the fixture album with FLAC and MP3 downloads to staging, with FLAC tracks arriving as MP3.
+- [x] **Tagger**: ID3v2.3 + v1.1 + embedded 300 px art via node-id3. *Done when:* `ffprobe` on the output shows correct tags and art, and a v2.4-only source gets rewritten as v2.3.
 - [ ] **Truncation check**: compare MP3 frame duration with `RunTimeTicks`. *Done when:* a deliberately cut download is detected and retried.
-- [ ] **Card writer** with sequential track-order copy, fsync, size verify, journal, and a manifest update per file. *Done when:* on a loopback FAT32 image, `ls -U` (directory order) matches track order.
+- [x] **Card writer** *(done on a temp dir against the dev server; loopback FAT32 image run pending)* with sequential track-order copy, fsync, size verify, journal, and a manifest update per file. *Done when:* on a loopback FAT32 image, `ls -U` (directory order) matches track order.
 - [ ] **CardScanner**: walk the whole card (no symlink following, skip protected items), group non-manifest files by folder, read ID3 tags and embedded art for audio, record size and mtime. *Done when:* a fixture card with app files, foreign MP3 albums, loose files and system folders produces the expected "My music" / "Other stuff" split, and protected items never appear.
 - [ ] **Remove "other stuff"** operation (§3.6 rules a–e). *Done when:* tests show it deletes only picked, scanned, unchanged, unprotected paths inside the mount; a path changed since the scan, a symlink pointing outside the card, and a protected item are all refused.
-- [ ] **Deletes** that only remove manifest files with a size match, then `rmdir` empty dirs. *Done when:* a test with a foreign file inside an album dir leaves that file and the dir intact.
+- [x] **Deletes** that only remove manifest files with a size match, then `rmdir` empty dirs. *Done when:* a test with a foreign file inside an album dir leaves that file and the dir intact.
 - [ ] **SyncEngine in utilityProcess** with progress events, pause, resume and cancel. *Done when:* the UI stays responsive (no frame above 100 ms) during a 1 GB sync on a laptop.
 - [ ] **Card-removal handling and auto-resume.** *Done when:* an E2E test that removes the fake dir mid-file and restores it finishes with a valid card and no duplicate or partial files.
 - [ ] **ENOSPC handling.** *Done when:* syncing too much to a 32 MB loopback image stops cleanly with a consistent manifest and a friendly summary.

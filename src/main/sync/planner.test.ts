@@ -170,6 +170,20 @@ describe('plan (PLAN §5.4)', () => {
     expect(p.adds.map((a) => a.path)).toEqual(['Music/Renamed/Old/02 - Song a2.mp3']);
   });
 
+  it('keeps files of pinned (unavailable) selections instead of deleting them', () => {
+    const p = plan(
+      base({
+        desired: [],
+        manifestFiles: [file('a1', A1, 100, ['sel:A']), file('a2', A2, 200, ['sel:A'])],
+        card: new Map([[A1, 100]]),
+        pinned: new Set(['sel:A']),
+      }),
+    );
+    expect(p.deletes).toEqual([]);
+    expect(p.keeps.map((k) => k.itemId)).toEqual(['a1']);
+    expect(p.forgets.map((k) => k.itemId)).toEqual(['a2']);
+  });
+
   it('fits() refuses plans bigger than free space + deletes − margin', () => {
     const p = plan(base({ desired: [{ key: 'sel:A', tracks: [track('a1')] }] }));
     expect(fits(p, { freeBytes: 1e9, sizeBytes: 2e9 }).fits).toBe(true);
