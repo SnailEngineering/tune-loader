@@ -48,17 +48,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(method, path, { token, body, query } = {}) {
   const url = new URL(path, BASE);
   for (const [k, v] of Object.entries(query ?? {})) url.searchParams.set(k, String(v));
-  // A fresh server answers 503 ("still starting") for a while after it first responds.
+  // A fresh server answers 503 ("still starting") or drops connections for a while after it
+  // first responds. Retry both for up to two minutes.
   let res;
   for (let attempt = 0; ; attempt++) {
-    res = await fetch(url, {
-      method,
-      headers: {
-        Authorization: authHeader(token),
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    try {
+      res = await fetch(url, {
+        method,
+        headers: {
+          Authorization: authHeader(token),
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      if (attempt >= 60) throw err;
+      await sleep(2000);
+      continue;
+    }
     if (res.status !== 503 || attempt >= 60) break;
     await res.body?.cancel();
     await sleep(2000);
@@ -136,10 +143,13 @@ function ensureContainer() {
 async function waitForServer() {
   for (let i = 0; i < 90; i++) {
     try {
-      return await api('GET', '/System/Info/Public');
+      // While starting, the server can answer without its real info: wait for the version.
+      const info = await api('GET', '/System/Info/Public');
+      if (info?.Version) return info;
     } catch {
-      await sleep(2000);
+      /* not up yet */
     }
+    await sleep(2000);
   }
   throw new Error('Jellyfin did not come up');
 }
