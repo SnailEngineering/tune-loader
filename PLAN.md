@@ -609,7 +609,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 ---
 
 ### Critical Files for Implementation
-Greenfield project; these are the files to create first, under ``:
+Greenfield project; these are the files to create first, relative to the repo root:
 - src/main/devices/driveSafety.ts (eligibility rules, `assertInside`)
 - src/main/devices/adapters/{linux,macos,windows,fake}.ts (OS drive detection)
 - src/main/jellyfin/jellyfinService.ts (auth, browse, download/stream URLs via `@jellyfin/sdk`)
