@@ -53,6 +53,7 @@ You can reply "go with defaults", or override any item by its number.
 
 11. **Per-kid profiles?** How many kids, and roughly what ages (reading level)?
     *Why:* This sets how text-heavy the UI can be.
+    **ℹ️ Partial answer (2026-12-09): two kids.** Design for 2 profiles (the "Whose card?" screen is two big avatar buttons; still allow adding more later). Ages TBD.
     *Default:* 2 to 4 profiles. The UI is icon-first, with large text for early readers and no typing needed (search is optional).
 
 12. **How should sync treat what is already on the card?**
