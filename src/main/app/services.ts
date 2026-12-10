@@ -517,6 +517,11 @@ export class AppServices {
     return this.activeSession().source.search(term.slice(0, 100));
   }
 
+  /** Song preview for the jfaudio:// protocol, via the active kid's account. */
+  fetchPreview(trackId: string, range?: string, signal?: AbortSignal): Promise<Response> {
+    return this.activeSession().source.fetchPreview(trackId, range, signal);
+  }
+
   /** Cover bytes for the jfimg:// protocol, via the active kid's account. */
   fetchCover(itemId: string, tag: string | undefined, size: number): Promise<Response> {
     return this.activeSession().source.fetchCover(itemId, tag, size);

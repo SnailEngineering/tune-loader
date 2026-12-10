@@ -543,3 +543,34 @@ legend {
 .playlisteditor__bar .button {
   white-space: nowrap;
 }
+
+/* Song preview */
+.iconbutton--on {
+  background: var(--kid-color);
+  border-color: var(--kid-color);
+  color: #fff;
+}
+.miniplayer {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  background: var(--card);
+  border: 3px solid var(--kid-color);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+}
+.miniplayer__title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.content {
+  padding-bottom: 6rem;
+}

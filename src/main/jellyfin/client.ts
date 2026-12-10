@@ -411,10 +411,22 @@ export class JellyfinSource implements ContentSource {
     return this.authedGet(url, 'transcode', signal);
   }
 
-  private async authedGet(url: URL, what: string, signal?: AbortSignal): Promise<Response> {
+  /** The original file for in-app preview, honouring a Range header (seeking). */
+  async fetchPreview(trackId: string, range?: string, signal?: AbortSignal): Promise<Response> {
+    const url = new URL(`${this.api.basePath}/Audio/${encodeURIComponent(trackId)}/stream`);
+    url.searchParams.set('static', 'true');
+    return this.authedGet(url, 'preview', signal, range ? { Range: range } : {});
+  }
+
+  private async authedGet(
+    url: URL,
+    what: string,
+    signal?: AbortSignal,
+    headers: Record<string, string> = {},
+  ): Promise<Response> {
     try {
       const res = await this.fetchImpl(url, {
-        headers: { Authorization: this.api.authorizationHeader },
+        headers: { ...headers, Authorization: this.api.authorizationHeader },
         signal,
       });
       if (!res.ok) {

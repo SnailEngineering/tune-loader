@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc';
 import type { PlaylistEntry } from '@shared/library';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
+import { PlayButton } from '../player';
 
 /**
  * The kid-friendly playlist maker (PLAN §4.2 step 5b): make a playlist, add songs from albums
@@ -351,6 +352,7 @@ export function PlaylistEditor({
               <span className="track__artist muted">{e.track.artists.join(', ')}</span>
               <span className="track__time muted">{formatDuration(e.track.durationMs)}</span>
               <span className="track__tools">
+                <PlayButton track={e.track} />
                 <button
                   className="iconbutton"
                   aria-label={`Move ${e.track.name} up`}

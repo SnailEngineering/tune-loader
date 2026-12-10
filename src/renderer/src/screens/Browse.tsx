@@ -10,6 +10,7 @@ import type { AlbumSummary, PlaylistEntry, SearchResults, Track } from '@shared/
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
 import { CardProvider, useCard } from '../cardContext';
+import { MiniPlayer, PlayerProvider, PlayButton, usePlayer } from '../player';
 import { gigabytes } from './Cards';
 import { AddToPlaylist, NewPlaylist, PlaylistEditor } from './Playlists';
 import { SyncProgress, SyncResult } from './SyncScreen';
@@ -40,13 +41,23 @@ type BrowseProps = {
 export function Browse(props: BrowseProps) {
   return (
     <CardProvider card={props.card}>
-      <BrowseInner {...props} />
+      <PlayerProvider>
+        <BrowseInner {...props} />
+        <MiniPlayer />
+      </PlayerProvider>
     </CardProvider>
   );
 }
 
 function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   const cardCtx = useCard();
+  const player = usePlayer();
+  // Quiet while loading the card (PLAN Q22: auto-pause on sync).
+  const syncing = !!cardCtx?.sync.running;
+  useEffect(() => {
+    if (syncing) player?.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a sync starts
+  }, [syncing]);
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'tab', tab: 'albums' });
@@ -337,7 +348,10 @@ function TrackList({ tracks, extra }: { tracks: Track[]; extra?: (t: Track) => R
           <span className="track__title">{t.name}</span>
           <span className="track__artist muted">{t.artists.join(', ')}</span>
           <span className="track__time muted">{formatDuration(t.durationMs)}</span>
-          {extra && <span className="track__tools">{extra(t)}</span>}
+          <span className="track__tools">
+            <PlayButton track={t} />
+            {extra?.(t)}
+          </span>
         </li>
       ))}
     </ol>

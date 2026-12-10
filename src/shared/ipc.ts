@@ -305,6 +305,11 @@ export const IpcChannels = {
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];
 
+/** Custom protocol for song previews streamed by main (PLAN Q22; token stays in main). */
+export function previewUrl(trackId: string): string {
+  return `jfaudio://track/${encodeURIComponent(trackId)}`;
+}
+
 /** Custom protocol for cover art served by main (token never reaches the renderer). */
 export function coverUrl(itemId: string, imageTag: string | undefined, size = 300): string {
   const q = new URLSearchParams({ size: String(size) });

@@ -1,0 +1,130 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { previewUrl } from '@shared/ipc';
+import type { Track } from '@shared/library';
+
+/**
+ * Song preview (PLAN Q22): one <audio> for the whole app, streamed through jfaudio:// so the
+ * token stays in main. Volume is capped so headphones never blast.
+ */
+
+export const PREVIEW_VOLUME = 0.7;
+
+interface PlayerCtx {
+  track: Track | null;
+  playing: boolean;
+  failed: boolean;
+  play: (t: Track) => void;
+  toggle: () => void;
+  stop: () => void;
+}
+
+const Ctx = createContext<PlayerCtx | null>(null);
+
+export function usePlayer(): PlayerCtx | null {
+  return useContext(Ctx);
+}
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [track, setTrack] = useState<Track | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const a = new Audio();
+    a.volume = PREVIEW_VOLUME;
+    a.addEventListener('playing', () => setPlaying(true));
+    a.addEventListener('pause', () => setPlaying(false));
+    a.addEventListener('ended', () => setPlaying(false));
+    a.addEventListener('error', () => {
+      setPlaying(false);
+      setFailed(true);
+    });
+    audio.current = a;
+    return () => {
+      a.pause();
+      a.removeAttribute('src');
+      a.load();
+    };
+  }, []);
+
+  const value: PlayerCtx = {
+    track,
+    playing,
+    failed,
+    play: (t) => {
+      const a = audio.current;
+      if (!a) return;
+      if (track?.id === t.id) {
+        if (a.paused) void a.play().catch(() => setFailed(true));
+        else a.pause();
+        return;
+      }
+      setTrack(t);
+      setFailed(false);
+      a.src = previewUrl(t.id);
+      void a.play().catch(() => setFailed(true));
+    },
+    toggle: () => {
+      const a = audio.current;
+      if (!a || !track) return;
+      if (a.paused) void a.play().catch(() => setFailed(true));
+      else a.pause();
+    },
+    stop: () => {
+      const a = audio.current;
+      if (a) {
+        a.pause();
+        a.removeAttribute('src');
+        a.load();
+      }
+      setTrack(null);
+      setPlaying(false);
+    },
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** ▶/⏸ for one song row. */
+export function PlayButton({ track }: { track: Track }) {
+  const player = usePlayer();
+  if (!player) return null;
+  const mine = player.track?.id === track.id;
+  const on = mine && player.playing;
+  return (
+    <button
+      className={`iconbutton ${on ? 'iconbutton--on' : ''}`}
+      aria-label={on ? `Pause ${track.name}` : `Play ${track.name}`}
+      aria-pressed={on}
+      onClick={() => player.play(track)}
+    >
+      {on ? '⏸' : '▶'}
+    </button>
+  );
+}
+
+/** The bar at the bottom while a song is previewing. */
+export function MiniPlayer() {
+  const player = usePlayer();
+  if (!player?.track) return null;
+  const { track } = player;
+  return (
+    <div className="miniplayer" role="region" aria-label="Now playing">
+      <button
+        className="iconbutton"
+        aria-label={player.playing ? 'Pause' : 'Play'}
+        onClick={player.toggle}
+      >
+        {player.playing ? '⏸' : '▶'}
+      </button>
+      <span className="miniplayer__title">
+        🎵 <strong>{track.name}</strong>{' '}
+        <span className="muted">{track.artists.join(', ') || track.albumArtist}</span>
+      </span>
+      {player.failed && <span className="muted">Can't play this one here.</span>}
+      <button className="iconbutton" aria-label="Stop" onClick={player.stop}>
+        ✕
+      </button>
+    </div>
+  );
+}

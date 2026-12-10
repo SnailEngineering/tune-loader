@@ -15,6 +15,7 @@ import { DeviceWatcher } from './devices/watcher';
 import { registerIpcHandlers } from './ipc/handlers';
 import type { FetchLike } from './jellyfin/client';
 import { ImageCache, parseCoverUrl } from './library/imageCache';
+import { servePreview } from './library/preview';
 import { initLogging } from './logging';
 import { hardenSession, hardenWindow } from './security';
 import { electronCipher } from './storage/electronCipher';
@@ -30,6 +31,11 @@ if (userDataOverride) app.setPath('userData', userDataOverride);
 // Cover art is served by main so Jellyfin tokens never reach the renderer (PLAN §3.1).
 protocol.registerSchemesAsPrivileged([
   { scheme: 'jfimg', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  // Song previews: `stream` lets <audio> seek with Range requests.
+  {
+    scheme: 'jfaudio',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
 ]);
 
 /** Fake cards (dev/tests) win; otherwise the OS adapter. */
@@ -153,6 +159,9 @@ async function start(): Promise<BrowserWindow> {
 
   const images = new ImageCache(imagesDir(userData));
   void images.prune().catch((err) => log.warn('image cache prune failed', err));
+  session.defaultSession.protocol.handle('jfaudio', (request) =>
+    servePreview(request, (id, range, signal) => services.fetchPreview(id, range, signal)),
+  );
   session.defaultSession.protocol.handle('jfimg', async (request) => {
     const parsed = parseCoverUrl(request.url);
     if (!parsed) return new Response(null, { status: 400 });
