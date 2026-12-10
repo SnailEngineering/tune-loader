@@ -30,8 +30,6 @@ linux:
   synopsis: Load music from Jellyfin onto kids' MP3 player cards
   description: Kid-friendly app for picking music from a Jellyfin server and loading it onto microSD cards for offline MP3 players.
   maintainer: Tune Loader <tune-loader@localhost>
-  # Placeholder: deb needs a homepage; replace when the repo is public (PLAN Q18).
-  # (package.json "homepage" is tune-loader.invalid, a reserved non-resolving name.)
   desktop:
     entry:
       Name: Tune Loader
