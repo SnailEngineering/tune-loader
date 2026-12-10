@@ -620,7 +620,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Card manifest module**: create/claim, read with fallback chain, write atomically, `userData` backup, schema v1. *Done when:* tests for a corrupted, missing or `.tmp`-only manifest recover correctly.
 - [ ] **Space estimator** (§5.8). *Done when:* the estimate for the fixture library is within 5% of the actual synced size.
 - [ ] **Sync planner** (a pure function, §5.4). *Done when:* tests cover add, keep, delete, re-add of a missing file, foreign file at the target path, a shared `ownedBy`, and a no-op second run.
-- [ ] **Transcode decision** per track (§5.3). *Done when:* the table test across codecs, bitrates and presets passes.
+- [x] **Transcode decision** per track (§5.3). *Done when:* the table test across codecs, bitrates and presets passes.
 - [ ] **Downloader** (Download vs stream.mp3, retries, staging, concurrency 2). *Done when:* the fixture album with FLAC and MP3 downloads to staging, with FLAC tracks arriving as MP3.
 - [ ] **Tagger**: ID3v2.3 + v1.1 + embedded 300 px art via node-id3. *Done when:* `ffprobe` on the output shows correct tags and art, and a v2.4-only source gets rewritten as v2.3.
 - [ ] **Truncation check**: compare MP3 frame duration with `RunTimeTicks`. *Done when:* a deliberately cut download is detected and retried.

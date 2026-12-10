@@ -53,6 +53,8 @@ export const ManifestFile = z.object({
   source: SourceKind,
   serverId: z.string().min(1),
   itemId: z.string().min(1),
+  /** The track's album: folders belong to one album, so paths stay stable across syncs. */
+  albumId: z.string().min(1).optional(),
   musicBrainz: MusicBrainzIds.optional(),
   /** Selection keys (see `selectionKey`) that need this file. Deleted when this becomes empty. */
   ownedBy: z.array(z.string().min(1)).min(1),

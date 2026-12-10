@@ -1,0 +1,155 @@
+import type { Track } from '@shared/library';
+import type { PlayerPreset } from './presets';
+import {
+  dedupe,
+  fitPath,
+  sanitizeComponent,
+  sanitizeFilename,
+  type SanitizeOptions,
+} from './sanitize';
+
+/**
+ * Card paths for tracks (PLAN §5.1). Paths already recorded in the manifest are reused as-is,
+ * so they never move between syncs. New paths:
+ *   artist-album: <root>/<AlbumArtist>/<Album> (<Year>)/[d-]NN - <Title>.<ext>
+ *   flat:         <root>/<AlbumArtist> - <Album>/[d-]NN - <Title>.<ext>
+ * A folder belongs to one album: if another album (or foreign files) already use that name,
+ * the new album gets `<Album> (2)`. Filenames dedupe case-insensitively (FAT).
+ */
+
+export const VARIOUS_ARTISTS = 'Various Artists';
+
+export interface PathState {
+  musicRoot: string;
+  /** Lower-cased card-relative paths of every file on the card (ours and foreign). */
+  occupied: Set<string>;
+  /** Lower-cased album folder → owning album ID (`foreign` for folders with files we don't own). */
+  folderOwner: Map<string, string>;
+  /** Album ID → its folder, original case. */
+  albumFolder: Map<string, string>;
+  /** Paths the manifest already assigns, by item ID. */
+  existing: Map<string, string>;
+}
+
+const lower = (s: string) => s.toLowerCase();
+const parentOf = (p: string) => p.slice(0, p.lastIndexOf('/'));
+
+/** Build PathState from the manifest's files and a card scan (all relative paths on the card). */
+export function pathState(
+  musicRoot: string,
+  manifestFiles: { path: string; itemId: string; albumId?: string }[],
+  cardFiles: string[],
+): PathState {
+  const occupied = new Set(cardFiles.map(lower));
+  const folderOwner = new Map<string, string>();
+  const albumFolder = new Map<string, string>();
+  const existing = new Map<string, string>();
+  const ours = new Set<string>();
+  for (const f of manifestFiles) {
+    occupied.add(lower(f.path));
+    ours.add(lower(f.path));
+    existing.set(f.itemId, f.path);
+    if (f.albumId) {
+      folderOwner.set(lower(parentOf(f.path)), f.albumId);
+      albumFolder.set(f.albumId, parentOf(f.path));
+    }
+  }
+  for (const p of cardFiles) {
+    const dir = lower(parentOf(p));
+    if (!ours.has(lower(p)) && !folderOwner.has(dir) && dir.startsWith(`${lower(musicRoot)}/`)) {
+      folderOwner.set(dir, 'foreign');
+    }
+  }
+  return { musicRoot, occupied, folderOwner, albumFolder, existing };
+}
+
+function albumArtistOf(tracks: Track[]): string {
+  const name = tracks[0]?.albumArtist?.trim();
+  if (name) return name;
+  const artists = new Set(tracks.flatMap((t) => t.artists));
+  return artists.size === 1 ? [...artists][0]! : VARIOUS_ARTISTS;
+}
+
+function trackPrefix(t: Track, multiDisc: boolean): string {
+  if (t.trackNumber === undefined) return '';
+  const n = String(t.trackNumber).padStart(2, '0');
+  return multiDisc ? `${t.discNumber ?? 1}-${n} - ` : `${n} - `;
+}
+
+/**
+ * Assign paths for one album's tracks (all with the same albumId), in order. Mutates `state`
+ * so later albums see these paths as taken. `ext` gives the output extension per track ID.
+ */
+export function planAlbumPaths(
+  tracks: Track[],
+  ext: (t: Track) => string,
+  p: PlayerPreset,
+  asciiOnly: boolean,
+  state: PathState,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!tracks.length) return out;
+  const albumId = tracks[0]!.albumId;
+  const opts: SanitizeOptions = {
+    asciiOnly: asciiOnly || p.asciiOnly,
+    maxComponent: p.maxComponent,
+  };
+
+  const fresh = tracks.filter((t) => {
+    const known = state.existing.get(t.id);
+    if (known) out.set(t.id, known);
+    return !known;
+  });
+  if (!fresh.length) return out;
+
+  // Folder: reuse this album's folder if it already has one, else claim a free name.
+  const known = state.albumFolder.get(albumId);
+  let folder: string;
+  let folderParts: string[];
+  if (known) {
+    folder = lower(known);
+    folderParts = known.split('/');
+  } else {
+    const artist = sanitizeComponent(albumArtistOf(tracks), opts);
+    const year = tracks.find((t) => t.year)?.year;
+    const albumName = tracks[0]!.album || 'Unknown Album';
+    const base =
+      p.layout === 'flat'
+        ? [sanitizeComponent(`${albumArtistOf(tracks)} - ${albumName}`, opts)]
+        : [artist, sanitizeComponent(year ? `${albumName} (${year})` : albumName, opts)];
+    let leaf = base[base.length - 1]!;
+    for (let n = 2; ; n++) {
+      const candidate = [state.musicRoot, ...base.slice(0, -1), leaf].join('/');
+      const owner = state.folderOwner.get(lower(candidate));
+      if (!owner || owner === albumId) break;
+      leaf = `${base[base.length - 1]} (${n})`;
+    }
+    folderParts = [state.musicRoot, ...base.slice(0, -1), leaf];
+    folder = lower(folderParts.join('/'));
+    state.folderOwner.set(folder, albumId);
+    state.albumFolder.set(albumId, folderParts.join('/'));
+  }
+
+  // Names already used in that folder (case-insensitive).
+  const taken = new Set<string>();
+  const prefix = `${folder}/`;
+  for (const o of state.occupied)
+    if (o.startsWith(prefix) && !o.slice(prefix.length).includes('/'))
+      taken.add(o.slice(prefix.length));
+
+  const multiDisc = new Set(tracks.map((t) => t.discNumber ?? 1)).size > 1;
+  for (const t of fresh) {
+    const name = sanitizeFilename(
+      `${trackPrefix(t, multiDisc)}${t.name || 'Unknown'}`,
+      ext(t),
+      opts,
+    );
+    const fitted = fitPath([...folderParts, name]);
+    const file = dedupe(fitted[fitted.length - 1]!, taken);
+    const path = [...fitted.slice(0, -1), file].join('/');
+    out.set(t.id, path);
+    state.occupied.add(lower(path));
+    state.existing.set(t.id, path);
+  }
+  return out;
+}
