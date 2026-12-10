@@ -1,8 +1,10 @@
+import { rm } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { PushChannels } from '@shared/ipc';
-import { AppServices, imagesDir } from './app/services';
+import { AppServices, imagesDir, toAppError } from './app/services';
+import { SyncController } from './app/syncController';
 import { CardStore } from './cards/cardStore';
 import { FakeDeviceProvider } from './devices/adapters/fake';
 import { MacDeviceProvider } from './devices/adapters/macos';
@@ -87,6 +89,9 @@ async function start(): Promise<BrowserWindow> {
   const secrets = new SecretStore(join(userData, 'secrets.json'), cipher);
   await secrets.load();
 
+  // Staging lives on disk (on a Pi, /tmp may be RAM). Leftovers from a crash are useless.
+  const stagingRoot = join(userData, 'staging');
+  await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
   const provider = deviceProvider();
   const cardStore = new CardStore(join(userData, 'cards'), app.getVersion());
   // Dev only: let hdiutil FAT images act as cards (never in a packaged app).
@@ -122,6 +127,14 @@ async function start(): Promise<BrowserWindow> {
     appVersion: app.getVersion(),
     log: (level, message) => log[level](message),
     devices: { watcher, provider, cards: cardStore },
+    sync: new SyncController({
+      cards: cardStore,
+      stagingRoot,
+      push: (event) => window?.webContents.send(PushChannels.sync, event),
+      log: (level, message) => log[level](message),
+      player: () => settings.get().player,
+      toError: toAppError,
+    }),
   });
   log.info(`device provider: ${provider.name}${allowVirtual ? ' (disk images allowed)' : ''}`);
 

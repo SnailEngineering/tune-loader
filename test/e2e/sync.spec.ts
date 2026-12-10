@@ -1,0 +1,52 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { devCreds, launch, setUpKids } from './helpers';
+
+const creds = await devCreds();
+test.skip(!creds, 'needs `npm run dev:jellyfin`');
+
+test('kid puts an album on the card, loads it, then takes it off again', async () => {
+  test.setTimeout(120_000);
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const card = join(userData, 'fake-card');
+  const { page, close } = await launch({ userData, fakeCards: [card] });
+  try {
+    await setUpKids(page, creds!);
+    mkdirSync(card);
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await expect(page.getByRole('button', { name: /Ava's card/ })).toBeVisible();
+
+    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await expect(page.getByText('Press Load my card to copy it.')).toBeVisible();
+    await page.getByRole('button', { name: '← Back' }).click();
+    await expect(page.getByLabel('Going on my card')).toBeVisible();
+
+    await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/new songs? on your card/)).toBeVisible();
+    await page.getByRole('button', { name: 'OK' }).click();
+
+    const albumDir = join(card, 'Music', 'Sunny Band', 'Happy Songs (2019)');
+    const songs = readdirSync(albumDir).filter((f) => f.endsWith('.mp3'));
+    expect(songs.length).toBeGreaterThan(0);
+    expect(songs[0]).toMatch(/^01 - /);
+    await expect(page.getByLabel('On my card')).toBeVisible();
+
+    await page.getByRole('button', { name: /My card/ }).click();
+    await expect(page.getByText(`· ${songs.length} songs`)).toBeVisible();
+    await page.getByRole('button', { name: 'Take off' }).click();
+    await expect(page.getByText('· Coming off')).toBeVisible();
+    await page
+      .getByRole('button', { name: /Load my card \(1\)/ })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(/taken off/)).toBeVisible();
+    expect(existsSync(albumDir)).toBe(false);
+  } finally {
+    await close();
+  }
+});

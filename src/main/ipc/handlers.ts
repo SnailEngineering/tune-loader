@@ -29,6 +29,10 @@ export interface HandlerDeps {
     | 'selectCard'
     | 'claimCard'
     | 'ejectCard'
+    | 'cardContents'
+    | 'setSelection'
+    | 'startSync'
+    | 'cancelSync'
   >;
 }
 
@@ -90,6 +94,20 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     claimCard: (volumeId, profileId) =>
       validated(z.tuple([Id, Id]), [volumeId, profileId], ([v, p]) => s.claimCard(v, p)),
     ejectCard: (id) => validated(Id, id, (v) => s.ejectCard(v)),
+    cardContents: () => asResult(() => s.cardContents()),
+    setSelection: (input) =>
+      validated(
+        z.object({
+          type: z.enum(['MusicAlbum', 'Playlist']),
+          id: Id,
+          name: z.string().min(1).max(200),
+          on: z.boolean(),
+        }),
+        input,
+        (v) => s.setSelection(v),
+      ),
+    startSync: () => asResult(() => s.startSync()),
+    cancelSync: () => asResult(() => s.cancelSync()),
   };
 }
 

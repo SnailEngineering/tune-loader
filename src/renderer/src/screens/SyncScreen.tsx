@@ -1,0 +1,122 @@
+import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
+import { kidMessage } from '../api';
+import { gigabytes } from './Cards';
+
+const PHASE: Record<SyncProgressView['phase'], string> = {
+  preparing: 'Getting ready…',
+  removing: 'Making room…',
+  downloading: 'Fetching music…',
+  copying: 'Putting music on your card…',
+  finishing: 'Almost done…',
+};
+
+export function SyncProgress({
+  progress,
+  onCancel,
+}: {
+  progress: SyncProgressView | null;
+  onCancel: () => void;
+}) {
+  const pct =
+    progress && progress.filesTotal
+      ? Math.round((progress.filesDone / progress.filesTotal) * 100)
+      : 0;
+  return (
+    <main className="panel panel--center syncscreen" aria-live="polite">
+      <div className="hero" aria-hidden>
+        🚀
+      </div>
+      <h1>{PHASE[progress?.phase ?? 'preparing']}</h1>
+      <div
+        className="progress"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div className="progress__bar" style={{ width: `${pct}%` }} />
+      </div>
+      {progress && progress.filesTotal > 0 && (
+        <p className="muted">
+          {progress.filesDone} of {progress.filesTotal}
+        </p>
+      )}
+      {progress?.current && (
+        <p>
+          🎵 <strong>{progress.current.title}</strong>{' '}
+          <span className="muted">from {progress.current.album}</span>
+        </p>
+      )}
+      <p className="muted">Don't take the card out yet!</p>
+      <button className="button button--ghost" onClick={onCancel}>
+        Stop
+      </button>
+    </main>
+  );
+}
+
+export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: () => void }) {
+  let icon = '🎉';
+  let title = 'All done!';
+  let lines: string[] = [];
+  switch (outcome.status) {
+    case 'done': {
+      const parts = [];
+      if (outcome.added)
+        parts.push(`${outcome.added} new song${outcome.added === 1 ? '' : 's'} on your card`);
+      if (outcome.removed) parts.push(`${outcome.removed} taken off`);
+      lines = parts.length ? parts : ['Your card already had everything.'];
+      if (outcome.failed.length) {
+        icon = '😅';
+        title = 'Mostly done!';
+        lines.push(
+          `${outcome.failed.length} song${outcome.failed.length === 1 ? '' : 's'} couldn't be copied. Try again later.`,
+        );
+      }
+      break;
+    }
+    case 'card-full':
+      icon = '📦';
+      title = 'Your card got full';
+      lines = [`${outcome.added} songs fit. Take something off to make room.`];
+      break;
+    case 'too-big':
+      icon = '📦';
+      title = "That won't fit";
+      lines = [
+        `You picked about ${gigabytes(outcome.shortByBytes)} too much. Take something off and try again.`,
+      ];
+      break;
+    case 'cancelled':
+      icon = '✋';
+      title = 'Stopped';
+      lines = [
+        outcome.added ? `${outcome.added} songs made it onto your card.` : 'Nothing changed.',
+      ];
+      break;
+    case 'card-lost':
+      icon = '💾';
+      title = 'Where did the card go?';
+      lines = ['Put the card back in, then press Load my card again.'];
+      break;
+    case 'error':
+      icon = '😕';
+      title = 'Something went wrong';
+      lines = [kidMessage(outcome.error)];
+      break;
+  }
+  return (
+    <main className="panel panel--center syncscreen" role="status">
+      <div className="hero" aria-hidden>
+        {icon}
+      </div>
+      <h1>{title}</h1>
+      {lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+      <button className="button" onClick={onDone}>
+        OK
+      </button>
+    </main>
+  );
+}

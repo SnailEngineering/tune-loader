@@ -108,6 +108,7 @@ async function expand(manifest: CardManifest, source: ContentSource): Promise<Ex
   const pinned = new Set<string>();
   const unavailable = new Set<string>();
   for (const sel of manifest.selections) {
+    if (sel.remove) continue; // taken off the card: its files get deleted
     const key = selectionKey(sel);
     if (sel.source !== source.kind || sel.serverId !== source.serverId) {
       pinned.add(key); // another server or source: leave its files alone
@@ -350,7 +351,13 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     }
 
     emit({ phase: 'finishing', current: undefined });
-    manifest = await cards.save(mount, { ...manifest, inProgress: null });
+    const stillOwned = new Set(manifest.files.flatMap((f) => f.ownedBy));
+    manifest = await cards.save(mount, {
+      ...manifest,
+      // Taken-off selections are gone once none of their files remain.
+      selections: manifest.selections.filter((s) => !s.remove || stillOwned.has(selectionKey(s))),
+      inProgress: null,
+    });
     await rm(join(deps.stagingRoot, jobId), { recursive: true, force: true });
     return { status: 'done', added, removed, failed, manifest };
   } catch (err) {

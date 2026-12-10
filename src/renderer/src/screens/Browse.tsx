@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { CardView, LibraryView, ProfileView } from '@shared/ipc';
+import type { CardSelectionView, CardView, LibraryView, ProfileView } from '@shared/ipc';
 import type { AlbumSummary, PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
+import { CardProvider, useCard } from '../cardContext';
 import { gigabytes } from './Cards';
+import { SyncProgress, SyncResult } from './SyncScreen';
 
-type Tab = 'new' | 'albums' | 'artists' | 'playlists' | 'search';
+type Tab = 'new' | 'albums' | 'artists' | 'playlists' | 'search' | 'mycard';
 type View =
   | { kind: 'tab'; tab: Tab }
   | { kind: 'album'; album: AlbumSummary; from: View }
@@ -19,18 +21,25 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'playlists', label: 'Playlists', icon: '📜' },
   { id: 'search', label: 'Search', icon: '🔍' },
 ];
+const CARD_TAB = { id: 'mycard' as const, label: 'My card', icon: '💾' };
 
-export function Browse({
-  profile,
-  card,
-  onSwitchKid,
-  onEject,
-}: {
+type BrowseProps = {
   profile: ProfileView;
   card: CardView | null;
   onSwitchKid: () => void;
   onEject: (card: CardView) => void;
-}) {
+};
+
+export function Browse(props: BrowseProps) {
+  return (
+    <CardProvider card={props.card}>
+      <BrowseInner {...props} />
+    </CardProvider>
+  );
+}
+
+function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
+  const cardCtx = useCard();
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'tab', tab: 'albums' });
@@ -59,6 +68,14 @@ export function Browse({
 
   const tab = view.kind === 'tab' ? view.tab : null;
 
+  if (cardCtx?.sync.running)
+    return <SyncProgress progress={cardCtx.sync.progress} onCancel={cardCtx.cancelSync} />;
+  if (cardCtx?.sync.outcome)
+    return <SyncResult outcome={cardCtx.sync.outcome} onDone={cardCtx.dismissOutcome} />;
+
+  const contents = cardCtx?.contents;
+  const tabs = card ? [...TABS, CARD_TAB] : TABS;
+
   return (
     <div className="browse" style={{ ['--kid-color' as string]: profile.color }}>
       <header className="topbar">
@@ -67,14 +84,19 @@ export function Browse({
         </button>
         {card && (
           <span className="cardinfo" data-testid="card-info">
-            💾 {gigabytes(card.freeBytes)} free
+            💾 {gigabytes(contents?.freeBytes ?? card.freeBytes)} free
+            {contents && contents.pendingChanges > 0 && (
+              <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
+                🚀 Load my card ({contents.pendingChanges})
+              </button>
+            )}
             <button className="button button--ghost button--small" onClick={() => onEject(card)}>
               ⏏ Eject
             </button>
           </span>
         )}
         <nav className="tabs" aria-label="Browse">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               className={`tab ${tab === t.id ? 'tab--on' : ''}`}
@@ -89,6 +111,11 @@ export function Browse({
       {library?.offline && (
         <p className="banner" role="status">
           Can't reach the music computer. You can still look around.
+        </p>
+      )}
+      {cardCtx?.error && (
+        <p className="banner banner--error" role="alert">
+          {cardCtx.error}
         </p>
       )}
       {error && !library && (
@@ -178,6 +205,7 @@ function ViewBody({
                     setView({ kind: 'playlist', playlistId: p.id, name: p.name, from: view })
                   }
                 >
+                  <OnCardBadge id={p.id} />
                   <Cover id={p.id} tag={p.imageTag} label={p.name} />
                   <span className="tile__title">{p.name}</span>
                   {p.trackCount !== undefined && (
@@ -191,6 +219,8 @@ function ViewBody({
           );
         case 'search':
           return <SearchView onOpen={openAlbum} />;
+        case 'mycard':
+          return <MyCard library={library} />;
       }
   }
 }
@@ -207,6 +237,7 @@ function AlbumGrid({
     <div className="grid">
       {albums.map((a) => (
         <button key={a.id} className="tile" onClick={() => onOpen(a)}>
+          <OnCardBadge id={a.id} />
           <Cover id={a.id} tag={a.imageTag} label={a.name} />
           <span className="tile__title">{a.name}</span>
           <span className="tile__sub">{a.albumArtist}</span>
@@ -264,6 +295,7 @@ function AlbumPage({ album, onBack }: { album: AlbumSummary; onBack: () => void 
           <h2>{album.name}</h2>
           <p>{album.albumArtist}</p>
           {album.year && <p className="muted">{album.year}</p>}
+          <PutOnCard type="MusicAlbum" id={album.id} name={album.name} />
         </div>
       </div>
       {error && <p className="error">{error}</p>}
@@ -292,6 +324,7 @@ function PlaylistPage({
     <div>
       <BackButton onBack={onBack} />
       <h2>{name}</h2>
+      <PutOnCard type="Playlist" id={playlistId} name={name} />
       {error && <p className="error">{error}</p>}
       {entries && <TrackList tracks={entries.map((e) => e.track)} />}
     </div>
@@ -369,6 +402,123 @@ function SearchView({ onOpen }: { onOpen: (a: AlbumSummary) => void }) {
           <h3>Songs</h3>
           <TrackList tracks={results.tracks} />
         </>
+      )}
+    </div>
+  );
+}
+
+function OnCardBadge({ id }: { id: string }) {
+  const status = useCard()?.status(id);
+  if (!status || status === 'removing') return null;
+  return (
+    <span
+      className={`badge ${status === 'adding' ? 'badge--new' : ''}`}
+      aria-label={status === 'on' ? 'On my card' : 'Going on my card'}
+    >
+      {status === 'on' ? '✓' : '＋'}
+    </span>
+  );
+}
+
+function PutOnCard({
+  type,
+  id,
+  name,
+}: {
+  type: 'MusicAlbum' | 'Playlist';
+  id: string;
+  name: string;
+}) {
+  const card = useCard();
+  if (!card?.contents) return null;
+  const status = card.status(id);
+  const on = status === 'on' || status === 'adding';
+  return (
+    <div className="putoncard">
+      {on ? (
+        <button
+          className="button button--ghost"
+          onClick={() => void card.toggle({ type, id, name, on: false })}
+        >
+          ✓ On my card · Take it off
+        </button>
+      ) : (
+        <button
+          className="button button--go"
+          onClick={() => void card.toggle({ type, id, name, on: true })}
+        >
+          ➕ Put on my card
+        </button>
+      )}
+      {status === 'adding' && <span className="muted">Press Load my card to copy it.</span>}
+      {status === 'removing' && (
+        <span className="muted">Comes off next time you load your card.</span>
+      )}
+    </div>
+  );
+}
+
+const PENDING_TEXT: Record<'add' | 'remove', string> = {
+  add: 'Waiting to load',
+  remove: 'Coming off',
+};
+
+function MyCard({ library }: { library: LibraryView }) {
+  const card = useCard();
+  if (!card?.contents) return <p className="muted">Reading your card…</p>;
+  const { contents } = card;
+  const covers = new Map<string, string | undefined>([
+    ...library.albums.map((a) => [a.id, a.imageTag] as const),
+    ...library.playlists.map((p) => [p.id, p.imageTag] as const),
+  ]);
+  const used = contents.sizeBytes - contents.freeBytes;
+  const pct = contents.sizeBytes ? Math.round((used / contents.sizeBytes) * 100) : 0;
+  const toggle = (s: CardSelectionView, on: boolean) =>
+    void card.toggle({
+      type: s.type === 'Playlist' ? 'Playlist' : 'MusicAlbum',
+      id: s.id,
+      name: s.name,
+      on,
+    });
+  return (
+    <div className="mycard">
+      <div className="meter" aria-label={`Card ${pct}% full`}>
+        <div className="meter__bar" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="muted">
+        {gigabytes(used)} used · {gigabytes(contents.freeBytes)} free
+      </p>
+      {contents.pendingChanges > 0 && (
+        <button className="button button--go" onClick={() => void card.startSync()}>
+          🚀 Load my card ({contents.pendingChanges})
+        </button>
+      )}
+      {contents.selections.length === 0 ? (
+        <p className="muted">Nothing picked yet. Find an album and press ➕ Put on my card!</p>
+      ) : (
+        <ul className="plainlist">
+          {contents.selections.map((s) => (
+            <li key={s.key} className="mycard__item">
+              <Cover id={s.id} tag={covers.get(s.id)} label={s.name} size={100} />
+              <span className="mycard__name">
+                {s.type === 'Playlist' ? '📜 ' : ''}
+                {s.name}
+                <span className="muted">
+                  {s.pending ? ` · ${PENDING_TEXT[s.pending]}` : ` · ${s.filesOnCard} songs`}
+                  {s.unavailable ? ' · not on the music computer any more' : ''}
+                </span>
+              </span>
+              {s.type !== 'Audio' && (
+                <button
+                  className="button button--ghost button--small"
+                  onClick={() => toggle(s, s.pending === 'remove')}
+                >
+                  {s.pending === 'remove' ? 'Keep it' : 'Take off'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

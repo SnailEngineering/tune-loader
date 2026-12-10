@@ -4,7 +4,9 @@ import type {
   AccountWarning,
   AppError,
   AppState,
+  CardContentsView,
   CardView,
+  SelectionInput,
   LibraryView,
   NewKidInput,
   ProfileView,
@@ -16,6 +18,7 @@ import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
+import { SyncBusyError, type SyncController } from './syncController';
 import type { DeviceProvider } from '../devices/types';
 import { EjectError } from '../devices/types';
 import {
@@ -46,6 +49,7 @@ export interface ServicesDeps {
   log?: (level: 'info' | 'warn' | 'error', message: string) => void;
   /** Card detection; absent in tests that only exercise Jellyfin. */
   devices?: { watcher: DeviceWatcher; provider: DeviceProvider; cards: CardStore };
+  sync?: SyncController;
 }
 
 interface Session {
@@ -274,7 +278,54 @@ export class AppServices {
     return updated;
   }
 
+  // ---- What's on the active card, and loading it ----
+
+  private activeCard(): CardView {
+    const card = this.cards().find((c) => c.volumeId === this.activeCardVolumeId);
+    if (!card || !card.cardId) fail('not-found', 'Put your card in first');
+    return card;
+  }
+
+  private syncer(): SyncController {
+    if (!this.deps.sync) fail('internal', 'Sync is not available');
+    return this.deps.sync;
+  }
+
+  cardContents(): Promise<CardContentsView> {
+    return this.syncer().contents(this.activeCard());
+  }
+
+  async setSelection(input: SelectionInput): Promise<CardContentsView> {
+    const server = this.deps.settings.get().server;
+    if (!server) fail('no-server', 'No server configured yet');
+    try {
+      return await this.syncer().setSelection(this.activeCard(), server.id, input);
+    } catch (err) {
+      if (err instanceof SyncBusyError) fail('card-busy', err.message);
+      throw err;
+    }
+  }
+
+  async startSync(): Promise<null> {
+    const card = this.activeCard();
+    const { source } = this.activeSession();
+    try {
+      this.syncer().start(card, source);
+    } catch (err) {
+      if (err instanceof SyncBusyError) fail('card-busy', err.message);
+      throw err;
+    }
+    return null;
+  }
+
+  async cancelSync(): Promise<null> {
+    this.deps.sync?.cancel();
+    return null;
+  }
+
   async ejectCard(volumeId: string): Promise<null> {
+    if (this.deps.sync?.isRunning(volumeId))
+      fail('card-busy', 'Still loading music onto this card');
     const { watcher, provider } = this.devices();
     const volume = watcher.volume(volumeId);
     if (!volume) return null; // already gone

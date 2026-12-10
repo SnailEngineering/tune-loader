@@ -39,6 +39,8 @@ export const ManifestSelection = z.object({
   musicBrainz: MusicBrainzIds.optional(),
   /** Set when the kid's account can no longer see the item (restrictions tightened, item deleted). */
   unavailableSince: IsoDate.optional(),
+  /** The kid took it off; its files go at the next sync, then the selection is dropped. */
+  remove: z.boolean().optional(),
 });
 export type ManifestSelection = z.infer<typeof ManifestSelection>;
 

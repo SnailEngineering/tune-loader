@@ -141,6 +141,15 @@ export interface TuneLoaderApi {
   /** Push updates when cards come and go. Returns an unsubscribe function. */
   onCardsChanged(listener: (cards: CardView[]) => void): () => void;
 
+  /** What the kid picked for the active card. */
+  cardContents(): Promise<Result<CardContentsView>>;
+  /** Put an album or playlist on the card (or take it off); files change at the next sync. */
+  setSelection(input: SelectionInput): Promise<Result<CardContentsView>>;
+  /** Load the card. Progress and the outcome arrive through onSyncEvent. */
+  startSync(): Promise<Result<null>>;
+  cancelSync(): Promise<Result<null>>;
+  onSyncEvent(listener: (event: SyncEvent) => void): () => void;
+
   library(): Promise<Result<LibraryView>>;
   refreshLibrary(): Promise<Result<LibraryView>>;
   albumTracks(albumId: string): Promise<Result<{ tracks: Track[]; fromCache: boolean }>>;
@@ -148,12 +157,67 @@ export interface TuneLoaderApi {
   search(term: string): Promise<Result<SearchResults>>;
 }
 
+/** One thing the kid picked for their card. */
+export interface CardSelectionView {
+  key: string;
+  type: 'MusicAlbum' | 'Playlist' | 'Audio';
+  id: string;
+  name: string;
+  /** Songs from it already on the card. */
+  filesOnCard: number;
+  /** add: picked, not loaded yet. remove: taken off, files go at the next load. */
+  pending: 'add' | 'remove' | null;
+  /** The kid's account can't see it any more; its songs stay until a grown-up decides. */
+  unavailable: boolean;
+}
+
+export interface CardContentsView {
+  cardId: string;
+  volumeId: string;
+  selections: CardSelectionView[];
+  /** Bytes of Tune Loader files on the card. */
+  ourBytes: number;
+  freeBytes: number;
+  sizeBytes: number;
+  pendingChanges: number;
+  lastSyncAt: string | null;
+}
+
+export interface SelectionInput {
+  type: 'MusicAlbum' | 'Playlist';
+  id: string;
+  name: string;
+  on: boolean;
+}
+
+export interface SyncProgressView {
+  phase: 'preparing' | 'removing' | 'downloading' | 'copying' | 'finishing';
+  filesDone: number;
+  filesTotal: number;
+  current?: { title: string; album: string };
+}
+
+export type SyncOutcome =
+  | {
+      status: 'done' | 'card-full' | 'cancelled';
+      added: number;
+      removed: number;
+      failed: { title: string; album: string }[];
+    }
+  | { status: 'too-big'; shortByBytes: number }
+  | { status: 'card-lost' }
+  | { status: 'error'; error: AppError };
+
+export type SyncEvent =
+  { type: 'progress'; progress: SyncProgressView } | { type: 'finished'; outcome: SyncOutcome };
+
 /** Main → renderer push channels (not request/response). */
 export const PushChannels = {
   cardsChanged: 'cards:changed',
+  sync: 'sync:event',
 } as const;
 
-type InvokeApi = Omit<TuneLoaderApi, 'onCardsChanged'>;
+type InvokeApi = Omit<TuneLoaderApi, 'onCardsChanged' | 'onSyncEvent'>;
 
 /** IPC channel names, one per request/response `TuneLoaderApi` method. */
 export const IpcChannels = {
@@ -174,6 +238,10 @@ export const IpcChannels = {
   selectCard: 'cards:select',
   claimCard: 'cards:claim',
   ejectCard: 'cards:eject',
+  cardContents: 'card:contents',
+  setSelection: 'card:select-item',
+  startSync: 'sync:start',
+  cancelSync: 'sync:cancel',
 } as const satisfies Record<keyof InvokeApi, string>;
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];
