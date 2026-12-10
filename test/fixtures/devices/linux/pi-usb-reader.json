@@ -1,0 +1,16 @@
+{
+  "blockdevices": [
+    {"name":"sda","path":"/dev/sda","pkname":null,"rm":true,"hotplug":true,"ro":false,"tran":"usb","type":"disk","fstype":null,"label":null,"uuid":null,"size":63864569856,"mountpoints":[null],
+      "children":[
+        {"name":"sda1","path":"/dev/sda1","pkname":"sda","rm":true,"hotplug":true,"ro":false,"tran":null,"type":"part","fstype":"exfat","label":"AVA","uuid":"6A1F-22C9","size":63860375552,"mountpoints":["/media/pi/AVA"]}
+      ]
+    },
+    {"name":"mmcblk0","path":"/dev/mmcblk0","pkname":null,"rm":false,"hotplug":false,"ro":false,"tran":null,"type":"disk","fstype":null,"label":null,"uuid":null,"size":31914983424,"mountpoints":[null],
+      "children":[
+        {"name":"mmcblk0p1","path":"/dev/mmcblk0p1","pkname":"mmcblk0","rm":false,"hotplug":false,"ro":false,"tran":null,"type":"part","fstype":"vfat","label":"bootfs","uuid":"4AD7-B4D5","size":536870912,"mountpoints":["/boot/firmware"]},
+        {"name":"mmcblk0p2","path":"/dev/mmcblk0p2","pkname":"mmcblk0","rm":false,"hotplug":false,"ro":false,"tran":null,"type":"part","fstype":"ext4","label":"rootfs","uuid":"2e2f7e7a-3c1a-4b8e-9a8f-5d6c7b8a9e0f","size":31373918208,"mountpoints":["/"]}
+      ]
+    },
+    {"name":"zram0","path":"/dev/zram0","pkname":null,"rm":false,"hotplug":false,"ro":false,"tran":null,"type":"disk","fstype":null,"label":null,"uuid":null,"size":104857600,"mountpoints":["[SWAP]"]}
+  ]
+}

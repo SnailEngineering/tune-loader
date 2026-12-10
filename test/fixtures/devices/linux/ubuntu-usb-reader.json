@@ -1,0 +1,16 @@
+{
+  "blockdevices": [
+    {"name":"loop0","path":"/dev/loop0","pkname":null,"rm":false,"hotplug":false,"ro":true,"tran":null,"type":"loop","fstype":"squashfs","label":null,"uuid":null,"size":77492224,"mountpoints":["/snap/core22/1380"]},
+    {"name":"sda","path":"/dev/sda","pkname":null,"rm":true,"hotplug":true,"ro":false,"tran":"usb","type":"disk","fstype":null,"label":null,"uuid":null,"size":31914983424,"mountpoints":[null],
+      "children":[
+        {"name":"sda1","path":"/dev/sda1","pkname":"sda","rm":true,"hotplug":true,"ro":false,"tran":null,"type":"part","fstype":"vfat","label":"KIDCARD","uuid":"5E2A-1B3C","size":31910789120,"mountpoints":["/media/me/KIDCARD"]}
+      ]
+    },
+    {"name":"nvme0n1","path":"/dev/nvme0n1","pkname":null,"rm":false,"hotplug":false,"ro":false,"tran":"nvme","type":"disk","fstype":null,"label":null,"uuid":null,"size":512110190592,"mountpoints":[null],
+      "children":[
+        {"name":"nvme0n1p1","path":"/dev/nvme0n1p1","pkname":"nvme0n1","rm":false,"hotplug":false,"ro":false,"tran":"nvme","type":"part","fstype":"vfat","label":null,"uuid":"A1B2-C3D4","size":1127219200,"mountpoints":["/boot/efi"]},
+        {"name":"nvme0n1p2","path":"/dev/nvme0n1p2","pkname":"nvme0n1","rm":false,"hotplug":false,"ro":false,"tran":"nvme","type":"part","fstype":"ext4","label":null,"uuid":"0f9e8d7c-6b5a-4f3e-9d2c-1b0a9f8e7d6c","size":510980653056,"mountpoints":["/var/snap/firefox/common/host-hunspell","/"]}
+      ]
+    }
+  ]
+}

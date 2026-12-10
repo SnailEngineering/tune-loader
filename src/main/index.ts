@@ -7,6 +7,7 @@ import { AppServices, imagesDir, toAppError } from './app/services';
 import { SyncController } from './app/syncController';
 import { CardStore } from './cards/cardStore';
 import { FakeDeviceProvider } from './devices/adapters/fake';
+import { LinuxDeviceProvider } from './devices/adapters/linux';
 import { MacDeviceProvider } from './devices/adapters/macos';
 import type { DeviceProvider } from './devices/types';
 import { DeviceWatcher } from './devices/watcher';
@@ -30,7 +31,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'jfimg', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-/** Fake cards (dev/tests) win; otherwise the OS adapter. Linux/Windows adapters come next. */
+/** Fake cards (dev/tests) win; otherwise the OS adapter. Windows adapter comes next. */
 function deviceProvider(): DeviceProvider {
   const fake = FakeDeviceProvider.fromEnv(
     process.env['OFFLINE_SYNCER_FAKE_DEVICES'],
@@ -39,6 +40,7 @@ function deviceProvider(): DeviceProvider {
   );
   if (fake) return fake;
   if (process.platform === 'darwin') return new MacDeviceProvider();
+  if (process.platform === 'linux') return new LinuxDeviceProvider();
   return { name: 'none', list: async () => [], eject: async () => {} };
 }
 

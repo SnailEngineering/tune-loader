@@ -605,7 +605,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 ### Phase 2: Device detection and safety
 *Order (Q21): macOS adapter and ejector first, then Linux (Pi), then Windows.*
 - [x] **`DeviceProvider` interface plus `FakeDeviceProvider`** driven by an env var. *Done when:* creating or removing a fake dir emits added/removed events within 2 s.
-- [ ] **Linux adapter** (lsblk JSON parse plus statfs). *Done when:* the parser passes fixtures for Ubuntu with a USB reader, a Pi with an `mmcblk0` root plus a USB reader, and a Pi with a second SD in a USB reader.
+- [x] **Linux adapter** (lsblk JSON parse plus statfs). *Done when:* the parser passes fixtures for Ubuntu with a USB reader, a Pi with an `mmcblk0` root plus a USB reader, and a Pi with a second SD in a USB reader. *Done 2026-12-10 with hand-built fixtures in the real lsblk format (checked against util-linux 2.41 output); still needs a run on the actual Pi 400.*
 - [x] **macOS adapter** (diskutil plist). *Done when:* fixtures pass for a USB reader, the built-in SD slot and an hdiutil FAT image, and a manual test detects a real card.
 - [ ] **Windows adapter** (PowerShell CIM). *Done when:* fixtures pass for a DriveType 2 reader and a USB reader reported as DriveType 3, and a manual test detects a real card.
 - [x] **DriveSafety classifier** implementing all rules in §3.6, with a reason string per rejection. *Done when:* table tests cover the system disk, Pi boot SD, a 2 TB external, a read-only card, NTFS and a trusted override.

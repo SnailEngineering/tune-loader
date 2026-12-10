@@ -1,0 +1,21 @@
+{
+   "blockdevices": [
+      {"name":"sda", "path":"/dev/sda", "pkname":null, "rm":"1", "hotplug":"1", "ro":"0", "tran":"usb", "type":"disk", "fstype":null, "label":null, "uuid":null, "size":"15931539456", "mountpoint":null,
+         "children": [
+            {"name":"sda1", "path":"/dev/sda1", "pkname":"sda", "rm":"1", "hotplug":"1", "ro":"0", "tran":null, "type":"part", "fstype":"vfat", "label":"BEN", "uuid":"1C2D-3E4F", "size":"15927345152", "mountpoint":"/media/pi/BEN"}
+         ]
+      },
+      {"name":"sdb", "path":"/dev/sdb", "pkname":null, "rm":"1", "hotplug":"1", "ro":"1", "tran":"usb", "type":"disk", "fstype":"vfat", "label":"LOCKED", "uuid":"7788-99AA", "size":"7948206080", "mountpoint":"/media/pi/LOCKED"},
+      {"name":"sdc", "path":"/dev/sdc", "pkname":null, "rm":"1", "hotplug":"1", "ro":"0", "tran":"usb", "type":"disk", "fstype":null, "label":null, "uuid":null, "size":"31914983424", "mountpoint":null,
+         "children": [
+            {"name":"sdc1", "path":"/dev/sdc1", "pkname":"sdc", "rm":"1", "hotplug":"1", "ro":"0", "tran":null, "type":"part", "fstype":"exfat", "label":"NEWCARD", "uuid":"0011-2233", "size":"31910789120", "mountpoint":null}
+         ]
+      },
+      {"name":"mmcblk0", "path":"/dev/mmcblk0", "pkname":null, "rm":"0", "hotplug":"0", "ro":"0", "tran":null, "type":"disk", "fstype":null, "label":null, "uuid":null, "size":"31914983424", "mountpoint":null,
+         "children": [
+            {"name":"mmcblk0p1", "path":"/dev/mmcblk0p1", "pkname":"mmcblk0", "rm":"0", "hotplug":"0", "ro":"0", "tran":null, "type":"part", "fstype":"vfat", "label":"boot", "uuid":"5DE4-665C", "size":"268435456", "mountpoint":"/boot"},
+            {"name":"mmcblk0p2", "path":"/dev/mmcblk0p2", "pkname":"mmcblk0", "rm":"0", "hotplug":"0", "ro":"0", "tran":null, "type":"part", "fstype":"ext4", "label":"rootfs", "uuid":"7295bbc3-bbc2-4267-9fa0-099e10ef5bf0", "size":"31641829376", "mountpoint":"/"}
+         ]
+      }
+   ]
+}

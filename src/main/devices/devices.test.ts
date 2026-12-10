@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseMounts, volumesFromLsblk } from './adapters/linux';
 import { mountedUnderVolumes, volumeFromInfo } from './adapters/macos';
 import { FakeDeviceProvider } from './adapters/fake';
 import { classifyVolume, isInside, type SafetyContext } from './safety';
@@ -103,6 +104,69 @@ describe('macOS diskutil parsing', () => {
     const v = volumeFromInfo(part, whole);
     expect(v.internal).toBe(true);
     expect(classifyVolume(v, ctx).eligible).toBe(true);
+  });
+});
+
+describe('Linux lsblk parsing', () => {
+  const lx = (name: string) =>
+    JSON.parse(readFileSync(join('test/fixtures/devices/linux', name), 'utf8'));
+  const verdicts = (name: string, mounts?: Map<string, string[]>) =>
+    Object.fromEntries(
+      volumesFromLsblk(lx(name), mounts).map((v) => [v.devicePath, classifyVolume(v, ctx)]),
+    );
+
+  it('Ubuntu: accepts a USB reader card, rejects the NVMe EFI partition and snaps', () => {
+    const vols = volumesFromLsblk(lx('ubuntu-usb-reader.json'));
+    expect(vols.find((v) => v.devicePath === '/dev/sda1')).toMatchObject({
+      id: '5E2A-1B3C',
+      wholeDisk: '/dev/sda',
+      mountPoint: '/media/me/KIDCARD',
+      label: 'KIDCARD',
+      fsType: 'vfat',
+      removable: true,
+      bus: 'usb',
+      hostsSystem: false,
+      writable: true,
+    });
+    const v = verdicts('ubuntu-usb-reader.json');
+    expect(v['/dev/sda1']).toEqual({ eligible: true, reasons: [] });
+    expect(v['/dev/nvme0n1p1']!.reasons).toEqual(
+      expect.arrayContaining(['system-volume', 'not-removable']),
+    );
+    expect(v['/dev/nvme0n1p2']!.eligible).toBe(false);
+    expect(v['/dev/loop0']!.eligible).toBe(false);
+  });
+
+  it('Pi: the OS card in mmcblk0 is never a target; an exFAT card in a USB reader is', () => {
+    const v = verdicts('pi-usb-reader.json');
+    expect(v['/dev/sda1']).toEqual({ eligible: true, reasons: [] });
+    expect(v['/dev/mmcblk0p1']!.reasons).toContain('system-volume');
+    expect(v['/dev/mmcblk0p2']!.reasons).toContain('system-volume');
+  });
+
+  it('Pi on Bullseye (old lsblk): string flags, single mountpoint, superfloppy and unmounted cards', () => {
+    const v = verdicts('pi-bullseye-second-sd.json');
+    expect(v['/dev/sda1']).toEqual({ eligible: true, reasons: [] });
+    expect(v['/dev/sdb']).toEqual({ eligible: false, reasons: ['read-only'] });
+    expect(v['/dev/sdc1']).toEqual({ eligible: false, reasons: ['not-mounted'] });
+    expect(v['/dev/mmcblk0p1']!.reasons).toContain('system-volume');
+    const sdb = volumesFromLsblk(lx('pi-bullseye-second-sd.json')).find(
+      (x) => x.devicePath === '/dev/sdb',
+    );
+    expect(sdb).toMatchObject({ wholeDisk: '/dev/sdb', sizeBytes: 7948206080 });
+  });
+
+  it('a card mounted read-only is flagged even when the device is writable', () => {
+    const mounts = parseMounts(
+      '/dev/sda1 /media/pi/AVA exfat ro,nosuid,nodev,relatime 0 0\n' +
+        '/dev/mmcblk0p2 / ext4 rw,noatime 0 0\n',
+    );
+    expect(verdicts('pi-usb-reader.json', mounts)['/dev/sda1']!.reasons).toEqual(['read-only']);
+  });
+
+  it('parseMounts decodes octal escapes in mount points', () => {
+    const m = parseMounts('/dev/sda1 /media/me/MY\\040CARD vfat rw,uid=1000 0 0\n');
+    expect(m.get('/media/me/MY CARD')).toEqual(['rw', 'uid=1000']);
   });
 });
 
