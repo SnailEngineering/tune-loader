@@ -20,6 +20,10 @@ export interface HandlerDeps {
     | 'addKid'
     | 'removeKid'
     | 'setActiveProfile'
+    | 'parentStatus'
+    | 'unlockParent'
+    | 'lockParent'
+    | 'setParentPin'
     | 'library'
     | 'refreshLibrary'
     | 'albumTracks'
@@ -108,6 +112,19 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     albumTracks: (id) => validated(Id, id, (v) => s.albumTracks(v)),
     playlistEntries: (id) => validated(Id, id, (v) => s.playlistEntries(v)),
     search: (term) => validated(z.string().max(200), term, (v) => s.search(v)),
+    parentStatus: () => s.parentStatus(),
+    // Any string is "a wrong try" for unlock; length-capped so it can't be a huge payload.
+    unlockParent: (pin) => validated(z.string().max(32), pin, (v) => s.unlockParent(v)),
+    lockParent: () => asResult(() => s.lockParent()),
+    setParentPin: (pin) =>
+      validated(
+        z
+          .string()
+          .regex(/^\d{4,8}$/)
+          .nullable(),
+        pin,
+        (v) => s.setParentPin(v),
+      ),
     editPlaylist: (edit) => validated(PlaylistEditInput, edit, (v) => s.editPlaylist(v)),
     cards: () => s.cards(),
     selectCard: (id) => validated(Id, id, (v) => s.selectCard(v)),

@@ -1,5 +1,7 @@
-import type { AppState } from '@shared/ipc';
+import { useEffect, useState } from 'react';
+import type { AppState, ParentStatusView } from '@shared/ipc';
 import { api, unwrap } from '../api';
+import { PinSettings } from './PinPad';
 
 export function GrownUps({
   state,
@@ -14,6 +16,9 @@ export function GrownUps({
   onServer: () => void;
   onDone: () => void;
 }) {
+  const [parent, setParent] = useState<ParentStatusView | null>(null);
+  const refreshParent = () => void api.parentStatus().then(setParent);
+  useEffect(refreshParent, []);
   return (
     <main className="panel">
       <h1>Grown-ups</h1>
@@ -30,7 +35,10 @@ export function GrownUps({
         <button className="button button--ghost" onClick={onServer}>
           Change server
         </button>
-        <button className="button button--ghost" onClick={onDone}>
+        <button
+          className="button button--ghost"
+          onClick={() => void api.lockParent().then(onDone, onDone)}
+        >
           Done
         </button>
       </div>
@@ -53,6 +61,8 @@ export function GrownUps({
           </li>
         ))}
       </ul>
+      <h2>Grown-ups PIN</h2>
+      {parent && <PinSettings pinSet={parent.pinSet} onChanged={refreshParent} />}
     </main>
   );
 }

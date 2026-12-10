@@ -657,7 +657,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Usability session with the kids** (observe and take notes). *Done when:* the top 5 issues are logged as follow-up tasks.
 
 ### Phase 5: Parent mode
-- [ ] **PIN creation and entry** (scrypt hash, long-press gear, lockout). *Done when:* a wrong PIN 5 times triggers a 60 s cooldown and the PIN is never stored in plain text.
+- [x] **PIN creation and entry** (scrypt hash, long-press gear, lockout). *Done when:* a wrong PIN 5 times triggers a 60 s cooldown and the PIN is never stored in plain text. *Done 2026-12-10 (`app/parentLock.ts`, E2E `pin.spec.ts`). Main enforces the PIN for server and kid changes; unlocking lasts 10 minutes or until Done is pressed. Instead of a long-press on a gear icon, the plain Grown-ups button opens the PIN pad.*
 - [ ] **First-run wizard** (PIN → server → login → policy → libraries → profiles → preset). *Done when:* a fresh install reaches the kid UI with no file editing.
 - [ ] **Profiles management** (add, edit, delete, avatar, color, optional per-profile Jellyfin login). *Done when:* two profiles with different logins see different libraries.
 - [ ] **Player and format settings** (preset, bitrate, ASCII, art size, playlists, folder.jpg). *Done when:* changing a setting changes the planned output of the next sync, and existing files stay unless parent mode's "re-encode card" runs.

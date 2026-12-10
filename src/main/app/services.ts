@@ -7,6 +7,7 @@ import type {
   CardContentsView,
   CardView,
   OtherStuffView,
+  ParentStatusView,
   PlaylistEdit,
   PlaylistEditResult,
   SelectionInput,
@@ -21,6 +22,7 @@ import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
+import { ParentLockedError, type ParentLock } from './parentLock';
 import {
   CardFullError,
   NotInScanError,
@@ -47,6 +49,8 @@ import type { SettingsStore } from '../storage/settingsStore';
  */
 
 export interface ServicesDeps {
+  /** Grown-ups PIN; absent in some tests (then nothing is locked). */
+  parent?: ParentLock;
   settings: SettingsStore;
   secrets: SecretStore;
   fetch: FetchLike;
@@ -79,6 +83,11 @@ export function toAppError(err: unknown): AppError {
 
 function fail(code: AppError['code'], message: string): never {
   throw Object.assign(new Error(message), { appError: { code, message } });
+}
+
+function failLocked(err: unknown): never {
+  if (err instanceof ParentLockedError) fail('parent-locked', err.message);
+  throw err;
 }
 
 export async function asResult<T>(fn: () => Promise<T>): Promise<Result<T>> {
@@ -146,7 +155,38 @@ export class AppServices {
   }
 
   /** Validate the address, check the server is Jellyfin 12+, and save it (PLAN Q1, Q3). */
+  // ---- Grown-ups PIN ----
+
+  parentStatus(): ParentStatusView {
+    return this.deps.parent?.status() ?? { pinSet: false, unlocked: true, lockedForMs: 0 };
+  }
+
+  async unlockParent(pin: string): Promise<ParentStatusView> {
+    return this.deps.parent ? this.deps.parent.unlock(pin) : this.parentStatus();
+  }
+
+  async lockParent(): Promise<null> {
+    this.deps.parent?.lock();
+    return null;
+  }
+
+  async setParentPin(pin: string | null): Promise<ParentStatusView> {
+    if (!this.deps.parent) fail('internal', 'No PIN support');
+    await this.deps.parent.setPin(pin).catch(failLocked);
+    return this.parentStatus();
+  }
+
+  /** Grown-up actions need the PIN (when one is set). */
+  private grownUp(): void {
+    try {
+      this.deps.parent?.require();
+    } catch (err) {
+      failLocked(err);
+    }
+  }
+
   async connectServer(rawUrl: string): Promise<ServerView> {
+    this.grownUp();
     let url: string;
     try {
       url = normalizeServerUrl(rawUrl);
@@ -171,6 +211,7 @@ export class AppServices {
 
   /** Sign a kid's own Jellyfin account in and create their profile (PLAN Q2). */
   async addKid(input: NewKidInput): Promise<{ profile: ProfileView; warnings: AccountWarning[] }> {
+    this.grownUp();
     const name = input.name.trim();
     if (!name || name.length > 40) fail('invalid-input', 'Name must be 1 to 40 characters');
     if (!HexColor.safeParse(input.color).success) fail('invalid-input', 'Pick a color');
@@ -201,6 +242,7 @@ export class AppServices {
   }
 
   async removeKid(profileId: string): Promise<null> {
+    this.grownUp();
     await this.deps.secrets.delete(tokenKey(profileId));
     await this.deps.settings.update((s) => {
       s.profiles = s.profiles.filter((p) => p.id !== profileId);

@@ -4,6 +4,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { PushChannels } from '@shared/ipc';
 import { AppServices, imagesDir, toAppError } from './app/services';
+import { ParentLock } from './app/parentLock';
 import { SyncController } from './app/syncController';
 import { CardStore } from './cards/cardStore';
 import { FakeDeviceProvider } from './devices/adapters/fake';
@@ -134,6 +135,14 @@ async function start(): Promise<BrowserWindow> {
     onError: (err) => log.warn('device poll failed', err),
   });
   services = new AppServices({
+    parent: new ParentLock(
+      () => settings.get().pin,
+      async (pin) => {
+        await settings.update((s) => {
+          s.pin = pin;
+        });
+      },
+    ),
     settings,
     secrets,
     fetch: netFetch,

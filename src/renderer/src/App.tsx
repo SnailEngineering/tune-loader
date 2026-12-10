@@ -7,6 +7,7 @@ import { CardPicker, CardProblemNotice, InsertCard, WhoseCard } from './screens/
 import { GrownUps } from './screens/GrownUps';
 import { PutCardBack } from './screens/SyncScreen';
 import { PickKid } from './screens/PickKid';
+import { GrownUpsGate } from './screens/PinPad';
 import { ServerSetup } from './screens/ServerSetup';
 import { useCards } from './useCards';
 
@@ -70,30 +71,36 @@ export function App() {
 
   if (screen === 'server' || !state.server) {
     return (
-      <ServerSetup
-        initialUrl={state.server?.url}
-        onDone={() => reload()}
-        onCancel={state.server ? () => setScreen('grown-ups') : undefined}
-      />
+      <GrownUpsGate onCancel={() => setScreen('auto')}>
+        <ServerSetup
+          initialUrl={state.server?.url}
+          onDone={() => reload()}
+          onCancel={state.server ? () => setScreen('grown-ups') : undefined}
+        />
+      </GrownUpsGate>
     );
   }
   if (screen === 'add-kid' || state.profiles.length === 0) {
     return (
-      <AddKid
-        onDone={() => reload()}
-        onCancel={state.profiles.length ? () => setScreen('grown-ups') : undefined}
-      />
+      <GrownUpsGate onCancel={() => setScreen('auto')}>
+        <AddKid
+          onDone={() => reload()}
+          onCancel={state.profiles.length ? () => setScreen('grown-ups') : undefined}
+        />
+      </GrownUpsGate>
     );
   }
   if (screen === 'grown-ups') {
     return (
-      <GrownUps
-        state={state}
-        onChanged={() => reload('grown-ups')}
-        onAddKid={() => setScreen('add-kid')}
-        onServer={() => setScreen('server')}
-        onDone={() => setScreen('auto')}
-      />
+      <GrownUpsGate onCancel={() => setScreen('auto')}>
+        <GrownUps
+          state={state}
+          onChanged={() => reload('grown-ups')}
+          onAddKid={() => setScreen('add-kid')}
+          onServer={() => setScreen('server')}
+          onDone={() => setScreen('auto')}
+        />
+      </GrownUpsGate>
     );
   }
 

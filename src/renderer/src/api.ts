@@ -20,6 +20,7 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   'invalid-input': 'Please check what you typed.',
   'card-busy': 'The card is still busy. Wait a moment and try again.',
   'card-full': "That won't fit on the card.",
+  'parent-locked': 'Enter the grown-ups PIN first.',
   internal: 'Something went wrong. Details are in the log.',
 };
 

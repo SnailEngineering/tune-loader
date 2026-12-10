@@ -38,6 +38,7 @@ export type ErrorCode =
   | 'invalid-input'
   | 'card-busy'
   | 'card-full'
+  | 'parent-locked'
   | 'internal';
 
 export interface AppError {
@@ -61,6 +62,13 @@ export interface ProfileView {
   color: string;
   jellyfinUserName?: string;
   signedIn: boolean;
+}
+
+export interface ParentStatusView {
+  pinSet: boolean;
+  unlocked: boolean;
+  /** > 0 while too many wrong tries keep the PIN pad closed. */
+  lockedForMs: number;
 }
 
 export interface AppState {
@@ -139,6 +147,11 @@ export interface TuneLoaderApi {
   connectServer(url: string): Promise<Result<ServerView>>;
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
+  /** Grown-ups PIN (PLAN Phase 5): status, unlock, lock again, set/change/remove. */
+  parentStatus(): Promise<ParentStatusView>;
+  unlockParent(pin: string): Promise<Result<ParentStatusView>>;
+  lockParent(): Promise<Result<null>>;
+  setParentPin(pin: string | null): Promise<Result<ParentStatusView>>;
   /** Browse-only mode without a card ("just look around"). */
   setActiveProfile(profileId: string): Promise<Result<null>>;
 
@@ -284,6 +297,10 @@ export const IpcChannels = {
   addKid: 'setup:add-kid',
   removeKid: 'setup:remove-kid',
   setActiveProfile: 'setup:set-active-profile',
+  parentStatus: 'parent:status',
+  unlockParent: 'parent:unlock',
+  lockParent: 'parent:lock',
+  setParentPin: 'parent:set-pin',
   library: 'library:get',
   refreshLibrary: 'library:refresh',
   albumTracks: 'library:album-tracks',
