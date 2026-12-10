@@ -30,7 +30,9 @@ Tune Loader checks both settings in step 4 when you add a kid and warns you if e
 
 ### Raspberry Pi (Raspberry Pi OS, 64-bit)
 
-Check which build you need: `uname -m` prints `aarch64` for the 64-bit build (`arm64` .deb).
+Tune Loader needs the **64-bit** Raspberry Pi OS (Electron no longer makes 32-bit ARM builds).
+Check with `uname -m`: it must print `aarch64`. If it prints `armv7l`, reinstall the 64-bit OS
+with Raspberry Pi Imager (any Pi 3, 4, 400 or 5 can run it).
 
 ```sh
 sudo apt install ./tune-loader_<version>_arm64.deb

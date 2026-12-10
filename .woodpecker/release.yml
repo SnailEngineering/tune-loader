@@ -22,7 +22,7 @@ steps:
     image: electronuserland/builder:24@sha256:22c93521ff6ea682e7ef153bb4846d90b769aa3b3f3f3be9ec9090aabc3e877c
     depends_on: [check]
     commands:
-      # deb for arm64 (Pi 64-bit), armv7l (Pi 32-bit) and x64, plus AppImages.
+      # deb for arm64 (Pi, 64-bit OS) and x64, plus AppImages. No 32-bit ARM: Electron 45 has none.
       - npx electron-builder --linux --publish never -c.directories.output=release/linux
 
   - name: package-windows

@@ -23,7 +23,7 @@ mac:
 linux:
   target:
     - target: deb
-      arch: [arm64, armv7l, x64]
+      arch: [arm64, x64] # Electron 45 has no 32-bit ARM build
     - target: AppImage
       arch: [arm64, x64]
   category: AudioVideo

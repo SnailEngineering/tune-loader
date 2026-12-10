@@ -5,7 +5,6 @@ const ASSETS = [
   'tune-loader-0.2.0-mac-universal.dmg',
   'tune-loader-0.2.0-win-x64.exe',
   'tune-loader_0.2.0_arm64.deb',
-  'tune-loader_0.2.0_armv7l.deb',
   'tune-loader_0.2.0_amd64.deb',
   'tune-loader-0.2.0-linux-x86_64.AppImage',
   'tune-loader-0.2.0-linux-arm64.AppImage',
@@ -48,7 +47,7 @@ describe('assetPattern', () => {
     expect(pick('darwin', 'arm64')).toEqual(['tune-loader-0.2.0-mac-universal.dmg']);
     expect(pick('win32', 'x64')).toEqual(['tune-loader-0.2.0-win-x64.exe']);
     expect(pick('linux', 'arm64')).toEqual(['tune-loader_0.2.0_arm64.deb']);
-    expect(pick('linux', 'arm')).toEqual(['tune-loader_0.2.0_armv7l.deb']);
+    expect(pick('linux', 'arm')).toEqual([]);
     expect(pick('linux', 'x64')).toEqual(['tune-loader_0.2.0_amd64.deb']);
     expect(pick('linux', 'x64', true)).toEqual(['tune-loader-0.2.0-linux-x86_64.AppImage']);
     expect(pick('linux', 'arm64', true)).toEqual(['tune-loader-0.2.0-linux-arm64.AppImage']);

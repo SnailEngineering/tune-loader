@@ -23,15 +23,15 @@ and the update banner. It replaces the GitHub Actions packaging matrix in PLAN Â
 
 ## 1. Who does what
 
-| Job                                                           | Where                     | Trigger                      |
-| ------------------------------------------------------------- | ------------------------- | ---------------------------- |
-| Format, types, lint, unit tests, build                        | GitHub Actions (existing) | every push and pull request  |
-| E2E (macOS)                                                   | GitHub Actions (existing) | every push and pull request  |
-| Jellyfin integration tests                                    | GitHub Actions (new job)  | every push                   |
-| **Pi arm64/armv7l `.deb`, Ubuntu `.deb` + AppImage, Windows** | **Woodpecker, x86 agent** | **release (manual or tag)**  |
-| **Install and launch smoke test on real ARM**                 | **Woodpecker, Pi agent**  | **after the Linux packages** |
-| macOS DMG                                                     | your Mac                  | `npm run release:mac`        |
-| Publish the release (makes it public)                         | you, on GitHub            | after everything is attached |
+| Job                                                    | Where                     | Trigger                      |
+| ------------------------------------------------------ | ------------------------- | ---------------------------- |
+| Format, types, lint, unit tests, build                 | GitHub Actions (existing) | every push and pull request  |
+| E2E (macOS)                                            | GitHub Actions (existing) | every push and pull request  |
+| Jellyfin integration tests                             | GitHub Actions (new job)  | every push                   |
+| **Pi arm64 `.deb`, Ubuntu `.deb` + AppImage, Windows** | **Woodpecker, x86 agent** | **release (manual or tag)**  |
+| **Install and launch smoke test on real ARM**          | **Woodpecker, Pi agent**  | **after the Linux packages** |
+| macOS DMG                                              | your Mac                  | `npm run release:mac`        |
+| Publish the release (makes it public)                  | you, on GitHub            | after everything is attached |
 
 Why this split:
 
@@ -91,7 +91,7 @@ steps:
     image: electronuserland/builder:22
     depends_on: [check]
     commands:
-      - npx electron-builder --linux --publish never # deb arm64/armv7l/x64 + AppImage
+      - npx electron-builder --linux --publish never # deb arm64/x64 + AppImage
 
   - name: package-win
     image: electronuserland/builder:wine
@@ -212,7 +212,7 @@ and uploads the DMG to the draft.
 - [ ] **`--smoke-test` flag.** _Done when:_ `tune-loader --smoke-test` exits 0 on the Mac build and
       exits 1 when the renderer fails to load (forced in a test).
 - [ ] **`.woodpecker/release.yml`.** _Done when:_ a manual run on main produces a draft release
-      `v0.1.0` with the arm64, armv7l and amd64 `.deb`, the AppImages and the Windows installer.
+      `v0.1.0` with the arm64 and amd64 `.deb`, the AppImages and the Windows installer.
 - [ ] **Pi agent plus `.woodpecker/pi-smoke.yml`.** _Done when:_ the Pi job installs the `.deb`
       from the draft, the app logs "smoke ok" and the job is green. Breaking the `.deb` on purpose
       turns it red.

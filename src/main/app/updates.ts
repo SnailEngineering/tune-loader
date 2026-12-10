@@ -41,7 +41,7 @@ export function assetPattern(platform: string, arch: string, appImage: boolean):
   if (platform === 'win32') return new RegExp(`-win-${arch}\\.exe$`);
   if (platform === 'linux') {
     if (appImage) return arch === 'x64' ? /-linux-x86_64\.AppImage$/ : /-linux-arm64\.AppImage$/;
-    const deb = { x64: 'amd64', arm64: 'arm64', arm: 'armv7l' }[arch];
+    const deb = { x64: 'amd64', arm64: 'arm64' }[arch]; // no 32-bit ARM build (Electron 45)
     return deb ? new RegExp(`_${deb}\\.deb$`) : null;
   }
   return null;
