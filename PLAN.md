@@ -26,7 +26,7 @@ You can reply "go with defaults", or override any item by its number.
 
 5. **Transcode target and quality?**
    *Why:* Old players reliably play MP3 and often choke on AAC/OGG/FLAC or high sample rates. VBR sometimes shows the wrong duration or breaks seeking on cheap players.
-   *Default:* **MP3, CBR 192 kbps, 44.1 kHz, stereo.** Existing MP3s up to 320 kbps are copied as-is. Transcoding is done **on the Jellyfin server**, so we don't need to bundle ffmpeg or load a Pi.
+   **✅ Decided (2026-12-09):** **MP3, CBR 320 kbps, 44.1 kHz, stereo.** MP3 is the cheapest format for these players to decode, which helps battery life. Existing MP3s up to 320 kbps are copied as-is. Space cost: about 2.4 MB per minute, so roughly 140 MB per hour-long album and about 200 albums on a 32 GB card. Parent mode can still lower the bitrate per player preset if space gets tight. Transcoding is done **on the Jellyfin server**, so we don't need to bundle ffmpeg or load a Pi.
 
 6. **Exact player models?** Please send brand/model or a photo of the box.
    *Why:* The model determines supported formats, max card size, FAT32 vs exFAT, playlist support (.m3u/.m3u8, relative paths, encoding), whether it sorts by tag, filename or **FAT write order**, folder depth and files-per-folder limits, Unicode font support, and embedded cover art support (baseline JPEG, max size).
@@ -52,10 +52,10 @@ You can reply "go with defaults", or override any item by its number.
     *Default:* 2 to 4 profiles. The UI is icon-first, with large text for early readers and no typing needed (search is optional).
 
 12. **How should sync treat what is already on the card?**
-    *Default:* The app **manages only files it wrote** (tracked in a manifest on the card) and **never touches other files**. Inside its own files the card **mirrors the kid's list**: removing an album from "My card" deletes those files on the next sync. Anything else on the card ("Other stuff") counts against free space but is never deleted.
+    **✅ Decided (2026-12-09):** The GUI **shows everything on the card**, not just what the app put there. Sync itself still only creates, changes or deletes files the app wrote (tracked in the manifest), and the card **mirrors the kid's list** for those: removing an album from "My card" deletes its files on the next sync. Everything else appears in an **"Other stuff on my card"** section, grouped by folder, with album/artist names read from ID3 tags where possible, sizes, and cover art when embedded. Kids can pick items there and **remove them** too (see Q13). Sync never deletes "other stuff" on its own; only an explicit pick does.
 
 13. **May kids remove things from their card themselves?**
-    *Default:* **Yes.** Removing is staged with an undo and nothing happens until the kid presses "Put it on my card". A parent setting can switch this to "removing needs PIN".
+    **✅ Decided (2026-12-09):** **Yes, for both app-managed music and "other stuff".** Removing is staged in the basket with an undo, and nothing happens until the kid presses "Put it on my card". Removal of "other stuff" is limited to normal files and folders the scan showed; hidden/system items (`System Volume Information`, `.Trashes`, `.Spotlight-V100`, `.fseventsd`, `.offline-syncer`, files starting with `.`, and any player system/firmware files named in the player preset) are never shown as removable. A parent setting can switch removal to "needs PIN".
 
 14. **What happens when the card is full?**
     *Default:* A live space meter. Adding something that doesn't fit is blocked with a friendly "Card is full, take something off first". A 2% or 64 MB safety margin (whichever is larger) stays free.
@@ -186,7 +186,7 @@ Do not use the `api_key` query parameter or the `X-Emby-Token` header, since 10.
 | Cover art | `GET /Items/{id}/Images/Primary?fillWidth=400&fillHeight=400&quality=85&tag=<ImageTags.Primary>` | Fetched via `jfimg://` in main and cached on disk keyed by `id+tag+size`. |
 | Art for card (embedded) | `GET /Items/{albumId}/Images/Primary?maxWidth=300&maxHeight=300&quality=85&format=Jpg` | Embedded small and baseline for cheap players. |
 | Original file | `GET /Items/{id}/Download` | Requires the download policy. Fallback: `GET /Audio/{id}/stream?static=true`. |
-| Transcoded MP3 | `GET /Audio/{id}/stream.mp3?static=false&audioCodec=mp3&audioBitRate=192000&audioSampleRate=44100&maxAudioChannels=2&deviceId=` | Progressive HTTP with **no reliable Content-Length**, so the size is estimated. Tags and art are stripped by the server and rewritten by us. `/Audio/{id}/universal` (with `container=mp3&transcodingContainer=mp3&transcodingProtocol=http&audioCodec=mp3&maxStreamingBitrate=`) is an alternative, but we decide copy-vs-transcode ourselves so the result is deterministic. |
+| Transcoded MP3 | `GET /Audio/{id}/stream.mp3?static=false&audioCodec=mp3&audioBitRate=320000&audioSampleRate=44100&maxAudioChannels=2&deviceId=` | Progressive HTTP with **no reliable Content-Length**, so the size is estimated. Tags and art are stripped by the server and rewritten by us. `/Audio/{id}/universal` (with `container=mp3&transcodingContainer=mp3&transcodingProtocol=http&audioCodec=mp3&maxStreamingBitrate=`) is an alternative, but we decide copy-vs-transcode ourselves so the result is deterministic. |
 | Change detection | `fields=DateLastSaved` / `Etag` on items | Used for refreshes. |
 
 **Version concerns:**
@@ -237,6 +237,7 @@ A volume is an **eligible target** only if **all** of these hold:
 Write-confinement rules:
 - Every path the engine writes or deletes is built with `path.resolve` and must start with `<mount>/<MusicRoot>/`, `<mount>/Playlists/` or `<mount>/.offline-syncer/`. One `assertInside(root, p)` function enforces this, and it has a unit test.
 - The engine **deletes only files listed in the manifest** whose size matches the manifest record. It never runs a recursive delete of a directory. Empty directories are removed one by one with `rmdir`, which fails if they aren't empty.
+- **Removing "other stuff"** (files the app didn't write, Q12/Q13) is a separate, explicit operation. It may only delete paths that (a) came from the most recent `CardScanner` result for this card, (b) were explicitly picked by the user, (c) pass `assertInside(<mount>, p)`, (d) are not on the protected list (hidden/system/player-firmware items, the manifest dir), and (e) still match the scanned size and mtime at delete time. Folders are removed by walking them file by file (never following symlinks, re-checking each path) and then `rmdir` bottom-up; there is no `rm -rf`. Each removal is logged in the sync report.
 - There is no format feature, and none is planned.
 
 ### 3.7 Data flow (happy path)
@@ -278,6 +279,7 @@ Write-confinement rules:
    - Giant primary button: **Put it on my card!** It is disabled with an explanation when the card is full or the server is offline and there is something to add.
    - If an item would exceed capacity, the add button shakes and shows "Card is full, take something off first!" and nothing is added.
 5. **Syncing screen:** a full screen where covers "fly" into a card graphic, with one big progress bar (by bytes) and "Album 3 of 7: The Lion King". A persistent banner says **"Don't take the card out yet!"**. A Cancel button asks "Stop now? Songs already copied stay on your card".
+5a. **What's on my card** (a tab next to Browse, also reachable by tapping the space meter): two shelves. **"My music"** lists albums the app put on the card, with covers. **"Other stuff on my card"** lists everything else found by the card scan, grouped by folder, showing tag-derived album/artist names and embedded art where available, otherwise a generic folder/file icon with the name. Every item has a big **Take off my card** toggle that adds it to the basket's "Taking off" list (with undo). Protected system items are not shown.
 6. **Card removed mid-sync:** a full-screen "Oops! Put the card back in to keep going". When the same `cardId` reappears, the sync resumes automatically.
 7. **Done screen:** "All done! 42 songs on your card" with a big **Eject** button. After a successful eject: "You can take the card out now!" with an animated hand. If eject fails: "Wait a sec... try again".
 8. **Offline server:** a banner "Can't reach the music computer. You can still look and take songs off." Adding is disabled.
@@ -340,7 +342,7 @@ These are pure functions with heavy unit tests.
 |---|---|
 | MP3, bitrate ≤ 320 kbps, sample rate ≤ 48 kHz | **Copy original** (`/Items/{id}/Download`), then rewrite tags |
 | MP3 with a bad sample rate or bitrate (rare) | Transcode |
-| FLAC, ALAC, WAV, AIFF, OGG, Opus, WMA, APE, WavPack | **Transcode on server** to MP3 CBR 192k, 44.1 kHz, stereo |
+| FLAC, ALAC, WAV, AIFF, OGG, Opus, WMA, APE, WavPack | **Transcode on server** to MP3 CBR 320k, 44.1 kHz, stereo |
 | AAC/M4A | Transcode by default. Copy if the player preset says it supports AAC. |
 | Anything with `Size` missing or a codec unknown | Transcode |
 
@@ -407,7 +409,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
       "size": 7012345,
       "sha1": "optional",
       "source": { "container": "flac", "etag": "..." },
-      "output": { "codec": "mp3", "bitrate": 192000, "transcoded": true },
+      "output": { "codec": "mp3", "bitrate": 320000, "transcoded": true },
       "writtenAt": "..."
     }
   ],
@@ -546,6 +548,8 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Tagger**: ID3v2.3 + v1.1 + embedded 300 px art via node-id3. *Done when:* `ffprobe` on the output shows correct tags and art, and a v2.4-only source gets rewritten as v2.3.
 - [ ] **Truncation check**: compare MP3 frame duration with `RunTimeTicks`. *Done when:* a deliberately cut download is detected and retried.
 - [ ] **Card writer** with sequential track-order copy, fsync, size verify, journal, and a manifest update per file. *Done when:* on a loopback FAT32 image, `ls -U` (directory order) matches track order.
+- [ ] **CardScanner**: walk the whole card (no symlink following, skip protected items), group non-manifest files by folder, read ID3 tags and embedded art for audio, record size and mtime. *Done when:* a fixture card with app files, foreign MP3 albums, loose files and system folders produces the expected "My music" / "Other stuff" split, and protected items never appear.
+- [ ] **Remove "other stuff"** operation (§3.6 rules a–e). *Done when:* tests show it deletes only picked, scanned, unchanged, unprotected paths inside the mount; a path changed since the scan, a symlink pointing outside the card, and a protected item are all refused.
 - [ ] **Deletes** that only remove manifest files with a size match, then `rmdir` empty dirs. *Done when:* a test with a foreign file inside an album dir leaves that file and the dir intact.
 - [ ] **SyncEngine in utilityProcess** with progress events, pause, resume and cancel. *Done when:* the UI stays responsive (no frame above 100 ms) during a 1 GB sync on a laptop.
 - [ ] **Card-removal handling and auto-resume.** *Done when:* an E2E test that removes the fake dir mid-file and restores it finishes with a valid card and no duplicate or partial files.
@@ -560,6 +564,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Insert card screen** with illustration and multi-card picker. *Done when:* both states show correctly with fake devices.
 - [ ] **Whose card? claim flow.** *Done when:* claiming writes the owner to the manifest and the greeting uses the owner's color and name.
 - [ ] **Basket ("My card" panel)** with add/remove, undo and badges on tiles. *Done when:* every action is undoable and the state survives an app restart (persisted per cardId in `userData`).
+- [ ] **"What's on my card" view** with "My music" and "Other stuff on my card" shelves and Take-off toggles (§4.2 step 5a). *Done when:* on a fake card with foreign files, a kid can find and stage removal of a foreign album and a loose file, undo one, sync, and see only the other removed.
 - [ ] **Space meter** with segments, friendly labels and full-card shake. *Done when:* it's impossible to add past capacity and the meter matches the estimator.
 - [ ] **Syncing screen** with flying covers, progress bar and "don't remove" banner. *Done when:* progress moves smoothly and is accurate within 5% by bytes.
 - [ ] **"Put the card back" screen** with automatic resume. *Done when:* the E2E removal test passes through the real UI.
