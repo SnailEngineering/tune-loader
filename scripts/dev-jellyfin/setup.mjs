@@ -43,23 +43,33 @@ const deviceId = `tune-loader-dev-setup`;
 const authHeader = (token) =>
   `MediaBrowser Client="Tune Loader Dev Setup", Device="dev", DeviceId="${deviceId}", Version="0.0.1"${token ? `, Token="${token}"` : ''}`;
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function api(method, path, { token, body, query } = {}) {
   const url = new URL(path, BASE);
   for (const [k, v] of Object.entries(query ?? {})) url.searchParams.set(k, String(v));
-  const res = await fetch(url, {
-    method,
-    headers: {
-      Authorization: authHeader(token),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${await res.text()}`);
+  // A fresh server answers 503 ("still starting") for a while after it first responds.
+  let res;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(url, {
+      method,
+      headers: {
+        Authorization: authHeader(token),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status !== 503 || attempt >= 60) break;
+    await res.body?.cancel();
+    await sleep(2000);
+  }
+  if (!res.ok) {
+    const text = (await res.text()).slice(0, 300);
+    throw new Error(`${method} ${path} -> ${res.status} ${text}`);
+  }
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function sh(cmd, argv, opts = {}) {
   return execFileSync(cmd, argv, {
