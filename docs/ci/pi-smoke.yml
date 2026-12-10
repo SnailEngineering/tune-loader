@@ -1,0 +1,28 @@
+# Pi install check (docs/CI-WOODPECKER.md §4). Copy to .woodpecker/pi-smoke.yml once a Woodpecker
+# agent with the label platform=linux/arm64 is running on the Pi; without one this workflow
+# would wait in the queue forever.
+when:
+  - event: manual
+    branch: main
+
+depends_on: [release]
+
+labels:
+  platform: linux/arm64
+
+steps:
+  - name: install-and-launch
+    image: debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    environment:
+      GITHUB_TOKEN:
+        from_secret: github_release_token
+      DEBIAN_FRONTEND: noninteractive
+    commands:
+      - apt-get update -qq
+      - apt-get install -y -qq nodejs ca-certificates xvfb xauth >/dev/null
+      - node scripts/release/download.mjs '_arm64\.deb$' /tmp/pkg
+      # A fresh install must pull in its own dependencies (udisks2 and friends).
+      - apt-get install -y -qq /tmp/pkg/tune-loader_*_arm64.deb >/dev/null
+      - dpkg -s udisks2 | grep -q 'install ok installed'
+      - useradd -m kid
+      - su kid -c 'xvfb-run -a "/opt/Tune Loader/tune-loader" --smoke-test --no-sandbox'

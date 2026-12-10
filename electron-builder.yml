@@ -1,6 +1,8 @@
 # Installers (PLAN §6.4). Unsigned by default (Q19). `npm run package:mac` / `package:pi` / …
 appId: app.tuneloader.desktop
 productName: Tune Loader
+# No spaces: GitHub renames them in release asset names. deb keeps Debian's own pattern.
+artifactName: tune-loader-${version}-${os}-${arch}.${ext}
 directories:
   output: release
   buildResources: resources

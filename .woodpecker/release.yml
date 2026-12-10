@@ -1,0 +1,41 @@
+# Release builds (docs/CI-WOODPECKER.md). Start from Woodpecker: Run pipeline → branch main.
+# Builds the Linux and Windows installers and attaches them to the DRAFT GitHub release for
+# package.json's version. Nothing is public until the draft is published on GitHub.
+# Pull requests never run here (public repo): GitHub Actions checks those.
+when:
+  - event: manual
+    branch: main
+
+labels:
+  platform: linux/amd64
+
+steps:
+  - name: check
+    image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+    commands:
+      - npm ci
+      - node scripts/release/version.mjs
+      - npm run check
+      - npm run build
+
+  - name: package-linux
+    image: electronuserland/builder:24@sha256:22c93521ff6ea682e7ef153bb4846d90b769aa3b3f3f3be9ec9090aabc3e877c
+    depends_on: [check]
+    commands:
+      # deb for arm64 (Pi 64-bit), armv7l (Pi 32-bit) and x64, plus AppImages.
+      - npx electron-builder --linux --publish never -c.directories.output=release/linux
+
+  - name: package-windows
+    image: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
+    depends_on: [check]
+    commands:
+      - npx electron-builder --win --publish never -c.directories.output=release/win
+
+  - name: upload
+    image: node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+    depends_on: [package-linux, package-windows]
+    environment:
+      GITHUB_TOKEN:
+        from_secret: github_release_token
+    commands:
+      - node scripts/release/upload.mjs release/linux/*.deb release/linux/*.AppImage release/win/*.exe

@@ -32,7 +32,8 @@
     "package:mac": "npm run build && electron-builder --mac",
     "package:pi": "npm run build && electron-builder --linux deb --arm64",
     "package:linux": "npm run build && electron-builder --linux",
-    "package:win": "npm run build && electron-builder --win"
+    "package:win": "npm run build && electron-builder --win",
+    "release:mac": "npm run package:mac && node scripts/release/upload.mjs release/*.dmg"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
