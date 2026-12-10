@@ -90,6 +90,11 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
                 🚀 Load my card ({contents.pendingChanges})
               </button>
             )}
+            {contents && contents.pendingChanges === 0 && contents.interrupted && (
+              <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
+                🚀 Finish loading
+              </button>
+            )}
             <button className="button button--ghost button--small" onClick={() => onEject(card)}>
               ⏏ Eject
             </button>
@@ -111,6 +116,11 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
       {library?.offline && (
         <p className="banner" role="status">
           Can't reach the music computer. You can still look around.
+        </p>
+      )}
+      {contents?.interrupted && (
+        <p className="banner" role="status">
+          Last time, loading stopped before it was finished. Press the rocket to finish it.
         </p>
       )}
       {cardCtx?.error && (

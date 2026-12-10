@@ -46,6 +46,17 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
     if (!volumeId) return;
     let live = true;
     void api.cardContents().then((r) => live && r.ok && setContents(r.value));
+    // A sync may already be running (resumed after the card came back).
+    void api
+      .getState()
+      .then(
+        (s) =>
+          live &&
+          s.sync.running &&
+          setSync((cur) =>
+            cur.running ? cur : { running: true, progress: s.sync.progress, outcome: null },
+          ),
+      );
     return () => {
       live = false;
     };

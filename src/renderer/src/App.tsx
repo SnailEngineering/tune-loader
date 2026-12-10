@@ -5,6 +5,7 @@ import { AddKid } from './screens/AddKid';
 import { Browse } from './screens/Browse';
 import { CardPicker, CardProblemNotice, InsertCard, WhoseCard } from './screens/Cards';
 import { GrownUps } from './screens/GrownUps';
+import { PutCardBack } from './screens/SyncScreen';
 import { PickKid } from './screens/PickKid';
 import { ServerSetup } from './screens/ServerSetup';
 import { useCards } from './useCards';
@@ -30,6 +31,15 @@ export function App() {
       live = false;
     };
   }, [cards]);
+
+  // A finished sync may leave main waiting for a pulled card: re-read state.
+  useEffect(
+    () =>
+      api.onSyncEvent((e) => {
+        if (e.type === 'finished') void api.getState().then(setState);
+      }),
+    [],
+  );
 
   // Exactly one card that belongs to a kid on this computer: go straight to it.
   const autoCard =
@@ -89,6 +99,18 @@ export function App() {
 
   const activeCard = cards.find((c) => c.volumeId === state.activeCardVolumeId) ?? null;
   const activeProfile = state.profiles.find((p) => p.id === state.activeProfileId) ?? null;
+
+  if (!activeCard && (state.sync.waitingFor || state.sync.running)) {
+    return (
+      <PutCardBack
+        name={state.sync.waitingFor?.name ?? null}
+        onStop={async () => {
+          await api.cancelSync();
+          await reload('auto');
+        }}
+      />
+    );
+  }
 
   if (activeProfile && (activeCard || screen === 'look-around')) {
     return (

@@ -629,9 +629,9 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Remove "other stuff"** operation (§3.6 rules a–e). *Done when:* tests show it deletes only picked, scanned, unchanged, unprotected paths inside the mount; a path changed since the scan, a symlink pointing outside the card, and a protected item are all refused.
 - [x] **Deletes** that only remove manifest files with a size match, then `rmdir` empty dirs. *Done when:* a test with a foreign file inside an album dir leaves that file and the dir intact.
 - [ ] **SyncEngine in utilityProcess** with progress events, pause, resume and cancel. *Done when:* the UI stays responsive (no frame above 100 ms) during a 1 GB sync on a laptop.
-- [ ] **Card-removal handling and auto-resume.** *Done when:* an E2E test that removes the fake dir mid-file and restores it finishes with a valid card and no duplicate or partial files.
+- [x] **Card-removal handling and auto-resume.** *Done when:* an E2E test that removes the fake dir mid-file and restores it finishes with a valid card and no duplicate or partial files.
 - [x] **ENOSPC handling.** *Done when:* syncing too much to a 32 MB loopback image stops cleanly with a consistent manifest and a friendly summary.
-- [ ] **Startup recovery**: stale staging cleanup and `inProgress` resume offer. *Done when:* killing the app mid-sync and relaunching offers to finish, and finishing succeeds.
+- [x] **Startup recovery**: stale staging cleanup and `inProgress` resume offer. *Done when:* killing the app mid-sync and relaunching offers to finish, and finishing succeeds.
 - [x] **Playlist writer** (`.m3u` relative paths, encoding per preset). *Done when:* the fixture playlist file references existing paths and plays on the real player (manual).
 - [x] **macOS junk cleanup** and `.metadata_never_index`. *Done when:* no `._*` files remain next to owned files after a sync on an hdiutil FAT image.
 - [ ] **Innioasis Y2 preset** (Q6) as the default preset. *Done when:* the planner and tagger output for the fixture library matches the Y2 preset (MP3s copied as-is, FLAC at 256k, v2.3 tags with track numbers, 500 px art, `.m3u` UTF-8 relative).
@@ -645,7 +645,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **"What's on my card" view** with "My music" and "Other stuff on my card" shelves and Take-off toggles (§4.2 step 5a). *Done when:* on a fake card with foreign files, a kid can find and stage removal of a foreign album and a loose file, undo one, sync, and see only the other removed.
 - [ ] **Space meter** with segments, friendly labels and full-card shake. *Done when:* it's impossible to add past capacity and the meter matches the estimator.
 - [ ] **Syncing screen** with flying covers, progress bar and "don't remove" banner. *Done when:* progress moves smoothly and is accurate within 5% by bytes.
-- [ ] **"Put the card back" screen** with automatic resume. *Done when:* the E2E removal test passes through the real UI.
+- [x] **"Put the card back" screen** with automatic resume. *Done when:* the E2E removal test passes through the real UI.
 - [ ] **Done and eject screens.** *Done when:* the full kid flow works with only mouse or touch and no text input.
 - [ ] **Friendly error catalog**: map every engine error code to kid text plus an action. *Done when:* no raw error string can reach the kid UI (a test asserts that unknown codes map to a generic friendly message).
 - [ ] **i18n scaffolding** (all strings in `locales/en.json`). *Done when:* a pseudo-locale run shows no hard-coded strings.

@@ -53,6 +53,8 @@ export interface SyncDeps {
   now?: () => Date;
   onProgress?: (p: SyncProgress) => void;
   log?: (level: 'info' | 'warn', message: string) => void;
+  /** Dev/test only: pause inside each card write, after the file is created. */
+  copyDelayMs?: number;
   /** For tests: retry backoff. */
   retryDelay?: (attempt: number) => Promise<void>;
 }
@@ -195,11 +197,12 @@ export async function cleanAppleDouble(mount: string, manifest: CardManifest): P
 }
 
 /** One stream per file, straight to the final name, then fsync (PLAN §5.5). */
-async function copyToCard(staged: string, dest: string): Promise<number> {
+async function copyToCard(staged: string, dest: string, delayMs = 0): Promise<number> {
   await mkdir(dirname(dest), { recursive: true });
   const data = await readFile(staged);
   const fh = await open(dest, 'w');
   try {
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     await fh.writeFile(data);
     await fh.sync();
   } finally {
@@ -348,7 +351,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           });
           let size: number;
           try {
-            size = await copyToCard(s.file, dest);
+            size = await copyToCard(s.file, dest, deps.copyDelayMs);
           } catch (err) {
             if (codeOf(err) === 'ENOSPC') {
               await unlink(dest).catch(() => undefined);

@@ -85,8 +85,19 @@ export class AppServices {
   private sessions = new Map<string, Session>();
   private activeProfileId: string | null = null;
   private activeCardVolumeId: string | null = null;
+  private resuming = false;
 
-  constructor(private readonly deps: ServicesDeps) {}
+  constructor(private readonly deps: ServicesDeps) {
+    // The cached card list may still show the card that just failed: look again first.
+    deps.sync?.onLost(() => {
+      const watcher = this.deps.devices?.watcher;
+      if (watcher)
+        void watcher.poll().then(
+          (cards) => this.tryResume(cards),
+          () => undefined,
+        );
+    });
+  }
 
   private server(url?: string): JellyfinServer {
     const serverUrl = url ?? this.deps.settings.get().server?.url;
@@ -109,6 +120,7 @@ export class AppServices {
       profiles: s.profiles.map((p) => this.profileView(p.id)!),
       activeProfileId: this.activeProfileId,
       activeCardVolumeId: this.activeCardVolumeId,
+      sync: this.deps.sync?.status() ?? { running: false, progress: null, waitingFor: null },
     };
   }
 
@@ -235,6 +247,29 @@ export class AppServices {
       this.activeCardVolumeId = null;
       this.activeProfileId = null;
     }
+    this.tryResume(cards);
+  }
+
+  /** A card pulled out mid-load is back: pick up where it stopped (PLAN §5.6). */
+  private tryResume(cards: CardView[]): void {
+    const sync = this.deps.sync;
+    const cardId = sync?.waitingFor();
+    if (!sync || !cardId || sync.isRunning() || this.resuming) return;
+    const card = cards.find((c) => c.cardId === cardId && c.localProfileId && !c.problems.length);
+    if (!card) return;
+    this.deps.log?.('info', `Card ${card.volumeId} is back: resuming the sync`);
+    this.resuming = true;
+    void (async () => {
+      await this.selectCard(card.volumeId);
+      await this.startSync();
+    })()
+      .catch((err) => {
+        sync.forgetLost();
+        this.deps.log?.('warn', `Could not resume the sync: ${String(err)}`);
+      })
+      .finally(() => {
+        this.resuming = false;
+      });
   }
 
   async selectCard(volumeId: string): Promise<null> {
@@ -243,6 +278,8 @@ export class AppServices {
     if (!card.localProfileId)
       fail('no-profile', 'This card belongs to a kid who is not set up on this computer');
     this.session(card.localProfileId);
+    const waiting = this.deps.sync?.waitingFor();
+    if (waiting && waiting !== card.cardId) this.deps.sync?.forgetLost();
     this.activeProfileId = card.localProfileId;
     this.activeCardVolumeId = volumeId;
     return null;

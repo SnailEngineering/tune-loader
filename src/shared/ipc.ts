@@ -68,6 +68,15 @@ export interface AppState {
   activeProfileId: string | null;
   /** The card the kid is working on (PLAN §4.2); null = browse-only. */
   activeCardVolumeId: string | null;
+  sync: SyncStatusView;
+}
+
+/** The background sync, for screens that open while it runs (PLAN §5.6). */
+export interface SyncStatusView {
+  running: boolean;
+  progress: SyncProgressView | null;
+  /** The card was pulled out mid-load: loading resumes when this card comes back. */
+  waitingFor: { cardId: string; name: string } | null;
 }
 
 /** Why a removable volume can't be used as a card (PLAN §3.6), for parent hints. */
@@ -181,6 +190,8 @@ export interface CardContentsView {
   sizeBytes: number;
   pendingChanges: number;
   lastSyncAt: string | null;
+  /** The last load stopped part-way (app closed or card pulled): offer to finish it. */
+  interrupted: boolean;
 }
 
 export interface SelectionInput {

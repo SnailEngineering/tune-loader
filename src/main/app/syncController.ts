@@ -6,6 +6,8 @@ import type {
   SelectionInput,
   SyncEvent,
   SyncOutcome,
+  SyncProgressView,
+  SyncStatusView,
 } from '@shared/ipc';
 import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
@@ -32,12 +34,35 @@ export interface SyncControllerDeps {
   log: (level: 'info' | 'warn' | 'error', message: string) => void;
   player: () => { preset: string; bitrate: number };
   toError: (err: unknown) => Extract<SyncOutcome, { status: 'error' }>['error'];
+  /** Dev/test only: slow each card write down so tests can pull the card mid-file. */
+  copyDelayMs?: number;
 }
 
 export class SyncController {
   private running: { volumeId: string; abort: AbortController } | null = null;
+  private progress: SyncProgressView | null = null;
+  private lost: { cardId: string; name: string } | null = null;
+  private lostListeners: (() => void)[] = [];
 
   constructor(private readonly deps: SyncControllerDeps) {}
+
+  status(): SyncStatusView {
+    return { running: !!this.running, progress: this.progress, waitingFor: this.lost };
+  }
+
+  /** The card a sync lost, if it should resume when that card comes back. */
+  waitingFor(): string | null {
+    return this.lost?.cardId ?? null;
+  }
+
+  /** Stop waiting for a pulled card (the kid gave up, or picked another card). */
+  forgetLost(): void {
+    this.lost = null;
+  }
+
+  onLost(listener: () => void): void {
+    this.lostListeners.push(listener);
+  }
 
   isRunning(volumeId?: string): boolean {
     return !!this.running && (!volumeId || this.running.volumeId === volumeId);
@@ -77,6 +102,7 @@ export class SyncController {
       sizeBytes: card.sizeBytes,
       pendingChanges: selections.filter((s) => s.pending).length,
       lastSyncAt: lastWrite,
+      interrupted: !!manifest.inProgress,
     };
   }
 
@@ -119,6 +145,8 @@ export class SyncController {
     if (this.running) throw new SyncBusyError();
     const abort = new AbortController();
     this.running = { volumeId: card.volumeId, abort };
+    this.lost = null;
+    this.progress = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
     const { push, log } = this.deps;
     const player = this.deps.player();
     void (async () => {
@@ -134,16 +162,16 @@ export class SyncController {
           bitrate: player.bitrate,
           signal: abort.signal,
           log: (level, message) => log(level, `sync: ${message}`),
-          onProgress: (p) =>
-            push({
-              type: 'progress',
-              progress: {
-                phase: p.phase,
-                filesDone: p.filesDone,
-                filesTotal: p.filesTotal,
-                current: p.current,
-              },
-            }),
+          copyDelayMs: this.deps.copyDelayMs,
+          onProgress: (p) => {
+            this.progress = {
+              phase: p.phase,
+              filesDone: p.filesDone,
+              filesTotal: p.filesTotal,
+              current: p.current,
+            };
+            push({ type: 'progress', progress: this.progress });
+          },
         });
         outcome =
           result.status === 'too-big'
@@ -164,6 +192,7 @@ export class SyncController {
         if (err instanceof CardLostError) {
           log('warn', err.message);
           outcome = { status: 'card-lost' };
+          if (card.cardId) this.lost = { cardId: card.cardId, name: card.owner?.name ?? '' };
         } else {
           log(
             'error',
@@ -173,13 +202,16 @@ export class SyncController {
         }
       } finally {
         this.running = null;
+        this.progress = null;
       }
       log('info', `sync finished: ${outcome.status}`);
       push({ type: 'finished', outcome });
+      if (this.lost) for (const l of this.lostListeners) l();
     })();
   }
 
   cancel(): void {
+    this.lost = null;
     this.running?.abort.abort();
   }
 }

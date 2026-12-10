@@ -97,7 +97,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
     case 'card-lost':
       icon = '💾';
       title = 'Where did the card go?';
-      lines = ['Put the card back in, then press Load my card again.'];
+      lines = ['Put the card back in and loading will keep going.'];
       break;
     case 'error':
       icon = '😕';
@@ -116,6 +116,23 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       ))}
       <button className="button" onClick={onDone}>
         OK
+      </button>
+    </main>
+  );
+}
+
+/** The card came out mid-load (PLAN §4.2): wait for it, then main resumes on its own. */
+export function PutCardBack({ name, onStop }: { name: string | null; onStop: () => void }) {
+  return (
+    <main className="panel panel--center syncscreen" role="alert">
+      <div className="hero" aria-hidden>
+        💾
+      </div>
+      <h1>{name ? `Put ${name}'s card back in` : 'Put the card back in'}</h1>
+      <p>The card came out before loading was finished.</p>
+      <p className="muted">Put it back and loading will keep going by itself.</p>
+      <button className="button button--ghost" onClick={onStop}>
+        Stop loading
       </button>
     </main>
   );

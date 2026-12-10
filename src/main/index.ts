@@ -134,6 +134,9 @@ async function start(): Promise<BrowserWindow> {
       log: (level, message) => log[level](message),
       player: () => settings.get().player,
       toError: toAppError,
+      copyDelayMs: app.isPackaged
+        ? undefined
+        : Number(process.env['TUNE_LOADER_TEST_COPY_DELAY_MS']) || undefined,
     }),
   });
   log.info(`device provider: ${provider.name}${allowVirtual ? ' (disk images allowed)' : ''}`);
