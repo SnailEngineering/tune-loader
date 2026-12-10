@@ -10,7 +10,7 @@ Working title: **Offline Syncer** (repo and internal name). The kids see the app
 - **Innioasis Y2 hands-on check** (Phase 0): FAT32 vs exFAT, mass storage vs MTP over USB-C, sort order, VBR handling, max cover size, `.m3u` import path and format.
 - **Pi 400:** 32- vs 64-bit (`uname -m`) and OS release (`cat /etc/os-release`).
 - **HTTPS cert:** public CA (e.g. Let's Encrypt) or a private home CA; the latter needs the CA trusted on each computer (Q3).
-- **Update hosting** for a private repo: public releases repo vs `latest.json` on the home server (Q18, decide in Phase 6).
+- ~~**Update hosting**~~ ✅ 2026-12-10: the repo is public on GitHub, so the update banner reads GitHub Releases directly.
 - ~~**Kid playlist permission** in Jellyfin 12.x~~ **Resolved 2026-12-09:** a default non-admin 12.4 user can create playlists (verified by the dev fixture).
 
 Original prompt: you can reply "go with defaults", or override any item by its number.
@@ -517,6 +517,8 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### 6.2 CI build matrix (GitHub Actions)
 
+> **Superseded (2026-12-10):** release packaging moves to Woodpecker; see `docs/CI-WOODPECKER.md`. GitHub Actions keeps the PR and push checks.
+
 | Job | Runner | Outputs |
 |---|---|---|
 | lint, typecheck, unit | ubuntu-24.04 | n/a |
@@ -672,7 +674,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 *Order (Q21): macOS local build first, then the Pi 400 `.deb`, then Windows and Ubuntu.*
 - [ ] **macOS removable-volume permission handling**: detect a denied "removable volume" privacy permission and show a parent-facing hint with the System Settings path. *Done when:* with access denied, the app explains how to fix it instead of showing an empty card.
 - [ ] **electron-builder config** for all targets, icons and the `.desktop` file. *Done when:* local builds produce installers on each OS. *Progress 2026-12-10: `electron-builder.yml`, icon in `resources/`. Built locally: a universal unsigned DMG and the arm64 .deb. The packaged Mac app passes `test/e2e/packaged.spec.ts` (`TUNE_LOADER_PACKAGED=…`). Windows and Ubuntu builds are not tried yet.*
-- [ ] **CI packaging matrix** (§6.2), including linux arm64 native and armv7l cross. *Done when:* tagging `v0.1.0` publishes all artifacts to a draft GitHub Release.
+- [ ] **CI packaging matrix** (§6.2), including linux arm64 native and armv7l cross. *Done when:* tagging `v0.1.0` publishes all artifacts to a draft GitHub Release. *Replaced 2026-12-10 by the Woodpecker plan in `docs/CI-WOODPECKER.md` (release builds at home, PR checks on GitHub Actions).*
 - [ ] **ARM smoke test job** (`--smoke-test` flag). *Done when:* the arm64 job installs the `.deb` and the app launches and exits 0. *Progress 2026-12-10: checked by hand in an arm64 Debian 13 container: `apt install` of the .deb pulls in udisks2, and the app starts under xvfb with the Linux card provider and no errors. The CI job is not written yet.*
 - [ ] **Windows installer** (per-user NSIS) plus SmartScreen install notes. *Done when:* a fresh Windows 11 VM installs, runs and syncs to a USB stick.
 - [ ] **macOS DMG** plus unsigned install notes (right-click > Open, or System Settings > Privacy & Security > Open Anyway). *Done when:* a fresh macOS install runs it and syncs to a card.
