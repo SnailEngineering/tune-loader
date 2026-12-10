@@ -12,6 +12,8 @@ export interface PlayerPreset {
   asciiOnly: boolean;
   /** Embedded cover size in px; 0 = no art. */
   artPx: number;
+  /** Also write folder.jpg in each album folder. */
+  folderJpg: boolean;
   playlists: 'm3u' | 'm3u8' | 'none';
   /** ID3 versions written by the tagger. */
   id3: { v2: 3 | 4; v1: boolean };
@@ -25,7 +27,8 @@ export const PRESETS: Record<string, PlayerPreset> = {
     layout: 'artist-album',
     copyAac: false, // Q5: everything ends up MP3 320k for space and tag compatibility
     asciiOnly: false,
-    artPx: 300,
+    artPx: 500, // PLAN Q6: 500 px baseline JPEG, ≤ 150 KB, plus folder.jpg
+    folderJpg: true,
     playlists: 'm3u',
     id3: { v2: 3, v1: true },
     maxComponent: 64,
@@ -37,6 +40,7 @@ export const PRESETS: Record<string, PlayerPreset> = {
     copyAac: false,
     asciiOnly: false,
     artPx: 300,
+    folderJpg: false,
     playlists: 'm3u',
     id3: { v2: 3, v1: true },
     maxComponent: 64,
@@ -48,6 +52,7 @@ export const PRESETS: Record<string, PlayerPreset> = {
     copyAac: false,
     asciiOnly: true,
     artPx: 0,
+    folderJpg: false,
     playlists: 'none',
     id3: { v2: 3, v1: true },
     maxComponent: 64,
@@ -59,6 +64,7 @@ export const PRESETS: Record<string, PlayerPreset> = {
     copyAac: true,
     asciiOnly: false,
     artPx: 500,
+    folderJpg: false,
     playlists: 'm3u8',
     id3: { v2: 3, v1: false },
     maxComponent: 64,

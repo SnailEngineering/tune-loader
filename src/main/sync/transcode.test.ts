@@ -42,7 +42,7 @@ describe('decideOutput (PLAN §5.3)', () => {
     const d = decideOutput(track(file), y2, 320_000);
     expect(d.transcode).toBe(transcode);
     expect(d.ext).toBe(ext);
-    if (transcode) expect(d.bitrate).toBe(320_000);
+    if (transcode) expect(d.bitrate).toBe(256_000); // Jellyfin's stereo MP3 cap
   });
 
   it('copies AAC on a preset that supports it', () => {
@@ -59,6 +59,9 @@ describe('decideOutput (PLAN §5.3)', () => {
   it('uses the parent bitrate for transcodes', () => {
     expect(decideOutput(track({ container: 'flac', codec: 'flac' }), y2, 192_000).bitrate).toBe(
       192_000,
+    );
+    expect(decideOutput(track({ container: 'flac', codec: 'flac' }), y2, 320_000).bitrate).toBe(
+      256_000,
     );
   });
 });
