@@ -26,7 +26,8 @@
     "test:e2e": "npm run build && playwright test",
     "check:native": "node scripts/check-no-native.mjs",
     "dev:jellyfin": "node scripts/dev-jellyfin/setup.mjs",
-    "dev:jellyfin:stop": "docker stop tune-loader-jellyfin"
+    "dev:jellyfin:stop": "docker stop tune-loader-jellyfin",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -47,6 +48,8 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@jellyfin/sdk": "1.0.2",
+    "axios": "1.22.0",
     "electron-log": "5.4.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
