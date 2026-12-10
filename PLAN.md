@@ -579,7 +579,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Scaffold the Electron + electron-vite + React + TS project** with strict TS, ESLint, Prettier and Vitest. *Done when:* `npm run dev` opens a window that says "Hello", and `npm test` runs one passing test.
 - [x] **Security baseline:** contextIsolation, sandbox, CSP, preload with a typed `window.api`, single-instance lock. *Done when:* the renderer can't `require`, and a typed IPC ping-pong test passes.
 - [x] **Shared types package** (`src/shared/`): IPC contract types, zod schemas for settings and manifest. *Done when:* main and renderer import the same types and schema tests pass.
-- [ ] **Persistence utility** `atomicWriteJson(path, data)` (tmp, fsync, rename) and `readJsonWithFallback`. *Done when:* unit tests cover a crash between steps (simulated) and recovery from `.bak`.
+- [x] **Persistence utility** `atomicWriteJson(path, data)` (tmp, fsync, rename) and `readJsonWithFallback`. *Done when:* unit tests cover a crash between steps (simulated) and recovery from `.bak`.
 - [ ] **Logging** with electron-log (rotation) and an IPC log bridge. *Done when:* main and renderer logs land in `userData/logs`.
 - [ ] **CI skeleton**: lint, typecheck and unit on ubuntu. Native-addon guard script. *Done when:* CI is green on a PR and the guard fails if a `.node` file is introduced.
 
