@@ -6,7 +6,14 @@ Working title: **Offline Syncer** (repo and internal name). The kids see the app
 
 ## 1. Open questions for the user
 
-You can reply "go with defaults", or override any item by its number.
+**Status (2026-12-09): all 23 questions answered** (marked ✅ below). Still open, to be settled hands-on rather than by asking:
+- **Innioasis Y2 hands-on check** (Phase 0): FAT32 vs exFAT, mass storage vs MTP over USB-C, sort order, VBR handling, max cover size, `.m3u` import path and format.
+- **Pi 400:** 32- vs 64-bit (`uname -m`) and OS release (`cat /etc/os-release`).
+- **HTTPS cert:** public CA (e.g. Let's Encrypt) or a private home CA; the latter needs the CA trusted on each computer (Q3).
+- **Update hosting** for a private repo: public releases repo vs `latest.json` on the home server (Q18, decide in Phase 6).
+- **Kid playlist permission** in Jellyfin 12.x (Q16, Phase 1 SDK check).
+
+Original prompt: you can reply "go with defaults", or override any item by its number.
 
 1. **Jellyfin server version?**
    *Why:* Jellyfin 10.9 moved many `/Users/{userId}/...` endpoints to `/Items?userId=...` and added `/UserViews`. Version 10.11 tightens legacy auth (the `X-Emby-*` headers and the `api_key` query parameter).
@@ -145,6 +152,7 @@ You can reply "go with defaults", or override any item by its number.
 
 23. **How much should the app log, and where?**
     *Default:* A local rotating log file plus an "Export diagnostics" button in parent mode. No telemetry.
+    **✅ Decided (2026-12-09): local logs only**, exactly as the default. No telemetry or network reporting of any kind.
 
 ---
 
