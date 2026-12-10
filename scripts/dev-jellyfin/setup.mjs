@@ -195,20 +195,46 @@ async function main() {
   folders = await api('GET', '/Library/VirtualFolders', { token: adminToken });
   const folderId = Object.fromEntries(folders.map((f) => [f.Name, f.ItemId]));
 
+  const scanStart = Date.now();
   await api('POST', '/Library/Refresh', { token: adminToken });
   console.log('Scanning libraries...');
+  // Settled = the scan task has finished since we started it, every song has been probed (all
+  // fixture songs have track numbers), and the song count held for two polls. A fresh server
+  // (CI) lists albums long before their songs are read.
   let albums = 0;
+  let songs = -1;
   let stableFor = 0;
-  for (let i = 0; i < 120 && stableFor < 3; i++) {
+  for (let i = 0; i < 150 && stableFor < 2; i++) {
     await sleep(2000);
-    const r = await api('GET', '/Items', {
+    const tasks = await api('GET', '/ScheduledTasks', {
       token: adminToken,
-      query: { recursive: 'true', includeItemTypes: 'MusicAlbum', limit: '0' },
+      query: { isHidden: 'false' },
     });
-    stableFor = r.TotalRecordCount === albums && albums > 0 ? stableFor + 1 : 0;
-    albums = r.TotalRecordCount;
+    const scan = tasks.find((t) => t.Key === 'RefreshLibrary');
+    const ended = Date.parse(scan?.LastExecutionResult?.EndTimeUtc ?? '') || 0;
+    const scanDone = !scan || (scan.State === 'Idle' && ended >= scanStart - 1000);
+    const audio = await api('GET', '/Items', {
+      token: adminToken,
+      query: { recursive: 'true', includeItemTypes: 'Audio' },
+    });
+    const unprobed = audio.Items.filter((t) => t.IndexNumber == null).length;
+    albums = (
+      await api('GET', '/Items', {
+        token: adminToken,
+        query: { recursive: 'true', includeItemTypes: 'MusicAlbum', limit: '0' },
+      })
+    ).TotalRecordCount;
+    const settledNow = scanDone && unprobed === 0 && audio.TotalRecordCount > 0;
+    stableFor = settledNow && audio.TotalRecordCount === songs ? stableFor + 1 : 0;
+    songs = audio.TotalRecordCount;
+    if (i % 5 === 4 && stableFor === 0) {
+      console.log(
+        `  …scan ${scan?.State ?? '?'}, ${songs} songs (${unprobed} unread), ${albums} albums`,
+      );
+    }
   }
-  console.log(`Scan settled: ${albums} albums.`);
+  if (stableFor < 2) throw new Error('library scan did not settle in 5 minutes');
+  console.log(`Scan settled: ${albums} albums, ${songs} songs.`);
 
   const users = await api('GET', '/Users', { token: adminToken });
   const creds = { server: BASE, serverId: info.Id, version: info.Version, admin: ADMIN, kids: [] };
