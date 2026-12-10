@@ -7,10 +7,18 @@ import type { DeviceProvider, VolumeInfo } from '../types';
  * removable FAT card. Deleting the directory simulates pulling the card out; eject is a no-op.
  * Enabled with OFFLINE_SYNCER_FAKE_DEVICES=/path/a:/path/b (path.delimiter separated).
  */
+function identity(dir: string): string {
+  const st = statSync(dir, { bigint: true });
+  return `${st.ino}:${st.birthtimeNs}`;
+}
+
 export class FakeDeviceProvider implements DeviceProvider {
   readonly name = 'fake';
-  /** Ejected card dirs, by inode: a re-created dir is a new card. */
-  private readonly ejected = new Map<string, number>();
+  /**
+   * Ejected card dirs, by identity: a re-created dir is a new card. Linux reuses a freed inode
+   * at once, so the identity includes the birth time (where the filesystem records one).
+   */
+  private readonly ejected = new Map<string, string>();
 
   constructor(
     private readonly dirs: string[],
@@ -40,7 +48,7 @@ export class FakeDeviceProvider implements DeviceProvider {
         this.ejected.delete(dir); // pulled out: the next insert is a fresh card
         continue;
       }
-      if (this.ejected.get(dir) === statSync(dir).ino) continue;
+      if (this.ejected.get(dir) === identity(dir)) continue;
       out.push({
         id: `fake:${dir}`,
         devicePath: `fake:${dir}`,
@@ -62,7 +70,7 @@ export class FakeDeviceProvider implements DeviceProvider {
 
   async eject(volume: VolumeInfo): Promise<void> {
     if (volume.mountPoint && existsSync(volume.mountPoint)) {
-      this.ejected.set(volume.mountPoint, statSync(volume.mountPoint).ino);
+      this.ejected.set(volume.mountPoint, identity(volume.mountPoint));
     }
   }
 }
