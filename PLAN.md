@@ -98,6 +98,7 @@ You can reply "go with defaults", or override any item by its number.
 
 15. **Card formatting:** should the app ever format cards?
     *Default:* **Never.** The app detects the filesystem and warns about exFAT or NTFS if the player needs FAT32. Parent mode links to the official SD Association formatter or explains how.
+    **✅ Decided (2026-12-09): never.** No format feature, now or later. The app detects the filesystem, warns when it's wrong for the player preset (exact Y2 requirement comes from the Phase 0 check), and parent mode shows a short per-OS guide (macOS Disk Utility, Raspberry Pi OS / `gparted`, Windows, or the SD Association formatter).
 
 16. **Playlists:** sync Jellyfin playlists?
     *Default:* Yes, kids can pick playlists. Their tracks are copied into the normal Artist/Album layout and a `.m3u` is written to `/Playlists/` if the player supports it (Q6).
