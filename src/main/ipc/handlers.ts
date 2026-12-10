@@ -1,5 +1,7 @@
-import type { AppInfo, LogLevel } from '@shared/ipc';
+import { z } from 'zod';
+import type { AppInfo, LogLevel, Result, TuneLoaderApi } from '@shared/ipc';
 import { IpcChannels, LogLevels } from '@shared/ipc';
+import { asResult, type AppServices } from '../app/services';
 
 /** Minimal surface of `ipcMain` we use, so handlers can be tested without Electron. */
 export interface IpcMainLike {
@@ -9,15 +11,30 @@ export interface IpcMainLike {
 export interface HandlerDeps {
   appInfo: () => AppInfo;
   log: (level: LogLevel, message: string) => void;
+  services: Pick<
+    AppServices,
+    | 'state'
+    | 'connectServer'
+    | 'addKid'
+    | 'removeKid'
+    | 'setActiveProfile'
+    | 'library'
+    | 'refreshLibrary'
+    | 'albumTracks'
+    | 'playlistEntries'
+    | 'search'
+  >;
 }
 
 const MAX_LOG_LINE = 4000;
-
-export function forwardLog(deps: Pick<HandlerDeps, 'log'>, level: unknown, message: unknown): void {
-  const safeLevel: LogLevel = LogLevels.includes(level as LogLevel) ? (level as LogLevel) : 'info';
-  const text = typeof message === 'string' ? message : JSON.stringify(message);
-  deps.log(safeLevel, (text ?? '').slice(0, MAX_LOG_LINE));
-}
+const Id = z.string().min(1).max(200);
+const NewKid = z.object({
+  name: z.string().max(40),
+  avatar: z.string().min(1).max(40),
+  color: z.string().max(10),
+  jellyfinUserName: z.string().min(1).max(200),
+  password: z.string().max(500),
+});
 
 export function ping(message: unknown): string {
   if (typeof message !== 'string' || message.length > 200) {
@@ -26,8 +43,49 @@ export function ping(message: unknown): string {
   return `pong: ${message}`;
 }
 
+export function forwardLog(deps: Pick<HandlerDeps, 'log'>, level: unknown, message: unknown): void {
+  const safeLevel: LogLevel = LogLevels.includes(level as LogLevel) ? (level as LogLevel) : 'info';
+  const text = typeof message === 'string' ? message : JSON.stringify(message);
+  deps.log(safeLevel, (text ?? '').slice(0, MAX_LOG_LINE));
+}
+
+/** Parse untrusted renderer input, turning validation failures into an invalid-input Result. */
+async function validated<S extends z.ZodType, T>(
+  schema: S,
+  input: unknown,
+  fn: (v: z.infer<S>) => Promise<T>,
+): Promise<Result<T>> {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: { code: 'invalid-input', message: 'Invalid input' } };
+  return asResult(() => fn(parsed.data));
+}
+
+type Handlers = { [K in keyof TuneLoaderApi]: (...args: unknown[]) => unknown };
+
+export function createHandlers(deps: HandlerDeps): Handlers {
+  const s = deps.services;
+  return {
+    ping: (m) => ping(m),
+    appInfo: () => deps.appInfo(),
+    log: (level, message) => forwardLog(deps, level, message),
+    getState: () => s.state(),
+    connectServer: (url) => validated(z.string().min(1).max(500), url, (u) => s.connectServer(u)),
+    addKid: (input) => validated(NewKid, input, (v) => s.addKid(v)),
+    removeKid: (id) => validated(Id, id, (v) => s.removeKid(v)),
+    setActiveProfile: (id) => validated(Id, id, (v) => s.setActiveProfile(v)),
+    library: () => asResult(() => s.library()),
+    refreshLibrary: () => asResult(() => s.refreshLibrary()),
+    albumTracks: (id) => validated(Id, id, (v) => s.albumTracks(v)),
+    playlistEntries: (id) => validated(Id, id, (v) => s.playlistEntries(v)),
+    search: (term) => validated(z.string().max(200), term, (v) => s.search(v)),
+  };
+}
+
 export function registerIpcHandlers(ipc: IpcMainLike, deps: HandlerDeps): void {
-  ipc.handle(IpcChannels.ping, (_event, message) => ping(message));
-  ipc.handle(IpcChannels.appInfo, () => deps.appInfo());
-  ipc.handle(IpcChannels.log, (_event, level, message) => forwardLog(deps, level, message));
+  const handlers = createHandlers(deps);
+  for (const [method, channel] of Object.entries(IpcChannels) as [keyof TuneLoaderApi, string][]) {
+    const handler = handlers[method];
+    ipc.handle(channel, (_event, ...args) => handler(...args));
+  }
 }

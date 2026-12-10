@@ -88,6 +88,8 @@ describe('Settings', () => {
   it('defaults are valid and match decisions', () => {
     const d = defaultSettings();
     expect(Settings.parse(d)).toEqual(d);
+    expect(d.deviceId).toMatch(/^tl-/);
+    expect(defaultSettings().deviceId).not.toBe(d.deviceId);
     expect(d.player).toEqual({ preset: 'innioasis-y2', bitrate: 320_000 });
     expect(d.permissions.removeOtherStuffNeedsPin).toBe(false);
     expect(d.preview.volumeCap).toBe(0.7);

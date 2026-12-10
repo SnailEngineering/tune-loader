@@ -41,6 +41,8 @@ export const PinHash = z.object({
 
 export const Settings = z.object({
   schema: z.literal(SETTINGS_SCHEMA),
+  /** Stable per-install ID sent to Jellyfin as DeviceId (PLAN §3.2). */
+  deviceId: z.string().min(8),
   server: ServerSettings.nullable(),
   profiles: z.array(KidProfile),
   pin: PinHash.nullable(),
@@ -72,6 +74,7 @@ export type Settings = z.infer<typeof Settings>;
 export function defaultSettings(): Settings {
   return {
     schema: SETTINGS_SCHEMA,
+    deviceId: `tl-${globalThis.crypto.randomUUID()}`,
     server: null,
     profiles: [],
     pin: null,

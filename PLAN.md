@@ -588,19 +588,19 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **JellyfinService: connect** with `/System/Info/Public`, version gate and serverId. *Done when:* the app rejects a 10.11 fixture with a friendly "please update" message and accepts 12.4.
 - [ ] **HTTPS via `net.fetch`** (Q3): axios adapter for `@jellyfin/sdk` built on Electron `net.fetch`, plus the parent-mode CA-pin fallback. *Done when:* the app connects to a dev Jellyfin behind nginx with a cert from a throwaway private CA, (a) trusted in the OS/NSS store and (b) untrusted but pinned in the app; an unpinned untrusted cert shows a friendly "can't verify this server" message.
 - [ ] **UDP discovery as a hint only** on port 7359 with a 2 s timeout; prefer the server's Published Server URL, otherwise ask for the HTTPS address. *Done when:* a unit test passes using a fake UDP responder and the wizard never saves a plain `http://` discovered address without the parent confirming it.
-- [ ] **Login via AuthenticateByName** with token stored via safeStorage. *Done when:* restarting the app stays logged in, and a bad password shows a friendly error.
+- [x] **Login via AuthenticateByName** with token stored via safeStorage. *Done when:* restarting the app stays logged in, and a bad password shows a friendly error.
 - [ ] **Per-profile Jellyfin accounts** (Q2): one token per kid profile, the active account follows the inserted card, library cache keyed by userId. *Done when:* with the two dev-fixture kid users, inserting kid A's card shows only A's libraries, swapping to kid B's card shows only B's, and neither token reaches the renderer.
 - [ ] **`ContentSource` interface** (Q9) with `JellyfinSource` as its first implementation; library, planner and downloader depend only on the interface, and manifest items carry `source` + server ID. *Done when:* a fake second source in tests can feed albums through the planner with no Jellyfin-specific code involved.
 - [x] **Verify the SDK against Jellyfin 12.4** *(done: SDK 1.0.2 is generated from 12.3.0; all calls pass integration tests on 12.4)*: check `@jellyfin/sdk` 1.0.x covers every endpoint we use with non-obsolete parameters; if not, generate a typed client from the 12.4 `/api-docs/openapi.json`. *Done when:* a typecheck plus an integration test against the 12.4 container pass for every call in §3.2.
 - [ ] **Quick Connect login** (`POST /QuickConnect/Initiate` only). *Done when:* the parent approves the code in the Jellyfin web UI and the app logs in.
-- [ ] **Policy check** through `/Users/Me` for download and transcode permissions. *Done when:* the wizard shows a specific fix-it message when either is disabled.
+- [x] **Policy check** through `/Users/Me` for download and transcode permissions. *Done when:* the wizard shows a specific fix-it message when either is disabled.
 - [ ] **Library fetch**: views (music only), album artists, all albums, written to the `library.json` cache. *Done when:* a cold fetch of 500 fixture albums takes under 3 s and a warm start renders from cache with no network.
-- [ ] **Per-album track fetch** with MediaSources, cached per album. *Done when:* opening an album shows its tracks with durations and per-track size and format available in main.
+- [x] **Per-album track fetch** with MediaSources, cached per album. *Done when:* opening an album shows its tracks with durations and per-track size and format available in main.
 - [ ] **`jfimg://` image protocol** with disk cache and LRU cap. *Done when:* covers load in the renderer without the token ever appearing in the renderer, and the second launch loads them from disk.
 - [ ] **Basic browse UI** (unstyled): tabs for Artists/Albums/New!/Playlists, a virtualized grid, album page. *Done when:* you can reach every fixture album in at most 3 clicks and scrolling 500 covers is smooth on a laptop.
-- [ ] **Playlists browse** via `/Playlists/{id}/Items`. *Done when:* fixture playlists list their tracks.
+- [x] **Playlists browse** via `/Playlists/{id}/Items`. *Done when:* fixture playlists list their tracks.
 - [ ] **Search.** *Done when:* typing "lion" finds the album and the artist.
-- [ ] **Offline mode**: the server is unreachable, so the app browses from cache and shows a banner. *Done when:* the app starts and browses with the container stopped.
+- [x] **Offline mode**: the server is unreachable, so the app browses from cache and shows a banner. *Done when:* the app starts and browses with the container stopped.
 
 ### Phase 2: Device detection and safety
 *Order (Q21): macOS adapter and ejector first, then Linux (Pi), then Windows.*

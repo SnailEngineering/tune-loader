@@ -1,49 +1,104 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IpcChannels } from '@shared/ipc';
-import { forwardLog, ping, registerIpcHandlers, type IpcMainLike } from './handlers';
+import {
+  forwardLog,
+  ping,
+  registerIpcHandlers,
+  type HandlerDeps,
+  type IpcMainLike,
+} from './handlers';
 
 function fakeIpc() {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const ipc: IpcMainLike = { handle: (channel, listener) => void handlers.set(channel, listener) };
   return {
     ipc,
+    handlers,
     invoke: (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args),
   };
 }
 
+function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
+  const services = {
+    state: vi.fn(() => ({ server: null, profiles: [], activeProfileId: null })),
+    connectServer: vi.fn(async (url: string) => ({ url, id: 'id', name: 'n', version: '12.4.0' })),
+    addKid: vi.fn(),
+    removeKid: vi.fn(async () => null),
+    setActiveProfile: vi.fn(async () => null),
+    library: vi.fn(),
+    refreshLibrary: vi.fn(),
+    albumTracks: vi.fn(),
+    playlistEntries: vi.fn(),
+    search: vi.fn(async () => ({ artists: [], albums: [], tracks: [] })),
+    ...overrides,
+  } as unknown as HandlerDeps['services'];
+  return {
+    appInfo: () => ({ name: 'x', version: '1', platform: 'darwin', arch: 'arm64' }),
+    log: () => {},
+    services,
+  };
+}
+
 describe('ipc handlers', () => {
-  it('ping round-trips', () => {
-    const { ipc, invoke } = fakeIpc();
-    registerIpcHandlers(ipc, {
-      appInfo: () => ({ name: 'x', version: '1', platform: 'darwin', arch: 'arm64' }),
-      log: () => {},
-    });
-    expect(invoke(IpcChannels.ping, 'hello')).toBe('pong: hello');
+  it('registers a handler for every channel', () => {
+    const { ipc, handlers } = fakeIpc();
+    registerIpcHandlers(ipc, deps());
+    expect([...handlers.keys()].sort()).toEqual(Object.values(IpcChannels).sort());
   });
 
-  it('ping rejects non-strings and oversized input', () => {
+  it('ping round-trips and rejects bad input', () => {
+    const { ipc, invoke } = fakeIpc();
+    registerIpcHandlers(ipc, deps());
+    expect(invoke(IpcChannels.ping, 'hello')).toBe('pong: hello');
     expect(() => ping(42)).toThrow(TypeError);
     expect(() => ping('x'.repeat(201))).toThrow(TypeError);
   });
 
-  it('registers a handler for every channel', () => {
-    const { ipc } = fakeIpc();
-    const seen: string[] = [];
+  it('wraps service results and validates input', async () => {
+    const { ipc, invoke } = fakeIpc();
+    const d = deps();
+    registerIpcHandlers(ipc, d);
+    expect(await invoke(IpcChannels.connectServer, 'https://jf.home')).toEqual({
+      ok: true,
+      value: { url: 'https://jf.home', id: 'id', name: 'n', version: '12.4.0' },
+    });
+    expect(await invoke(IpcChannels.connectServer, 42)).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-input' },
+    });
+    expect(await invoke(IpcChannels.removeKid, '')).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-input' },
+    });
+    expect(d.services.removeKid).not.toHaveBeenCalled();
+  });
+
+  it('turns thrown service errors into error Results', async () => {
+    const { ipc, invoke } = fakeIpc();
     registerIpcHandlers(
-      { handle: (c, l) => (seen.push(c), ipc.handle(c, l)) },
-      { appInfo: () => ({ name: '', version: '', platform: '', arch: '' }), log: () => {} },
+      ipc,
+      deps({
+        search: vi.fn(async () => {
+          throw Object.assign(new Error('x'), {
+            appError: { code: 'no-profile', message: 'No kid selected' },
+          });
+        }),
+      }),
     );
-    expect(seen.sort()).toEqual(Object.values(IpcChannels).sort());
+    expect(await invoke(IpcChannels.search, 'lion')).toEqual({
+      ok: false,
+      error: { code: 'no-profile', message: 'No kid selected' },
+    });
   });
 });
 
 describe('forwardLog', () => {
   it('clamps unknown levels to info and truncates long lines', () => {
     const lines: [string, string][] = [];
-    const deps = { log: (l: string, m: string) => void lines.push([l, m]) };
-    forwardLog(deps, 'error', 'boom');
-    forwardLog(deps, 'shout', 'x'.repeat(5000));
-    forwardLog(deps, 'warn', { a: 1 });
+    const d = { log: (l: string, m: string) => void lines.push([l, m]) };
+    forwardLog(d, 'error', 'boom');
+    forwardLog(d, 'shout', 'x'.repeat(5000));
+    forwardLog(d, 'warn', { a: 1 });
     expect(lines[0]).toEqual(['error', 'boom']);
     expect(lines[1]![0]).toBe('info');
     expect(lines[1]![1]).toHaveLength(4000);

@@ -36,7 +36,7 @@ describe('SettingsStore', () => {
         d.player.bitrate = 1;
       }),
     ).rejects.toThrow();
-    expect(s.get()).toEqual(defaultSettings());
+    expect(s.get()).toEqual({ ...defaultSettings(), deviceId: s.get().deviceId });
   });
 
   it('falls back to defaults on garbage', async () => {
