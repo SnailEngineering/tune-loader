@@ -11,6 +11,7 @@ import type { ContentSource } from '../sources/contentSource';
 import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
 import type { PlayerPreset } from './presets';
+import { writePlaylists, type DesiredPlaylist } from './playlists';
 import { stageAlbum } from './stage';
 
 /**
@@ -99,12 +100,14 @@ export async function recover(
 
 interface Expanded {
   desired: DesiredSelection[];
+  playlists: DesiredPlaylist[];
   pinned: Set<string>;
   unavailable: Set<string>;
 }
 
 async function expand(manifest: CardManifest, source: ContentSource): Promise<Expanded> {
   const desired: DesiredSelection[] = [];
+  const playlists: DesiredPlaylist[] = [];
   const pinned = new Set<string>();
   const unavailable = new Set<string>();
   for (const sel of manifest.selections) {
@@ -127,6 +130,8 @@ async function expand(manifest: CardManifest, source: ContentSource): Promise<Ex
       if (sel.type === 'MusicAlbum' && tracks.length === 0)
         throw new NetError('not-found', 'album is empty');
       desired.push({ key, tracks });
+      if (sel.type === 'Playlist')
+        playlists.push({ id: sel.id, serverId: sel.serverId, name: sel.name, tracks });
     } catch (err) {
       if (err instanceof NetError && (err.code === 'not-found' || err.code === 'forbidden')) {
         pinned.add(key);
@@ -136,7 +141,7 @@ async function expand(manifest: CardManifest, source: ContentSource): Promise<Ex
       throw err; // offline or server trouble: don't sync on a partial picture
     }
   }
-  return { desired, pinned, unavailable };
+  return { desired, playlists, pinned, unavailable };
 }
 
 async function removeIfEmpty(dir: string, stopAt: string): Promise<void> {
@@ -154,6 +159,40 @@ async function removeIfEmpty(dir: string, stopAt: string): Promise<void> {
 }
 
 const appleDouble = (abs: string) => join(dirname(abs), `._${abs.slice(dirname(abs).length + 1)}`);
+
+/**
+ * macOS writes AppleDouble `._name` companions on FAT, even for folders we create; cheap players
+ * list them as broken songs (PLAN §5.6). Remove those that sit next to things we own.
+ */
+export async function cleanAppleDouble(mount: string, manifest: CardManifest): Promise<number> {
+  const ours = new Set<string>([
+    'Music',
+    'Playlists',
+    '.offline-syncer',
+    '.metadata_never_index',
+    manifest.layout.musicRoot,
+  ]);
+  for (const p of [
+    ...manifest.files.map((f) => f.path),
+    ...manifest.playlists.map((p) => p.path),
+  ]) {
+    const parts = p.split('/');
+    for (let i = 1; i <= parts.length; i++) ours.add(parts.slice(0, i).join('/'));
+  }
+  let removed = 0;
+  for (const rel of (await scanCard(mount)).keys()) {
+    const slash = rel.lastIndexOf('/');
+    const name = rel.slice(slash + 1);
+    if (!name.startsWith('._')) continue;
+    const target = `${slash >= 0 ? rel.slice(0, slash + 1) : ''}${name.slice(2)}`;
+    if (!ours.has(target)) continue;
+    await unlink(cardPath(mount, rel)).then(
+      () => removed++,
+      () => undefined,
+    );
+  }
+  return removed;
+}
 
 /** One stream per file, straight to the final name, then fsync (PLAN §5.5). */
 async function copyToCard(staged: string, dest: string): Promise<number> {
@@ -193,7 +232,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
   try {
     emit();
     let manifest = await recover(start, deps);
-    const { desired, pinned, unavailable } = await expand(manifest, deps.source);
+    const { desired, playlists, pinned, unavailable } = await expand(manifest, deps.source);
     const stamp = now();
     manifest = {
       ...manifest,
@@ -267,7 +306,9 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       else albums.push([a]);
     }
     const jobId = randomUUID();
+    let cardFull = false;
     for (const album of albums) {
+      if (cardFull) break;
       signal?.throwIfAborted();
       const stagingDir = join(deps.stagingRoot, jobId, album[0]!.track.albumId);
       emit({
@@ -312,7 +353,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
             if (codeOf(err) === 'ENOSPC') {
               await unlink(dest).catch(() => undefined);
               manifest = await cards.save(mount, { ...manifest, inProgress: null });
-              return { status: 'card-full', added, removed, failed, manifest };
+              cardFull = true;
+              break;
             }
             throw err;
           }
@@ -351,15 +393,26 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     }
 
     emit({ phase: 'finishing', current: undefined });
+    let playlistFiles = manifest.playlists;
+    try {
+      playlistFiles = await writePlaylists(manifest, playlists, mount, preset);
+    } catch (err) {
+      if (codeOf(err) !== 'ENOSPC') throw err;
+      cardFull = true;
+    }
+    await cleanAppleDouble(mount, { ...manifest, playlists: playlistFiles }).catch((err) =>
+      deps.log?.('warn', `AppleDouble cleanup failed: ${String(err)}`),
+    );
     const stillOwned = new Set(manifest.files.flatMap((f) => f.ownedBy));
     manifest = await cards.save(mount, {
       ...manifest,
       // Taken-off selections are gone once none of their files remain.
       selections: manifest.selections.filter((s) => !s.remove || stillOwned.has(selectionKey(s))),
+      playlists: playlistFiles,
       inProgress: null,
     });
     await rm(join(deps.stagingRoot, jobId), { recursive: true, force: true });
-    return { status: 'done', added, removed, failed, manifest };
+    return { status: cardFull ? 'card-full' : 'done', added, removed, failed, manifest };
   } catch (err) {
     if (signal?.aborted) {
       // Undo the interrupted write now; the journal would also handle it on the next sync.

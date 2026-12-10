@@ -632,8 +632,8 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Card-removal handling and auto-resume.** *Done when:* an E2E test that removes the fake dir mid-file and restores it finishes with a valid card and no duplicate or partial files.
 - [x] **ENOSPC handling.** *Done when:* syncing too much to a 32 MB loopback image stops cleanly with a consistent manifest and a friendly summary.
 - [ ] **Startup recovery**: stale staging cleanup and `inProgress` resume offer. *Done when:* killing the app mid-sync and relaunching offers to finish, and finishing succeeds.
-- [ ] **Playlist writer** (`.m3u` relative paths, encoding per preset). *Done when:* the fixture playlist file references existing paths and plays on the real player (manual).
-- [ ] **macOS junk cleanup** and `.metadata_never_index`. *Done when:* no `._*` files remain next to owned files after a sync on an hdiutil FAT image.
+- [x] **Playlist writer** (`.m3u` relative paths, encoding per preset). *Done when:* the fixture playlist file references existing paths and plays on the real player (manual).
+- [x] **macOS junk cleanup** and `.metadata_never_index`. *Done when:* no `._*` files remain next to owned files after a sync on an hdiutil FAT image.
 - [ ] **Innioasis Y2 preset** (Q6) as the default preset. *Done when:* the planner and tagger output for the fixture library matches the Y2 preset (320k, v2.3 tags with track numbers, 500 px art, `.m3u` UTF-8 relative).
 - [ ] **First real-hardware test**: sync 3 albums to the kids' actual player card. *Done when:* the albums play in the correct order with correct titles and art on the real player.
 

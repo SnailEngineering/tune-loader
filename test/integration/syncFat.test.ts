@@ -132,6 +132,11 @@ suite('sync onto a real FAT32 image (macOS integration)', () => {
     // NFD names from macOS FAT must still match NFC manifest paths: re-running changes nothing.
     const again = await runSync(manifest, deps);
     expect(again).toMatchObject({ status: 'done', added: 0, removed: 0 });
+
+    // No AppleDouble files next to our files, and Spotlight is told to stay away (PLAN §5.6).
+    const all = [...(await scanCard(mount)).keys()];
+    expect(all.filter((p) => p.split('/').pop()!.startsWith('._'))).toEqual([]);
+    expect(all).toContain('.metadata_never_index');
   }, 120_000);
 
   it('stops cleanly with a consistent manifest when the card fills up mid-sync', async () => {

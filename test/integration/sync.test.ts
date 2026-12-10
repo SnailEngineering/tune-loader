@@ -156,10 +156,41 @@ suite('sync engine against the dev server (integration)', () => {
     manifest = result.manifest;
   });
 
+  it('a playlist writes Playlists/<name>.m3u pointing at songs on the card', async () => {
+    const playlists = await source.listPlaylists();
+    const car = playlists.find((p) => p.name === 'Car Songs')!;
+    const result = await runSync(
+      {
+        ...manifest,
+        selections: [
+          ...manifest.selections,
+          {
+            source: 'jellyfin',
+            serverId: source.serverId,
+            type: 'Playlist',
+            id: car.id,
+            name: car.name,
+            addedAt: new Date().toISOString(),
+          },
+        ],
+      },
+      deps,
+    );
+    expect(result.status).toBe('done');
+    if (result.status !== 'done') return;
+    manifest = result.manifest;
+    expect(manifest.playlists).toHaveLength(1);
+    const text = readFileSync(join(mount, manifest.playlists[0]!.path), 'utf8');
+    const refs = text.split('\r\n').filter((l) => l.startsWith('../'));
+    expect(refs.length).toBeGreaterThan(0);
+    for (const r of refs) expect(existsSync(join(mount, 'Playlists', r))).toBe(true);
+  });
+
   it('removing everything leaves no empty album folders', async () => {
     const result = await runSync({ ...manifest, selections: [] }, deps);
     expect(result.status).toBe('done');
     expect(existsSync(join(mount, 'Music', 'Sunny Band'))).toBe(false);
     expect(existsSync(join(mount, 'Music', 'Lion Pride'))).toBe(true); // still holds the foreign file
+    expect(existsSync(join(mount, 'Playlists', 'Car Songs.m3u'))).toBe(false);
   });
 });
