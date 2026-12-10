@@ -609,7 +609,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **macOS adapter** (diskutil plist). *Done when:* fixtures pass for a USB reader, the built-in SD slot and an hdiutil FAT image, and a manual test detects a real card.
 - [ ] **Windows adapter** (PowerShell CIM). *Done when:* fixtures pass for a DriveType 2 reader and a USB reader reported as DriveType 3, and a manual test detects a real card.
 - [x] **DriveSafety classifier** implementing all rules in §3.6, with a reason string per rejection. *Done when:* table tests cover the system disk, Pi boot SD, a 2 TB external, a read-only card, NTFS and a trusted override.
-- [ ] **`assertInside` write confinement.** *Done when:* tests reject `..` traversal, absolute paths, symlink escapes (realpath) and other drive letters on Windows.
+- [x] **`assertInside` write confinement.** *Done when:* tests reject `..` traversal, absolute paths, symlink escapes (realpath) and other drive letters on Windows.
 - [ ] **DeviceWatcher** (polling, diffing, debounce) with IPC events to the renderer. *Done when:* the UI "Insert card" screen switches within 3 s of a real card insert on all 3 desktop OSes.
 - [ ] **Unmounted card helper (Linux):** offer `udisksctl mount`. *Done when:* a card with automount disabled can be opened from the app.
 - [ ] **Ejector** for all OSes. *Done when:* eject works on a real card on Ubuntu, a Pi, macOS and Windows, and a busy-drive failure shows a retry message.
