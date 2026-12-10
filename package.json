@@ -4,6 +4,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "Kid-friendly app for loading music from Jellyfin onto microSD cards and MP3 players.",
+  "homepage": "https://tune-loader.invalid/",
   "main": "./out/main/index.js",
   "type": "module",
   "engines": {
@@ -27,7 +28,11 @@
     "check:native": "node scripts/check-no-native.mjs",
     "dev:jellyfin": "node scripts/dev-jellyfin/setup.mjs",
     "dev:jellyfin:stop": "docker stop tune-loader-jellyfin",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "package:mac": "npm run build && electron-builder --mac",
+    "package:pi": "npm run build && electron-builder --linux deb --arm64",
+    "package:linux": "npm run build && electron-builder --linux",
+    "package:win": "npm run build && electron-builder --win"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -37,6 +42,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",

@@ -23,6 +23,8 @@ export async function launch(
     fakeCards?: string[];
     /** Use the OS adapter with disk images allowed (macOS hdiutil tests). */
     realDevices?: boolean;
+    /** Run an installed/packaged app binary instead of `electron .`. */
+    executablePath?: string;
     /** Extra environment, e.g. TUNE_LOADER_TEST_COPY_DELAY_MS. */
     env?: Record<string, string>;
   } = {},
@@ -43,7 +45,9 @@ export async function launch(
     );
   }
   Object.assign(env, opts.env);
-  const app = await electron.launch({ args: ['.'], env });
+  const app = await electron.launch(
+    opts.executablePath ? { executablePath: opts.executablePath, env } : { args: ['.'], env },
+  );
   const page = await app.firstWindow();
   return {
     app,

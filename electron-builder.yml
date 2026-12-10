@@ -1,0 +1,62 @@
+# Installers (PLAN §6.4). Unsigned by default (Q19). `npm run package:mac` / `package:pi` / …
+appId: app.tuneloader.desktop
+productName: Tune Loader
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+# No native modules (scripts/check-no-native.mjs), so ARM builds work from any host.
+npmRebuild: false
+
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+  category: public.app-category.music
+  identity: null # unsigned: right-click > Open the first time (INSTALL.md)
+
+linux:
+  target:
+    - target: deb
+      arch: [arm64, armv7l, x64]
+    - target: AppImage
+      arch: [arm64, x64]
+  category: AudioVideo
+  icon: resources/icons
+  executableName: tune-loader
+  synopsis: Load music from Jellyfin onto kids' MP3 player cards
+  description: Kid-friendly app for picking music from a Jellyfin server and loading it onto microSD cards for offline MP3 players.
+  maintainer: Tune Loader <tune-loader@localhost>
+  # Placeholder: deb needs a homepage; replace when the repo is public (PLAN Q18).
+  # (package.json "homepage" is tune-loader.invalid, a reserved non-resolving name.)
+  desktop:
+    entry:
+      Name: Tune Loader
+      Comment: Load music onto MP3 player cards
+      Keywords: music;mp3;sd;card;jellyfin;
+
+deb:
+  packageName: tune-loader
+  artifactName: tune-loader_${version}_${arch}.${ext}
+  # udisks2 mounts and ejects cards; lsblk comes from util-linux.
+  depends:
+    - udisks2
+    - util-linux
+    - libnss3
+    - libgtk-3-0
+    - libasound2 | libasound2t64
+    - libxss1
+    - libnotify4
+    - xdg-utils
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: true
+  perMachine: false # per-user install, no admin needed

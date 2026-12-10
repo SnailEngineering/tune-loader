@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Tune Loader app icon: a microSD card with a music note, on the app's warm orange. -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#ff7a00"/>
+  <path d="M352 224 H624 L736 336 V776 a48 48 0 0 1 -48 48 H352 a48 48 0 0 1 -48 -48 V272 a48 48 0 0 1 48 -48 Z"
+        fill="#fff8e7"/>
+  <g fill="#ffd27a">
+    <rect x="372" y="268" width="40" height="96" rx="12"/>
+    <rect x="436" y="268" width="40" height="96" rx="12"/>
+    <rect x="500" y="268" width="40" height="96" rx="12"/>
+    <rect x="564" y="268" width="40" height="96" rx="12"/>
+  </g>
+  <g fill="#1b1b1f">
+    <rect x="566" y="440" width="36" height="250" rx="12"/>
+    <path d="M590 440 C650 452 690 486 700 540 C668 512 632 500 590 500 Z"/>
+    <ellipse cx="520" cy="694" rx="84" ry="66" transform="rotate(-20 520 694)"/>
+  </g>
+</svg>

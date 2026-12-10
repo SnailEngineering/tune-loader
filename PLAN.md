@@ -671,9 +671,9 @@ Staging also means a slow or failed transcode never leaves half-written files on
 ### Phase 6: Packaging and platforms
 *Order (Q21): macOS local build first, then the Pi 400 `.deb`, then Windows and Ubuntu.*
 - [ ] **macOS removable-volume permission handling**: detect a denied "removable volume" privacy permission and show a parent-facing hint with the System Settings path. *Done when:* with access denied, the app explains how to fix it instead of showing an empty card.
-- [ ] **electron-builder config** for all targets, icons and the `.desktop` file. *Done when:* local builds produce installers on each OS.
+- [ ] **electron-builder config** for all targets, icons and the `.desktop` file. *Done when:* local builds produce installers on each OS. *Progress 2026-12-10: `electron-builder.yml`, icon in `resources/`. Built locally: a universal unsigned DMG and the arm64 .deb. The packaged Mac app passes `test/e2e/packaged.spec.ts` (`TUNE_LOADER_PACKAGED=…`). Windows and Ubuntu builds are not tried yet.*
 - [ ] **CI packaging matrix** (§6.2), including linux arm64 native and armv7l cross. *Done when:* tagging `v0.1.0` publishes all artifacts to a draft GitHub Release.
-- [ ] **ARM smoke test job** (`--smoke-test` flag). *Done when:* the arm64 job installs the `.deb` and the app launches and exits 0.
+- [ ] **ARM smoke test job** (`--smoke-test` flag). *Done when:* the arm64 job installs the `.deb` and the app launches and exits 0. *Progress 2026-12-10: checked by hand in an arm64 Debian 13 container: `apt install` of the .deb pulls in udisks2, and the app starts under xvfb with the Linux card provider and no errors. The CI job is not written yet.*
 - [ ] **Windows installer** (per-user NSIS) plus SmartScreen install notes. *Done when:* a fresh Windows 11 VM installs, runs and syncs to a USB stick.
 - [ ] **macOS DMG** plus unsigned install notes (right-click > Open, or System Settings > Privacy & Security > Open Anyway). *Done when:* a fresh macOS install runs it and syncs to a card.
 - [ ] **Ubuntu `.deb` and AppImage.** *Done when:* both run on Ubuntu 24.04, and the deb pulls in udisks2.
@@ -681,7 +681,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Pi 32-bit armv7l `.deb`** (best effort). *Done when:* it installs and completes one sync, or limitations are documented.
 - [ ] **Pi lite mode** auto-suggested on ARM with 2 GB RAM or less. *Done when:* the toggle disables animations and reduces thumbnail size, and scrolling 500 albums is acceptable on a Pi 4 2 GB.
 - [ ] **Auto-update** (electron-updater) for NSIS, AppImage and DMG (if signed), plus an update banner for `.deb`. *Done when:* v0.1.0 updates to v0.1.1 on Windows and AppImage.
-- [ ] **INSTALL.md** for each OS, including Jellyfin user setup steps (one restricted user per kid, library access, parental rating, download and transcode permissions, Quick Connect). *Done when:* a second adult sets everything up from the doc alone.
+- [ ] **INSTALL.md** for each OS, including Jellyfin user setup steps (one restricted user per kid, library access, parental rating, download and transcode permissions, Quick Connect). *Done when:* a second adult sets everything up from the doc alone. *Progress 2026-12-10: `docs/INSTALL.md` covers Jellyfin user setup, Mac, Pi, Ubuntu and Windows. Not yet checked on real machines.*
 - [ ] **Optional signing** (Apple notarization, Azure Trusted Signing), wired up but disabled without secrets. *Done when:* builds succeed both with and without secrets.
 
 ### Phase 7: Nice-to-haves
