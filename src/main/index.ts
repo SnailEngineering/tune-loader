@@ -9,6 +9,7 @@ import { CardStore } from './cards/cardStore';
 import { FakeDeviceProvider } from './devices/adapters/fake';
 import { LinuxDeviceProvider } from './devices/adapters/linux';
 import { MacDeviceProvider } from './devices/adapters/macos';
+import { WindowsDeviceProvider } from './devices/adapters/windows';
 import type { DeviceProvider } from './devices/types';
 import { DeviceWatcher } from './devices/watcher';
 import { registerIpcHandlers } from './ipc/handlers';
@@ -31,7 +32,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'jfimg', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-/** Fake cards (dev/tests) win; otherwise the OS adapter. Windows adapter comes next. */
+/** Fake cards (dev/tests) win; otherwise the OS adapter. */
 function deviceProvider(): DeviceProvider {
   const fake = FakeDeviceProvider.fromEnv(
     process.env['OFFLINE_SYNCER_FAKE_DEVICES'],
@@ -41,6 +42,7 @@ function deviceProvider(): DeviceProvider {
   if (fake) return fake;
   if (process.platform === 'darwin') return new MacDeviceProvider();
   if (process.platform === 'linux') return new LinuxDeviceProvider();
+  if (process.platform === 'win32') return new WindowsDeviceProvider();
   return { name: 'none', list: async () => [], eject: async () => {} };
 }
 
@@ -106,6 +108,8 @@ async function start(): Promise<BrowserWindow> {
   let services: AppServices;
   const watcher = new DeviceWatcher({
     provider,
+    // PowerShell takes a while to start: poll Windows less often (PLAN §3.5).
+    intervalMs: provider.name === 'windows' ? 5000 : 2000,
     safety: () => ({
       maxEligibleBytes: settings.get().drives.maxEligibleBytes,
       trustedVolumeIds: settings.get().drives.trustedVolumeIds,

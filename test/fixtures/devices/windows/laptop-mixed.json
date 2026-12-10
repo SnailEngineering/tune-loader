@@ -1,0 +1,11 @@
+{"SystemDrive":"C:","Disks":[
+{"DeviceID":"C:","DriveType":3,"VolumeName":"Windows","FileSystem":"NTFS","Size":510770802688,"FreeSpace":201326592000,"VolumeSerialNumber":"A4C1B2D3","Access":0,"DiskIndex":0,"InterfaceType":"SCSI","MediaType":"Fixed hard disk media","Model":"Samsung SSD 980 PRO 512GB"},
+{"DeviceID":"D:","DriveType":2,"VolumeName":"KIDCARD","FileSystem":"FAT32","Size":31902400512,"FreeSpace":31000000000,"VolumeSerialNumber":"5E2A1B3C","Access":0,"DiskIndex":1,"InterfaceType":"USB","MediaType":"Removable Media","Model":"Generic- SD/MMC USB Device"},
+{"DeviceID":"E:","DriveType":3,"VolumeName":"AVA","FileSystem":"exFAT","Size":63847792640,"FreeSpace":60000000000,"VolumeSerialNumber":"6A1F22C9","Access":0,"DiskIndex":2,"InterfaceType":"USB","MediaType":"Removable Media","Model":"Kingston FCR-HS4 USB Device"},
+{"DeviceID":"F:","DriveType":3,"VolumeName":"Backup","FileSystem":"NTFS","Size":2000263573504,"FreeSpace":900000000000,"VolumeSerialNumber":"0B1C2D3E","Access":0,"DiskIndex":3,"InterfaceType":"USB","MediaType":"External hard disk media","Model":"WD Elements 25A2 USB Device"},
+{"DeviceID":"G:","DriveType":5,"VolumeName":null,"FileSystem":null,"Size":null,"FreeSpace":null,"VolumeSerialNumber":null,"Access":null,"DiskIndex":null,"InterfaceType":null,"MediaType":null,"Model":null},
+{"DeviceID":"H:","DriveType":2,"VolumeName":null,"FileSystem":null,"Size":null,"FreeSpace":null,"VolumeSerialNumber":null,"Access":null,"DiskIndex":null,"InterfaceType":null,"MediaType":null,"Model":null},
+{"DeviceID":"R:","DriveType":3,"VolumeName":"Recovery","FileSystem":"NTFS","Size":1048576000,"FreeSpace":500000000,"VolumeSerialNumber":"11223344","Access":0,"DiskIndex":0,"InterfaceType":"SCSI","MediaType":"Fixed hard disk media","Model":"Samsung SSD 980 PRO 512GB"},
+{"DeviceID":"V:","DriveType":3,"VolumeName":"TESTCARD","FileSystem":"FAT32","Size":268435456,"FreeSpace":260000000,"VolumeSerialNumber":"99887766","Access":0,"DiskIndex":4,"InterfaceType":"SCSI","MediaType":"Fixed hard disk media","Model":"Microsoft Virtual Disk"},
+{"DeviceID":"Z:","DriveType":4,"VolumeName":"media","FileSystem":"NTFS","Size":8000000000000,"FreeSpace":1000000000000,"VolumeSerialNumber":"DEADBEEF","Access":0,"DiskIndex":null,"InterfaceType":null,"MediaType":null,"Model":null}
+]}

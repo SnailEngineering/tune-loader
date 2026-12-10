@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseMounts, volumesFromLsblk } from './adapters/linux';
 import { mountedUnderVolumes, volumeFromInfo } from './adapters/macos';
+import { volumesFromWindows } from './adapters/windows';
 import { FakeDeviceProvider } from './adapters/fake';
 import { classifyVolume, isInside, type SafetyContext } from './safety';
 import type { VolumeInfo } from './types';
@@ -167,6 +168,54 @@ describe('Linux lsblk parsing', () => {
   it('parseMounts decodes octal escapes in mount points', () => {
     const m = parseMounts('/dev/sda1 /media/me/MY\\040CARD vfat rw,uid=1000 0 0\n');
     expect(m.get('/media/me/MY CARD')).toEqual(['rw', 'uid=1000']);
+  });
+});
+
+describe('Windows CIM parsing', () => {
+  const win = (name: string) =>
+    JSON.parse(readFileSync(join('test/fixtures/devices/windows', name), 'utf8'));
+  const verdicts = (name: string) =>
+    Object.fromEntries(
+      volumesFromWindows(win(name)).map((v) => [v.devicePath, classifyVolume(v, ctx)]),
+    );
+
+  it('accepts DriveType 2 readers and USB readers reporting DriveType 3', () => {
+    const vols = volumesFromWindows(win('laptop-mixed.json'));
+    expect(vols.find((v) => v.devicePath === 'D:')).toMatchObject({
+      id: '5E2A1B3C',
+      wholeDisk: 'D:',
+      mountPoint: 'D:\\',
+      label: 'KIDCARD',
+      fsType: 'vfat',
+      removable: true,
+      bus: 'USB',
+      hostsSystem: false,
+    });
+    const v = verdicts('laptop-mixed.json');
+    expect(v['D:']).toEqual({ eligible: true, reasons: [] });
+    expect(v['E:']).toEqual({ eligible: true, reasons: [] });
+  });
+
+  it('rejects the system drive and its recovery partition, a big USB disk, and VHDs', () => {
+    const v = verdicts('laptop-mixed.json');
+    expect(v['C:']!.reasons).toEqual(expect.arrayContaining(['system-volume', 'not-removable']));
+    expect(v['R:']!.reasons).toContain('system-volume');
+    expect(v['F:']!.reasons).toEqual(expect.arrayContaining(['not-removable', 'too-big']));
+    expect(v['V:']!.reasons).toContain('virtual');
+  });
+
+  it('skips optical drives, network shares and empty reader slots', () => {
+    const letters = volumesFromWindows(win('laptop-mixed.json')).map((v) => v.devicePath);
+    expect(letters).not.toContain('G:');
+    expect(letters).not.toContain('H:');
+    expect(letters).not.toContain('Z:');
+  });
+
+  it('handles a single-disk snapshot and a write-protected card', () => {
+    expect(verdicts('single-locked-card.json')).toEqual({
+      'E:': { eligible: false, reasons: ['read-only'] },
+    });
+    expect(volumesFromWindows({ SystemDrive: 'C:', Disks: null })).toEqual([]);
   });
 });
 
