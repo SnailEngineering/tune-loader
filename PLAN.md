@@ -49,7 +49,7 @@ You can reply "go with defaults", or override any item by its number.
    *Default:* Not in the MVP, but the design allows extra library types. Phase 7 item.
 
 10. **Which libraries, genres or albums may kids see?**
-    *Default:* The server decides, via the "kids" user's library access (Q2). Parent mode in the app can also **hide** individual artists or albums locally.
+    **✅ Decided (2026-12-09): Jellyfin decides, the app adds no filtering of its own.** You set up kid restrictions in Jellyfin (library access, parental rating, blocked tags), and the app shows exactly what the signed-in Jellyfin account can see. No local hide lists. The first-run wizard's policy check warns if the account can't download or transcode audio, so a misconfigured account is caught early.
 
 11. **Per-kid profiles?** How many kids, and roughly what ages (reading level)?
     *Why:* This sets how text-heavy the UI can be.
@@ -204,7 +204,7 @@ Do not use the `api_key` query parameter or the `X-Emby-Token` header, since 10.
 
 | Data | Location | Format |
 |---|---|---|
-| Settings (server URL, serverId, profiles, layout/transcode options, PIN scrypt hash, hidden items, trusted cert fingerprint, trusted drives) | `app.getPath('userData')/settings.json` | JSON with a zod schema, atomic write (write tmp, fsync, rename) |
+| Settings (server URL, serverId, profiles, layout/transcode options, PIN scrypt hash, trusted cert fingerprint, trusted drives) | `app.getPath('userData')/settings.json` | JSON with a zod schema, atomic write (write tmp, fsync, rename) |
 | Tokens | `userData/secrets.json`, encrypted with `safeStorage` | On Linux without a keyring (common on Pi), `safeStorage` falls back to `basic_text`. We log a warning and accept that risk, since it's a LAN media token. |
 | Library cache | `userData/cache/<serverId>/library.json` | Artists and albums (no MediaSources). Tracks are fetched per album on demand and cached in `albums/<id>.json`. |
 | Image cache | `userData/cache/<serverId>/images/<id>-<tag>-<w>.jpg` | LRU-capped at about 300 MB |
@@ -295,7 +295,7 @@ Write-confinement rules:
 - **First-run wizard** (parent): Welcome → Create PIN → Find server (discovered list plus manual URL; cert trust prompt for self-signed) → Sign in (Quick Connect code shown large, or username/password) → Policy check (download and transcode allowed?) → Pick music libraries → Create kid profiles (name, avatar from a bundled set, color) → Player settings (pick a preset, see §5.3) → Done.
 - **Sections:**
   - **Server:** URL, re-login, test connection, server version, refresh library now.
-  - **Profiles:** add, rename or delete profiles, avatar and color, an optional separate Jellyfin login per profile, hidden artists/albums per profile.
+  - **Profiles:** add, rename or delete profiles, avatar and color, an optional separate Jellyfin login per profile.
   - **Cards:** list of known cards (from backups), claim/unclaim the inserted card, "reset card" (removes **only our files** plus the manifest, after a typed confirmation), trust a non-removable drive (shows device, size and label, with a big warning).
   - **Player and format:** player preset, transcode bitrate, copy-MP3-as-is threshold, ASCII-only filenames, folder layout, playlist format, embed art size, write `folder.jpg`.
   - **Behavior:** whether kids may remove items, whether claiming a card needs the PIN, max eligible drive size, Pi lite mode.
@@ -584,7 +584,6 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **PIN creation and entry** (scrypt hash, long-press gear, lockout). *Done when:* a wrong PIN 5 times triggers a 60 s cooldown and the PIN is never stored in plain text.
 - [ ] **First-run wizard** (PIN → server → login → policy → libraries → profiles → preset). *Done when:* a fresh install reaches the kid UI with no file editing.
 - [ ] **Profiles management** (add, edit, delete, avatar, color, optional per-profile Jellyfin login). *Done when:* two profiles with different logins see different libraries.
-- [ ] **Hidden artists/albums per profile.** *Done when:* hidden items never appear in the kid's browse or search.
 - [ ] **Player and format settings** (preset, bitrate, ASCII, art size, playlists, folder.jpg). *Done when:* changing a setting changes the planned output of the next sync, and existing files stay unless parent mode's "re-encode card" runs.
 - [ ] **Cards page**: list cards, unclaim, reset (our files only, typed confirmation), trust a drive. *Done when:* reset on a card with foreign files removes only manifest files and the manifest.
 - [ ] **Self-signed HTTPS trust** (fingerprint pin via `setCertificateVerifyProc` scoped to the server host). *Done when:* the app connects to a self-signed test server after parent approval and refuses when the fingerprint changes.
