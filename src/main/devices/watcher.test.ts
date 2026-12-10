@@ -28,12 +28,17 @@ const ctx: SafetyContext = {
   allowVirtual: false,
 };
 
-function setup(volumes: VolumeInfo[], manifests: Record<string, Partial<CardManifest>> = {}) {
+function setup(
+  volumes: VolumeInfo[],
+  manifests: Record<string, Partial<CardManifest>> = {},
+  opts: { canMount?: boolean } = {},
+) {
   const list = { current: volumes };
   const provider: DeviceProvider = {
     name: 't',
     list: async () => list.current,
     eject: async () => {},
+    ...(opts.canMount ? { mount: async () => {} } : {}),
   };
   const onChange = vi.fn();
   const w = new DeviceWatcher({
@@ -48,6 +53,18 @@ function setup(volumes: VolumeInfo[], manifests: Record<string, Partial<CardMani
 }
 
 describe('DeviceWatcher', () => {
+  it('shows unmounted cards only when the provider can mount them', async () => {
+    const vols = [
+      vol('sd1', { mountPoint: null }),
+      vol('sys', { mountPoint: null, hostsSystem: true }),
+    ];
+    expect(await setup(vols).w.poll()).toEqual([]);
+    const cards = await setup(vols, {}, { canMount: true }).w.poll();
+    expect(cards.map((c) => [c.volumeId, c.mountPoint, c.problems])).toEqual([
+      ['sd1', '', ['not-mounted']],
+    ]);
+  });
+
   it('emits eligible cards with owners, and hint-only cards with problems', async () => {
     const { w, onChange } = setup(
       [

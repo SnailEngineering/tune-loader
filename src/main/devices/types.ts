@@ -28,6 +28,8 @@ export interface DeviceProvider {
   readonly name: string;
   list(): Promise<VolumeInfo[]>;
   eject(volume: VolumeInfo): Promise<void>;
+  /** Mount an inserted but unmounted card (Linux without automount). */
+  mount?(volume: VolumeInfo): Promise<void>;
 }
 
 export class EjectError extends Error {

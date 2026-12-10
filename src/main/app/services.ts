@@ -383,6 +383,21 @@ export class AppServices {
     return null;
   }
 
+  async openCard(volumeId: string): Promise<null> {
+    const { watcher, provider } = this.devices();
+    const volume = watcher.volume(volumeId);
+    if (!volume) fail('not-found', 'That card is not inserted any more');
+    if (!provider.mount) fail('invalid-input', 'This computer opens cards by itself');
+    try {
+      await provider.mount(volume);
+    } catch (err) {
+      this.deps.log?.('warn', `Could not open card ${volumeId}: ${String(err)}`);
+      fail('internal', 'Could not open the card');
+    }
+    await watcher.poll();
+    return null;
+  }
+
   async ejectCard(volumeId: string): Promise<null> {
     if (this.deps.sync?.isRunning(volumeId))
       fail('card-busy', 'Still loading music onto this card');

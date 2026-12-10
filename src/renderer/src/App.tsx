@@ -189,7 +189,15 @@ export function App() {
   }
 
   const card = cards[0]!;
-  if (card.problems.length) return <CardProblemNotice card={card} />;
+  if (card.problems.length)
+    return (
+      <CardProblemNotice
+        card={card}
+        onOpen={async () => {
+          await unwrap(api.openCard(card.volumeId));
+        }}
+      />
+    );
   if (!card.cardId)
     return (
       <WhoseCard

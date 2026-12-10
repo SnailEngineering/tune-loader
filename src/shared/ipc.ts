@@ -148,6 +148,8 @@ export interface TuneLoaderApi {
   /** "Whose card is this?": write a manifest making `profileId` the owner. */
   claimCard(volumeId: string, profileId: string): Promise<Result<CardView>>;
   ejectCard(volumeId: string): Promise<Result<null>>;
+  /** Mount a card the computer didn't open by itself (Linux without automount). */
+  openCard(volumeId: string): Promise<Result<null>>;
   /** Push updates when cards come and go. Returns an unsubscribe function. */
   onCardsChanged(listener: (cards: CardView[]) => void): () => void;
 
@@ -272,6 +274,7 @@ export const IpcChannels = {
   selectCard: 'cards:select',
   claimCard: 'cards:claim',
   ejectCard: 'cards:eject',
+  openCard: 'cards:open',
   cardContents: 'card:contents',
   setSelection: 'card:select-item',
   otherStuff: 'card:other-stuff',

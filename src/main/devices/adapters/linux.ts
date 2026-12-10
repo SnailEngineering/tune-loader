@@ -147,6 +147,17 @@ export class LinuxDeviceProvider implements DeviceProvider {
     return volumesFromLsblk(json, mounts);
   }
 
+  async mount(volume: VolumeInfo): Promise<void> {
+    try {
+      await run('udisksctl', ['mount', '--no-user-interaction', '-b', volume.devicePath], {
+        timeout: 30_000,
+      });
+    } catch (err) {
+      const text = String((err as { stderr?: string }).stderr ?? (err as Error).message);
+      if (!/already mounted/i.test(text)) throw new Error(text.trim(), { cause: err });
+    }
+  }
+
   async eject(volume: VolumeInfo): Promise<void> {
     await run('sync', [], { timeout: 60_000 }).catch(() => undefined);
     try {

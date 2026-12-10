@@ -76,13 +76,31 @@ export class DeviceWatcher {
       const seen = new Map<string, VolumeInfo>();
       for (const v of volumes) {
         const { eligible, reasons } = classifyVolume(v, ctx);
+        // An unmounted card is shown (with an "Open card" button) only if we can mount it.
+        const canMount = !!this.deps.provider.mount;
         const hintOnly =
           !eligible &&
           v.removable &&
           !v.hostsSystem &&
           !v.virtual &&
-          reasons.every((r) => HINT_PROBLEMS.has(r));
-        if ((!eligible && !hintOnly) || !v.mountPoint) continue;
+          reasons.every((r) => HINT_PROBLEMS.has(r) || (r === 'not-mounted' && canMount));
+        if (!eligible && !hintOnly) continue;
+        if (!v.mountPoint) {
+          seen.set(v.id, v);
+          cards.push({
+            volumeId: v.id,
+            label: v.label,
+            mountPoint: '',
+            fsType: v.fsType,
+            sizeBytes: v.sizeBytes,
+            freeBytes: 0,
+            cardId: null,
+            owner: null,
+            localProfileId: null,
+            problems: reasons,
+          });
+          continue;
+        }
         seen.set(v.id, v);
         const manifest = eligible
           ? await this.deps.readManifest(v.mountPoint).catch(() => null)

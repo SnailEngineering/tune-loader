@@ -142,15 +142,41 @@ export function WhoseCard({
   );
 }
 
-export function CardProblemNotice({ card }: { card: CardView }) {
+export function CardProblemNotice({
+  card,
+  onOpen,
+}: {
+  card: CardView;
+  /** Mount the card (offered only when the computer didn't open it by itself). */
+  onOpen?: () => Promise<void>;
+}) {
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const unmounted = card.problems.includes('not-mounted');
   return (
     <main className="panel panel--center">
-      <h1>This card can't be used yet</h1>
+      <h1>{unmounted ? 'Found a card!' : "This card can't be used yet"}</h1>
       {card.problems.map((p) => (
         <p key={p} className="warning">
           {PROBLEM_TEXT[p]}
         </p>
       ))}
+      {unmounted && onOpen && (
+        <button
+          className="button button--go"
+          disabled={opening}
+          onClick={() => {
+            setOpening(true);
+            setFailed(false);
+            void onOpen()
+              .catch(() => setFailed(true))
+              .finally(() => setOpening(false));
+          }}
+        >
+          {opening ? 'Opening…' : '📂 Open card'}
+        </button>
+      )}
+      {failed && <p className="warning">That didn't work. Ask a grown-up to help.</p>}
     </main>
   );
 }
