@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppInfo, LogLevel, Result } from '@shared/ipc';
+import type { AppInfo, LogLevel, Result, UpdateView } from '@shared/ipc';
 import { IpcChannels, LogLevels } from '@shared/ipc';
 import { asResult, type AppServices } from '../app/services';
 
@@ -11,6 +11,7 @@ export interface IpcMainLike {
 export interface HandlerDeps {
   appInfo: () => AppInfo;
   log: (level: LogLevel, message: string) => void;
+  updates: { status: () => UpdateView | null; open: () => Promise<null> };
   /** Main-process logger for failed calls (diagnostics; secrets are redacted by the logger). */
   logMain?: (level: 'warn' | 'error', message: string) => void;
   services: Pick<
@@ -112,6 +113,8 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     albumTracks: (id) => validated(Id, id, (v) => s.albumTracks(v)),
     playlistEntries: (id) => validated(Id, id, (v) => s.playlistEntries(v)),
     search: (term) => validated(z.string().max(200), term, (v) => s.search(v)),
+    updateStatus: () => deps.updates.status(),
+    openUpdate: () => asResult(() => deps.updates.open()),
     parentStatus: () => s.parentStatus(),
     // Any string is "a wrong try" for unlock; length-capped so it can't be a huge payload.
     unlockParent: (pin) => validated(z.string().max(32), pin, (v) => s.unlockParent(v)),

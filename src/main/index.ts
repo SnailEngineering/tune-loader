@@ -1,11 +1,12 @@
 import { rm } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, session, shell } from 'electron';
 import { PushChannels } from '@shared/ipc';
 import { AppServices, imagesDir, toAppError } from './app/services';
 import { ParentLock } from './app/parentLock';
 import { runSmokeTest } from './app/smokeTest';
+import { checkForUpdate, UpdateWatcher } from './app/updates';
 import { SyncController } from './app/syncController';
 import { CardStore } from './cards/cardStore';
 import { FakeDeviceProvider } from './devices/adapters/fake';
@@ -197,7 +198,27 @@ async function start(): Promise<BrowserWindow> {
     }
   });
 
+  const updates = new UpdateWatcher(
+    () =>
+      checkForUpdate({
+        fetch: netFetch,
+        current: app.getVersion(),
+        platform: process.platform,
+        arch: process.arch,
+        appImage: Boolean(process.env['APPIMAGE']),
+        url: app.isPackaged ? undefined : process.env['TUNE_LOADER_TEST_RELEASES_URL'] || undefined,
+      }),
+    (level, message) => log[level](message),
+    (url) => shell.openExternal(url),
+  );
+  // Packaged builds only (dev builds are always "0.0.1"); TUNE_LOADER_NO_UPDATE_CHECK=1 opts out.
+  const checkUpdates =
+    (app.isPackaged || process.env['TUNE_LOADER_UPDATE_CHECK'] === '1') &&
+    process.env['TUNE_LOADER_NO_UPDATE_CHECK'] !== '1' &&
+    !smokeTest;
+
   registerIpcHandlers(ipcMain, {
+    updates,
     appInfo: () => ({
       name: app.getName(),
       version: app.getVersion(),
@@ -222,7 +243,11 @@ async function start(): Promise<BrowserWindow> {
     return window;
   }
   watcher.start();
-  app.on('before-quit', () => watcher.stop());
+  if (checkUpdates) updates.start();
+  app.on('before-quit', () => {
+    watcher.stop();
+    updates.stop();
+  });
   return window;
 }
 

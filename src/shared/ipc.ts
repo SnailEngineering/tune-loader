@@ -137,6 +137,15 @@ export interface LibraryView {
   playlists: PlaylistSummary[];
 }
 
+/** A newer published release (Grown-ups banner). */
+export interface UpdateView {
+  version: string;
+  pageUrl: string;
+  /** The installer for this computer, when the release has one. */
+  downloadUrl: string | null;
+  fileName: string | null;
+}
+
 export interface TuneLoaderApi {
   ping(message: string): Promise<string>;
   appInfo(): Promise<AppInfo>;
@@ -152,6 +161,10 @@ export interface TuneLoaderApi {
   unlockParent(pin: string): Promise<Result<ParentStatusView>>;
   lockParent(): Promise<Result<null>>;
   setParentPin(pin: string | null): Promise<Result<ParentStatusView>>;
+  /** Newer release on GitHub, if any (checked at start and daily). */
+  updateStatus(): Promise<UpdateView | null>;
+  /** Open that release's download in the browser. */
+  openUpdate(): Promise<Result<null>>;
   /** Browse-only mode without a card ("just look around"). */
   setActiveProfile(profileId: string): Promise<Result<null>>;
 
@@ -301,6 +314,8 @@ export const IpcChannels = {
   unlockParent: 'parent:unlock',
   lockParent: 'parent:lock',
   setParentPin: 'parent:set-pin',
+  updateStatus: 'app:update-status',
+  openUpdate: 'app:open-update',
   library: 'library:get',
   refreshLibrary: 'library:refresh',
   albumTracks: 'library:album-tracks',

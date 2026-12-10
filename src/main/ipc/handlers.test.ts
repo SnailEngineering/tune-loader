@@ -51,6 +51,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
   return {
     appInfo: () => ({ name: 'x', version: '1', platform: 'darwin', arch: 'arm64' }),
     log: () => {},
+    updates: { status: () => null, open: async () => null },
     services,
   };
 }

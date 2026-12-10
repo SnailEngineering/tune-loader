@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppState, ParentStatusView } from '@shared/ipc';
+import type { AppState, ParentStatusView, UpdateView } from '@shared/ipc';
 import { api, unwrap } from '../api';
 import { PinSettings } from './PinPad';
 
@@ -19,9 +19,21 @@ export function GrownUps({
   const [parent, setParent] = useState<ParentStatusView | null>(null);
   const refreshParent = () => void api.parentStatus().then(setParent);
   useEffect(refreshParent, []);
+  const [update, setUpdate] = useState<UpdateView | null>(null);
+  useEffect(() => void api.updateStatus().then(setUpdate), []);
   return (
     <main className="panel">
       <h1>Grown-ups</h1>
+      {update && (
+        <div className="banner row" role="status">
+          <span>
+            🎁 Tune Loader {update.version} is out. Download it, then install it over this one.
+          </span>
+          <button className="button" onClick={() => void unwrap(api.openUpdate())}>
+            {update.fileName ? `Download ${update.fileName}` : 'Open the download page'}
+          </button>
+        </div>
+      )}
       {state.server && (
         <p>
           Server: <strong>{state.server.name}</strong> (Jellyfin {state.server.version}) at{' '}
