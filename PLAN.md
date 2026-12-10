@@ -94,6 +94,7 @@ You can reply "go with defaults", or override any item by its number.
 
 14. **What happens when the card is full?**
     *Default:* A live space meter. Adding something that doesn't fit is blocked with a friendly "Card is full, take something off first". A 2% or 64 MB safety margin (whichever is larger) stays free.
+    **✅ Decided (2026-12-09): block and ask first (MVP), then "suggest what to take off" later (Phase 7).** No automatic re-encoding to a lower bitrate; the existing parent-mode bitrate setting is the only lever for that.
 
 15. **Card formatting:** should the app ever format cards?
     *Default:* **Never.** The app detects the filesystem and warns about exFAT or NTFS if the player needs FAT32. Parent mode links to the official SD Association formatter or explains how.
@@ -682,6 +683,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Persistent PowerShell worker on Windows** for cheaper polling. *Done when:* idle CPU drops measurably and detection latency is at most 2 s.
 - [ ] **Second language** (for example German). *Done when:* the whole kid UI and the wizard are translated.
 - [ ] **Y2 over USB via MTP** (only if the Phase 0 check shows the Y2 is MTP-only). Spike first: `libmtp` CLI tools (`mtp-*`) via child_process on Linux/macOS and PowerShell + Windows Portable Devices on Windows, keeping the no-native-modules rule. *Done when:* a spike syncs one album to a Y2 over USB on the Pi 400, or the item is dropped with a written reason.
+- [ ] **"Make room" suggestions** (Q14): when an add doesn't fit, offer a short list of things to take off that would free enough space: least recently added first, then albums not changed in the longest time, never items added in the current session. The kid picks; nothing is removed automatically. *Done when:* on a full fake card, adding a large album shows suggestions that free enough space, and accepting one stages exactly that removal with undo.
 - [ ] **Kiosk mode** (fullscreen, no window controls, quit via parent PIN) for a dedicated family Pi. *Done when:* a kid can't leave the app without the PIN.
 
 ---
