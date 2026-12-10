@@ -3,6 +3,7 @@ import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models/base-ite
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto';
 import { ItemFields } from '@jellyfin/sdk/lib/generated-client/models/item-fields';
 import { ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models/item-sort-by';
+import { MediaType } from '@jellyfin/sdk/lib/generated-client/models/media-type';
 import { getArtistApi } from '@jellyfin/sdk/lib/utils/api/artist-api';
 import { getAuthenticationApi } from '@jellyfin/sdk/lib/utils/api/authentication-api';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
@@ -282,6 +283,59 @@ export class JellyfinSource implements ContentSource {
       entryId: i.PlaylistItemId ?? i.Id ?? '',
       track: toTrack(this.serverId, i),
     }));
+  }
+
+  // ---- Playlist editing (PLAN Phase 4 "Playlist service"), always with the kid's own token ----
+
+  /** Create a private audio playlist owned by this kid. Returns its id. */
+  async createPlaylist(name: string, trackIds: string[] = []): Promise<string> {
+    const res = await call(() =>
+      getPlaylistApi(this.api).createPlaylist({
+        createPlaylistDto: {
+          Name: name,
+          Ids: trackIds,
+          UserId: this.userId,
+          MediaType: MediaType.Audio,
+          IsPublic: false,
+        },
+      }),
+    );
+    if (!res.Id) throw new NetError('bad-response', 'Playlist created without an id');
+    return res.Id;
+  }
+
+  async renamePlaylist(playlistId: string, name: string): Promise<void> {
+    await call(() =>
+      getPlaylistApi(this.api).updatePlaylist({ playlistId, updatePlaylistDto: { Name: name } }),
+    );
+  }
+
+  async deletePlaylist(playlistId: string): Promise<void> {
+    await call(() => getLibraryApi(this.api).deleteItem({ itemId: playlistId }));
+  }
+
+  /**
+   * Append tracks, skipping ones already in the playlist (and repeats). Jellyfin 12.4 would add
+   * duplicates, but its entry ids equal track ids, so a duplicate could never be removed alone.
+   * Returns the ids actually added.
+   */
+  async addToPlaylist(playlistId: string, trackIds: string[]): Promise<string[]> {
+    const have = new Set((await this.playlistEntries(playlistId)).map((e) => e.track.id));
+    const ids = [...new Set(trackIds)].filter((id) => !have.has(id));
+    if (!ids.length) return [];
+    await call(() =>
+      getPlaylistApi(this.api).addItemToPlaylist({ playlistId, ids, userId: this.userId }),
+    );
+    return ids;
+  }
+
+  async removeFromPlaylist(playlistId: string, entryIds: string[]): Promise<void> {
+    if (!entryIds.length) return;
+    await call(() => getPlaylistApi(this.api).removeItemFromPlaylist({ playlistId, entryIds }));
+  }
+
+  async movePlaylistEntry(playlistId: string, entryId: string, newIndex: number): Promise<void> {
+    await call(() => getPlaylistApi(this.api).moveItem({ playlistId, itemId: entryId, newIndex }));
   }
 
   async search(term: string): Promise<SearchResults> {

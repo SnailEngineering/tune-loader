@@ -24,6 +24,7 @@ export interface HandlerDeps {
     | 'refreshLibrary'
     | 'albumTracks'
     | 'playlistEntries'
+    | 'editPlaylist'
     | 'search'
     | 'cards'
     | 'selectCard'
@@ -41,6 +42,21 @@ export interface HandlerDeps {
 
 const MAX_LOG_LINE = 4000;
 const Id = z.string().min(1).max(200);
+const PlaylistName = z.string().trim().min(1).max(100);
+const Ids = z.array(Id).max(1000);
+const PlaylistEditInput = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('create'), name: PlaylistName, trackIds: Ids }),
+  z.object({ op: z.literal('rename'), playlistId: Id, name: PlaylistName }),
+  z.object({ op: z.literal('delete'), playlistId: Id }),
+  z.object({ op: z.literal('add'), playlistId: Id, trackIds: Ids.min(1) }),
+  z.object({ op: z.literal('remove'), playlistId: Id, entryIds: Ids.min(1) }),
+  z.object({
+    op: z.literal('move'),
+    playlistId: Id,
+    entryId: Id,
+    newIndex: z.number().int().min(0).max(10_000),
+  }),
+]);
 const NewKid = z.object({
   name: z.string().max(40),
   avatar: z.string().min(1).max(40),
@@ -92,6 +108,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     albumTracks: (id) => validated(Id, id, (v) => s.albumTracks(v)),
     playlistEntries: (id) => validated(Id, id, (v) => s.playlistEntries(v)),
     search: (term) => validated(z.string().max(200), term, (v) => s.search(v)),
+    editPlaylist: (edit) => validated(PlaylistEditInput, edit, (v) => s.editPlaylist(v)),
     cards: () => s.cards(),
     selectCard: (id) => validated(Id, id, (v) => s.selectCard(v)),
     claimCard: (volumeId, profileId) =>

@@ -7,6 +7,8 @@ import type {
   CardContentsView,
   CardView,
   OtherStuffView,
+  PlaylistEdit,
+  PlaylistEditResult,
   SelectionInput,
   LibraryView,
   NewKidInput,
@@ -476,6 +478,39 @@ export class AppServices {
 
   playlistEntries(playlistId: string): Promise<PlaylistEntry[]> {
     return this.activeSession().source.playlistEntries(playlistId);
+  }
+
+  /** Edit one of the active kid's playlists, with their own token (PLAN Phase 4). */
+  async editPlaylist(e: PlaylistEdit): Promise<PlaylistEditResult> {
+    const { source } = this.activeSession();
+    switch (e.op) {
+      case 'create': {
+        const playlistId = await source.createPlaylist(e.name, [...new Set(e.trackIds)]);
+        const entries = await source.playlistEntries(playlistId);
+        return { playlistId, entries, added: entries.length };
+      }
+      case 'rename':
+        await source.renamePlaylist(e.playlistId, e.name);
+        break;
+      case 'delete':
+        await source.deletePlaylist(e.playlistId);
+        return { playlistId: e.playlistId, entries: null };
+      case 'add': {
+        const added = await source.addToPlaylist(e.playlistId, e.trackIds);
+        return {
+          playlistId: e.playlistId,
+          entries: await source.playlistEntries(e.playlistId),
+          added: added.length,
+        };
+      }
+      case 'remove':
+        await source.removeFromPlaylist(e.playlistId, e.entryIds);
+        break;
+      case 'move':
+        await source.movePlaylistEntry(e.playlistId, e.entryId, e.newIndex);
+        break;
+    }
+    return { playlistId: e.playlistId, entries: await source.playlistEntries(e.playlistId) };
   }
 
   search(term: string): Promise<SearchResults> {

@@ -166,6 +166,9 @@ export interface TuneLoaderApi {
   cancelSync(): Promise<Result<null>>;
   onSyncEvent(listener: (event: SyncEvent) => void): () => void;
 
+  /** Make or change one of the kid's own playlists on the server (PLAN Phase 4). */
+  editPlaylist(edit: PlaylistEdit): Promise<Result<PlaylistEditResult>>;
+
   library(): Promise<Result<LibraryView>>;
   refreshLibrary(): Promise<Result<LibraryView>>;
   albumTracks(albumId: string): Promise<Result<{ tracks: Track[]; fromCache: boolean }>>;
@@ -202,6 +205,22 @@ export interface CardContentsView {
   pendingFreeBytes: number;
   /** The last load stopped part-way (app closed or card pulled): offer to finish it. */
   interrupted: boolean;
+}
+
+export type PlaylistEdit =
+  | { op: 'create'; name: string; trackIds: string[] }
+  | { op: 'rename'; playlistId: string; name: string }
+  | { op: 'delete'; playlistId: string }
+  | { op: 'add'; playlistId: string; trackIds: string[] }
+  | { op: 'remove'; playlistId: string; entryIds: string[] }
+  | { op: 'move'; playlistId: string; entryId: string; newIndex: number };
+
+export interface PlaylistEditResult {
+  playlistId: string;
+  /** The playlist after the edit; null once deleted. */
+  entries: PlaylistEntry[] | null;
+  /** For add/create: how many songs were new (songs already there are skipped). */
+  added?: number;
 }
 
 /** A folder (or loose file) on the card that Tune Loader didn't write (PLAN Q12). */
@@ -278,6 +297,7 @@ export const IpcChannels = {
   cardContents: 'card:contents',
   setSelection: 'card:select-item',
   otherStuff: 'card:other-stuff',
+  editPlaylist: 'library:edit-playlist',
   setOtherRemoval: 'card:other-removal',
   startSync: 'sync:start',
   cancelSync: 'sync:cancel',

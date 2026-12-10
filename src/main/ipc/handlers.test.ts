@@ -29,6 +29,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     refreshLibrary: vi.fn(),
     albumTracks: vi.fn(),
     playlistEntries: vi.fn(),
+    editPlaylist: vi.fn(async () => ({ playlistId: 'p', entries: [] })),
     search: vi.fn(async () => ({ artists: [], albums: [], tracks: [] })),
     cards: vi.fn(() => []),
     selectCard: vi.fn(async () => null),
@@ -63,6 +64,43 @@ describe('ipc handlers', () => {
     expect(await invoke(IpcChannels.ping, 'hello')).toBe('pong: hello');
     expect(() => ping(42)).toThrow(TypeError);
     expect(() => ping('x'.repeat(201))).toThrow(TypeError);
+  });
+
+  it('validates playlist edits', async () => {
+    const { ipc, invoke } = fakeIpc();
+    const d = deps();
+    registerIpcHandlers(ipc, d);
+    const bad = { ok: false, error: { code: 'invalid-input' } };
+    expect(
+      await invoke(IpcChannels.editPlaylist, { op: 'create', name: '  ', trackIds: [] }),
+    ).toMatchObject(bad);
+    expect(
+      await invoke(IpcChannels.editPlaylist, { op: 'explode', playlistId: 'p' }),
+    ).toMatchObject(bad);
+    expect(
+      await invoke(IpcChannels.editPlaylist, { op: 'add', playlistId: 'p', trackIds: [] }),
+    ).toMatchObject(bad);
+    expect(
+      await invoke(IpcChannels.editPlaylist, {
+        op: 'move',
+        playlistId: 'p',
+        entryId: 'e',
+        newIndex: -1,
+      }),
+    ).toMatchObject(bad);
+    expect(d.services.editPlaylist).not.toHaveBeenCalled();
+    expect(
+      await invoke(IpcChannels.editPlaylist, {
+        op: 'create',
+        name: ' Road Trip ',
+        trackIds: ['t1'],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(d.services.editPlaylist).toHaveBeenCalledWith({
+      op: 'create',
+      name: 'Road Trip',
+      trackIds: ['t1'],
+    });
   });
 
   it('wraps service results and validates input', async () => {
