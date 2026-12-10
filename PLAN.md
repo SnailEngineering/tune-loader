@@ -23,6 +23,7 @@ You can reply "go with defaults", or override any item by its number.
 4. **What formats are the ripped files?** (FLAC, MP3, AAC/M4A, a mix?)
    *Why:* This decides how much transcoding happens.
    *Default:* Assume a mix with mostly FLAC. Anything not MP3 gets transcoded to MP3.
+   **ℹ️ Partial answer (2026-12-09):** Rips are clean and **tagged with MusicBrainz Picard**. That means reliable album artist, track/disc numbers, release dates and **MusicBrainz IDs** (Jellyfin exposes them in `ProviderIds`: `MusicBrainzAlbum`, `MusicBrainzReleaseGroup`, `MusicBrainzAlbumArtist`, `MusicBrainzTrack`). Plan changes: request `ProviderIds` in every `/Items` call; store MBIDs in the card manifest next to Jellyfin item IDs; use MBIDs as the primary key for relinking after a server re-scan; trust source tags (light cleanup only) when rewriting ID3v2.3. Exact file formats still to confirm, but the default above covers any mix.
 
 5. **Transcode target and quality?**
    *Why:* Old players reliably play MP3 and often choke on AAC/OGG/FLAC or high sample rates. VBR sometimes shows the wrong duration or breaks seeking on cheap players.
@@ -497,7 +498,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 | Windows eject unreliable | Kid pulls the card before the flush | fsync per file plus a final flush, so pulling after "Done" is safe even if eject fails. The message stays friendly |
 | Windows PowerShell polling cost | CPU spikes, slow detection | 5 s interval, re-poll on focus, one persistent PowerShell child process reading commands from stdin (optimization) |
 | Unsigned builds scare parents or get blocked | Install friction | Clear install docs per OS, and optional signing later |
-| Library changes on the server (album re-ripped, IDs change) | Orphaned files on cards | Re-identify by itemId first. If an itemId is gone, keep the files and mark the selection "missing on server". The kid can still remove it. Parent mode offers "relink" (match by album name and artist) |
+| Library changes on the server (album re-ripped, IDs change) | Orphaned files on cards | Re-identify by itemId first. If an itemId is gone, keep the files and mark the selection "missing on server". The kid can still remove it. Relink automatically by **MusicBrainz release ID** (rips are Picard-tagged, Q4), falling back to album name + artist in parent mode |
 | Kid frustration (full card, offline server) | Bad experience | Always explain *what to do next*, with undo everywhere and no dead ends |
 
 ---
@@ -611,7 +612,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **"Sort my card" tool** (FATSort-style: rewrite directory order for existing folders). *Done when:* a card with scrambled order plays correctly after the tool runs.
 - [ ] **Per-track picking UX** (select single songs). *Done when:* a kid can put 3 songs from an album on the card and the meter is accurate.
 - [ ] **"Favorites" shelf** using Jellyfin favorites (`IsFavorite` filter) per kid user. *Done when:* favorites marked in Jellyfin show as a shelf.
-- [ ] **Relink missing items** after a server re-scan (match by album and artist name). *Done when:* the re-ripped fixture album is relinked without re-copying unchanged files.
+- [ ] **Relink missing items** after a server re-scan: match by MusicBrainz release/track IDs first, then by album and artist name. *Done when:* the re-ripped fixture album is relinked without re-copying unchanged files.
 - [ ] **Persistent PowerShell worker on Windows** for cheaper polling. *Done when:* idle CPU drops measurably and detection latency is at most 2 s.
 - [ ] **Second language** (for example German). *Done when:* the whole kid UI and the wizard are translated.
 - [ ] **Kiosk mode** (fullscreen, no window controls, quit via parent PIN) for a dedicated family Pi. *Done when:* a kid can't leave the app without the PIN.
