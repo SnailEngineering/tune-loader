@@ -17,19 +17,30 @@ export interface Launched {
 
 /** Launch the built app with a throwaway userData dir and optional fake card dirs. */
 export async function launch(
-  opts: { userData?: string; keep?: boolean; fakeCards?: string[] } = {},
+  opts: {
+    userData?: string;
+    keep?: boolean;
+    fakeCards?: string[];
+    /** Use the OS adapter with disk images allowed (macOS hdiutil tests). */
+    realDevices?: boolean;
+  } = {},
 ): Promise<Launched> {
   const userData = opts.userData ?? mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
-  const app = await electron.launch({
-    args: ['.'],
-    env: {
-      ...process.env,
-      ELECTRON_RENDERER_URL: '',
-      TUNE_LOADER_USER_DATA: userData,
-      // Always use fake devices in E2E so a real card in the machine never matters.
-      OFFLINE_SYNCER_FAKE_DEVICES: (opts.fakeCards ?? [join(userData, 'no-such-card')]).join(':'),
-    },
-  });
+  const env: Record<string, string> = {
+    ...(process.env as Record<string, string>),
+    ELECTRON_RENDERER_URL: '',
+    TUNE_LOADER_USER_DATA: userData,
+  };
+  if (opts.realDevices) {
+    delete env['OFFLINE_SYNCER_FAKE_DEVICES'];
+    env['TUNE_LOADER_ALLOW_DISK_IMAGES'] = '1';
+  } else {
+    // Fake devices by default so a real card in the machine never matters.
+    env['OFFLINE_SYNCER_FAKE_DEVICES'] = (opts.fakeCards ?? [join(userData, 'no-such-card')]).join(
+      ':',
+    );
+  }
+  const app = await electron.launch({ args: ['.'], env });
   const page = await app.firstWindow();
   return {
     app,
