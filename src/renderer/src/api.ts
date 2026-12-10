@@ -19,6 +19,7 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   'no-profile': 'Pick a kid first.',
   'invalid-input': 'Please check what you typed.',
   'card-busy': 'The card is still busy. Wait a moment and try again.',
+  'card-full': "That won't fit on the card.",
   internal: 'Something went wrong. Details are in the log.',
 };
 
@@ -28,6 +29,7 @@ const KID_TEXT: Partial<Record<ErrorCode, string>> = {
   timeout: 'The music computer is slow. Try again!',
   unauthorized: 'Ask a grown-up to sign you in again.',
   'card-busy': 'Wait a sec… try again!',
+  'card-full': "That won't fit on your card! Take something off first.",
 };
 
 export function parentMessage(e: AppError): string {

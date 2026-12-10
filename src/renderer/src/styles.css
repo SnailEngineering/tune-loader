@@ -386,6 +386,15 @@ legend {
 }
 .meter {
   margin: 0.5rem 0;
+  display: flex;
+}
+.meter__bar--coming {
+  opacity: 0.45;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 6px,
+    rgb(255 255 255 / 0.5) 6px 12px
+  );
 }
 .progress__bar,
 .meter__bar {

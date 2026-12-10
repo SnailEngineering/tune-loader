@@ -18,7 +18,7 @@ import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
-import { SyncBusyError, type SyncController } from './syncController';
+import { CardFullError, SyncBusyError, type SyncController } from './syncController';
 import type { DeviceProvider } from '../devices/types';
 import { EjectError } from '../devices/types';
 import {
@@ -336,9 +336,12 @@ export class AppServices {
     const server = this.deps.settings.get().server;
     if (!server) fail('no-server', 'No server configured yet');
     try {
-      return await this.syncer().setSelection(this.activeCard(), server.id, input);
+      const card = this.activeCard();
+      const source = input.on ? this.activeSession().source : undefined;
+      return await this.syncer().setSelection(card, server.id, input, source);
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
+      if (err instanceof CardFullError) fail('card-full', err.message);
       throw err;
     }
   }

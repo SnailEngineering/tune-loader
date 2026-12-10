@@ -32,7 +32,11 @@ protocol.registerSchemesAsPrivileged([
 
 /** Fake cards (dev/tests) win; otherwise the OS adapter. Linux/Windows adapters come next. */
 function deviceProvider(): DeviceProvider {
-  const fake = FakeDeviceProvider.fromEnv(process.env['OFFLINE_SYNCER_FAKE_DEVICES'], delimiter);
+  const fake = FakeDeviceProvider.fromEnv(
+    process.env['OFFLINE_SYNCER_FAKE_DEVICES'],
+    delimiter,
+    process.env['OFFLINE_SYNCER_FAKE_CAPACITY'],
+  );
   if (fake) return fake;
   if (process.platform === 'darwin') return new MacDeviceProvider();
   return { name: 'none', list: async () => [], eject: async () => {} };

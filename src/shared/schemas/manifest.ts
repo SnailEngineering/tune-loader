@@ -41,6 +41,8 @@ export const ManifestSelection = z.object({
   unavailableSince: IsoDate.optional(),
   /** The kid took it off; its files go at the next sync, then the selection is dropped. */
   remove: z.boolean().optional(),
+  /** Estimated bytes it adds, worked out when picked (for the pick-time space check). */
+  estimatedBytes: z.number().int().nonnegative().optional(),
 });
 export type ManifestSelection = z.infer<typeof ManifestSelection>;
 

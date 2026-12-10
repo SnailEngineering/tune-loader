@@ -12,6 +12,7 @@ import type {
 import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
 import type { ContentSource } from '../sources/contentSource';
+import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
 import { preset } from '../sync/presets';
 
@@ -24,6 +25,14 @@ export class SyncBusyError extends Error {
   constructor() {
     super('A sync is running on this card');
     this.name = 'SyncBusyError';
+  }
+}
+
+/** The pick would not fit on the card (PLAN §4.2: impossible to add past capacity). */
+export class CardFullError extends Error {
+  constructor(readonly shortBy: number) {
+    super(`That would not fit on the card (${shortBy} bytes over)`);
+    this.name = 'CardFullError';
   }
 }
 
@@ -74,6 +83,43 @@ export class SyncController {
     return read.manifest;
   }
 
+  private async space(card: CardView): Promise<{ freeBytes: number; cluster: number }> {
+    const fs = await statfs(card.mountPoint).catch(() => null);
+    return fs
+      ? {
+          freeBytes: Math.min(Number(fs.bavail) * Number(fs.bsize), card.sizeBytes),
+          cluster: Number(fs.bsize) || 32768,
+        }
+      : { freeBytes: card.freeBytes, cluster: 32768 };
+  }
+
+  /** Estimated bytes a new pick adds; refuses with CardFullError if it won't fit. */
+  private async budget(
+    card: CardView,
+    manifest: CardManifest,
+    source: ContentSource,
+    input: SelectionInput,
+  ): Promise<number> {
+    const tracks =
+      input.type === 'MusicAlbum'
+        ? await source.albumTracks(input.id)
+        : (await source.playlistEntries(input.id)).map((e) => e.track);
+    const space = await this.space(card);
+    const player = this.deps.player();
+    const bytes = selectionBytes(tracks, manifest, {
+      preset: preset(manifest.layout.preset),
+      bitrate: player.bitrate,
+      cluster: space.cluster,
+    });
+    const pending = pendingBytes(manifest);
+    const over = overBy(
+      { adding: pending.adding + bytes, freeing: pending.freeing },
+      { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
+    );
+    if (over > 0) throw new CardFullError(over);
+    return bytes;
+  }
+
   async contents(card: CardView, m?: CardManifest): Promise<CardContentsView> {
     const manifest = m ?? (await this.manifest(card));
     const counts = new Map<string, number>();
@@ -86,7 +132,8 @@ export class SyncController {
       const pending = s.remove ? 'remove' : !unavailable && filesOnCard === 0 ? 'add' : null;
       return { key, type: s.type, id: s.id, name: s.name, filesOnCard, pending, unavailable };
     });
-    const fs = await statfs(card.mountPoint).catch(() => null);
+    const space = await this.space(card);
+    const pending = pendingBytes(manifest);
     const lastWrite = manifest.files.reduce<string | null>(
       (a, f) => (!a || f.writtenAt > a ? f.writtenAt : a),
       null,
@@ -96,10 +143,10 @@ export class SyncController {
       volumeId: card.volumeId,
       selections,
       ourBytes: manifest.files.reduce((n, f) => n + f.size, 0),
-      freeBytes: fs
-        ? Math.min(Number(fs.bavail) * Number(fs.bsize), card.sizeBytes)
-        : card.freeBytes,
+      freeBytes: space.freeBytes,
       sizeBytes: card.sizeBytes,
+      pendingAddBytes: pending.adding,
+      pendingFreeBytes: pending.freeing,
       pendingChanges: selections.filter((s) => s.pending).length,
       lastSyncAt: lastWrite,
       interrupted: !!manifest.inProgress,
@@ -110,6 +157,7 @@ export class SyncController {
     card: CardView,
     serverId: string,
     input: SelectionInput,
+    source?: ContentSource,
   ): Promise<CardContentsView> {
     if (this.isRunning(card.volumeId)) throw new SyncBusyError();
     const manifest = await this.manifest(card);
@@ -118,6 +166,16 @@ export class SyncController {
     const existing = manifest.selections.find((s) => selectionKey(s) === key);
     let selections = manifest.selections;
     if (input.on) {
+      let estimatedBytes: number | undefined;
+      if (!existing && source) {
+        try {
+          estimatedBytes = await this.budget(card, manifest, source, input);
+        } catch (err) {
+          if (err instanceof CardFullError) throw err;
+          // Can't size it right now (server hiccup): allow the pick; the sync re-checks space.
+          this.deps.log('warn', `could not size ${input.type} ${input.id}: ${String(err)}`);
+        }
+      }
       selections = existing
         ? selections.map((s) => (s === existing ? { ...s, remove: undefined } : s))
         : [
@@ -129,6 +187,7 @@ export class SyncController {
               id: input.id,
               name: input.name.slice(0, 200),
               addedAt: new Date().toISOString(),
+              estimatedBytes,
             },
           ];
     } else if (existing) {

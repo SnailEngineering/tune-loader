@@ -18,13 +18,18 @@ export class FakeDeviceProvider implements DeviceProvider {
     private readonly capacityBytes = 32 * 1024 ** 3,
   ) {}
 
-  static fromEnv(value: string | undefined, delimiter: string): FakeDeviceProvider | null {
+  static fromEnv(
+    value: string | undefined,
+    delimiter: string,
+    capacity?: string,
+  ): FakeDeviceProvider | null {
     if (!value) return null;
     return new FakeDeviceProvider(
       value
         .split(delimiter)
         .filter(Boolean)
         .map((d) => resolve(d)),
+      Number(capacity) || undefined,
     );
   }
 

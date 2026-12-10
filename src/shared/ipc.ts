@@ -37,6 +37,7 @@ export type ErrorCode =
   | 'no-profile'
   | 'invalid-input'
   | 'card-busy'
+  | 'card-full'
   | 'internal';
 
 export interface AppError {
@@ -190,6 +191,9 @@ export interface CardContentsView {
   sizeBytes: number;
   pendingChanges: number;
   lastSyncAt: string | null;
+  /** Estimated bytes the next load adds, and bytes it frees by taking things off. */
+  pendingAddBytes: number;
+  pendingFreeBytes: number;
   /** The last load stopped part-way (app closed or card pulled): offer to finish it. */
   interrupted: boolean;
 }

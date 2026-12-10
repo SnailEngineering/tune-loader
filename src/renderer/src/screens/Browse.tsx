@@ -482,7 +482,11 @@ function MyCard({ library }: { library: LibraryView }) {
     ...library.playlists.map((p) => [p.id, p.imageTag] as const),
   ]);
   const used = contents.sizeBytes - contents.freeBytes;
-  const pct = contents.sizeBytes ? Math.round((used / contents.sizeBytes) * 100) : 0;
+  const share = (n: number) =>
+    contents.sizeBytes ? Math.max(0, Math.min(100, (n / contents.sizeBytes) * 100)) : 0;
+  const staying = share(used - contents.pendingFreeBytes);
+  const coming = Math.min(100 - staying, share(contents.pendingAddBytes));
+  const pct = Math.round(staying + coming);
   const toggle = (s: CardSelectionView, on: boolean) =>
     void card.toggle({
       type: s.type === 'Playlist' ? 'Playlist' : 'MusicAlbum',
@@ -493,10 +497,12 @@ function MyCard({ library }: { library: LibraryView }) {
   return (
     <div className="mycard">
       <div className="meter" aria-label={`Card ${pct}% full`}>
-        <div className="meter__bar" style={{ width: `${pct}%` }} />
+        <div className="meter__bar" style={{ width: `${staying}%` }} />
+        <div className="meter__bar meter__bar--coming" style={{ width: `${coming}%` }} />
       </div>
       <p className="muted">
         {gigabytes(used)} used · {gigabytes(contents.freeBytes)} free
+        {contents.pendingAddBytes > 0 && ` · about ${gigabytes(contents.pendingAddBytes)} coming`}
       </p>
       {contents.pendingChanges > 0 && (
         <button className="button button--go" onClick={() => void card.startSync()}>

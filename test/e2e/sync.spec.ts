@@ -50,3 +50,26 @@ test('kid puts an album on the card, loads it, then takes it off again', async (
     await close();
   }
 });
+
+test("a kid can't pick more than fits on the card", async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const card = join(userData, 'fake-card');
+  // 65 MB card: the 64 MB safety margin leaves about 1 MB, less than any album.
+  const { page, close } = await launch({
+    userData,
+    fakeCards: [card],
+    env: { OFFLINE_SYNCER_FAKE_CAPACITY: String(65 * 1024 * 1024) },
+  });
+  try {
+    await setUpKids(page, creds!);
+    mkdirSync(card);
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await expect(page.getByRole('alert')).toHaveText(/won't fit on your card/);
+    await expect(page.getByRole('button', { name: '➕ Put on my card' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Load my card/ })).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});

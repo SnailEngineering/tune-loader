@@ -643,7 +643,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Whose card? claim flow.** *Done when:* claiming writes the owner to the manifest and the greeting uses the owner's color and name.
 - [ ] **Basket ("My card" panel)** with add/remove, undo and badges on tiles. *Done when:* every action is undoable and the state survives an app restart (persisted per cardId in `userData`).
 - [ ] **"What's on my card" view** with "My music" and "Other stuff on my card" shelves and Take-off toggles (§4.2 step 5a). *Done when:* on a fake card with foreign files, a kid can find and stage removal of a foreign album and a loose file, undo one, sync, and see only the other removed.
-- [ ] **Space meter** with segments, friendly labels and full-card shake. *Done when:* it's impossible to add past capacity and the meter matches the estimator.
+- [ ] **Space meter** with segments, friendly labels and full-card shake. *Done when:* it's impossible to add past capacity and the meter matches the estimator. *Progress (2026-12-10):* picks that don't fit are refused (estimate stored per selection, `sync/budget.ts`); the meter shows on-card and coming segments. Still to do: the shake and friendlier labels.
 - [ ] **Syncing screen** with flying covers, progress bar and "don't remove" banner. *Done when:* progress moves smoothly and is accurate within 5% by bytes.
 - [x] **"Put the card back" screen** with automatic resume. *Done when:* the E2E removal test passes through the real UI.
 - [ ] **Done and eject screens.** *Done when:* the full kid flow works with only mouse or touch and no text input.
