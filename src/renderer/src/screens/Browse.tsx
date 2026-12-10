@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type {
   CardSelectionView,
   CardView,
@@ -11,6 +11,7 @@ import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '..
 import { Cover } from '../components/Cover';
 import { CardProvider, useCard } from '../cardContext';
 import { gigabytes } from './Cards';
+import { AddToPlaylist, NewPlaylist, PlaylistEditor } from './Playlists';
 import { SyncProgress, SyncResult } from './SyncScreen';
 
 type Tab = 'new' | 'albums' | 'artists' | 'playlists' | 'search' | 'mycard';
@@ -141,7 +142,16 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
       )}
       <section className="content">
         {!library && !error && <p className="muted">Loading music…</p>}
-        {library && <ViewBody view={view} library={library} setView={setView} />}
+        {library && (
+          <ViewBody
+            view={view}
+            library={library}
+            setView={setView}
+            onLibraryChanged={() =>
+              void api.refreshLibrary().then((r) => r.ok && setLibrary(r.value))
+            }
+          />
+        )}
       </section>
     </div>
   );
@@ -151,21 +161,31 @@ function ViewBody({
   view,
   library,
   setView,
+  onLibraryChanged,
 }: {
   view: View;
   library: LibraryView;
   setView: (v: View) => void;
+  onLibraryChanged: () => void;
 }) {
   const openAlbum = (album: AlbumSummary) => setView({ kind: 'album', album, from: view });
   switch (view.kind) {
     case 'album':
-      return <AlbumPage album={view.album} onBack={() => setView(view.from)} />;
+      return (
+        <AlbumPage
+          album={view.album}
+          library={library}
+          onLibraryChanged={onLibraryChanged}
+          onBack={() => setView(view.from)}
+        />
+      );
     case 'playlist':
       return (
         <PlaylistPage
           playlistId={view.playlistId}
           name={view.name}
           onBack={() => setView(view.from)}
+          onLibraryChanged={onLibraryChanged}
         />
       );
     case 'artist': {
@@ -211,34 +231,67 @@ function ViewBody({
             </div>
           );
         case 'playlists':
-          return library.playlists.length ? (
-            <div className="grid">
-              {library.playlists.map((p) => (
-                <button
-                  key={p.id}
-                  className="tile"
-                  onClick={() =>
-                    setView({ kind: 'playlist', playlistId: p.id, name: p.name, from: view })
-                  }
-                >
-                  <OnCardBadge id={p.id} />
-                  <Cover id={p.id} tag={p.imageTag} label={p.name} />
-                  <span className="tile__title">{p.name}</span>
-                  {p.trackCount !== undefined && (
-                    <span className="tile__sub">{p.trackCount} songs</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">No playlists yet.</p>
+          return (
+            <PlaylistsTab
+              onCreated={(playlistId, name) => {
+                onLibraryChanged();
+                setView({ kind: 'playlist', playlistId, name, from: view });
+              }}
+            >
+              {library.playlists.length ? (
+                <div className="grid">
+                  {library.playlists.map((p) => (
+                    <button
+                      key={p.id}
+                      className="tile"
+                      onClick={() =>
+                        setView({ kind: 'playlist', playlistId: p.id, name: p.name, from: view })
+                      }
+                    >
+                      <OnCardBadge id={p.id} />
+                      <Cover id={p.id} tag={p.imageTag} label={p.name} />
+                      <span className="tile__title">{p.name}</span>
+                      {p.trackCount !== undefined && (
+                        <span className="tile__sub">{p.trackCount} songs</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">No playlists yet. Make one!</p>
+              )}
+            </PlaylistsTab>
           );
         case 'search':
-          return <SearchView onOpen={openAlbum} />;
+          return (
+            <SearchView onOpen={openAlbum} library={library} onLibraryChanged={onLibraryChanged} />
+          );
         case 'mycard':
           return <MyCard library={library} />;
       }
   }
+}
+
+function PlaylistsTab({
+  children,
+  onCreated,
+}: {
+  children: ReactNode;
+  onCreated: (playlistId: string, name: string) => void;
+}) {
+  const [making, setMaking] = useState(false);
+  return (
+    <>
+      {making ? (
+        <NewPlaylist onCreated={onCreated} onCancel={() => setMaking(false)} />
+      ) : (
+        <button className="button button--go" onClick={() => setMaking(true)}>
+          ➕ New playlist
+        </button>
+      )}
+      {children}
+    </>
+  );
 }
 
 function AlbumGrid({
@@ -271,7 +324,7 @@ function BackButton({ onBack }: { onBack: () => void }) {
   );
 }
 
-function TrackList({ tracks }: { tracks: Track[] }) {
+function TrackList({ tracks, extra }: { tracks: Track[]; extra?: (t: Track) => ReactNode }) {
   const multiDisc = new Set(tracks.map((t) => t.discNumber ?? 1)).size > 1;
   return (
     <ol className="tracks">
@@ -284,13 +337,24 @@ function TrackList({ tracks }: { tracks: Track[] }) {
           <span className="track__title">{t.name}</span>
           <span className="track__artist muted">{t.artists.join(', ')}</span>
           <span className="track__time muted">{formatDuration(t.durationMs)}</span>
+          {extra && <span className="track__tools">{extra(t)}</span>}
         </li>
       ))}
     </ol>
   );
 }
 
-function AlbumPage({ album, onBack }: { album: AlbumSummary; onBack: () => void }) {
+function AlbumPage({
+  album,
+  library,
+  onLibraryChanged,
+  onBack,
+}: {
+  album: AlbumSummary;
+  library: LibraryView;
+  onLibraryChanged: () => void;
+  onBack: () => void;
+}) {
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -312,24 +376,50 @@ function AlbumPage({ album, onBack }: { album: AlbumSummary; onBack: () => void 
           <p>{album.albumArtist}</p>
           {album.year && <p className="muted">{album.year}</p>}
           <PutOnCard type="MusicAlbum" id={album.id} name={album.name} />
+          {tracks && (
+            <AddToPlaylist
+              trackIds={tracks.map((t) => t.id)}
+              library={library}
+              onChanged={onLibraryChanged}
+            />
+          )}
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      {tracks ? <TrackList tracks={tracks} /> : !error && <p className="muted">Loading songs…</p>}
+      {tracks ? (
+        <TrackList
+          tracks={tracks}
+          extra={(t) => (
+            <AddToPlaylist
+              trackIds={[t.id]}
+              library={library}
+              label="＋🎶"
+              ariaLabel={`Add ${t.name} to a playlist`}
+              small
+              onChanged={onLibraryChanged}
+            />
+          )}
+        />
+      ) : (
+        !error && <p className="muted">Loading songs…</p>
+      )}
     </div>
   );
 }
 
 function PlaylistPage({
   playlistId,
-  name,
+  name: initialName,
   onBack,
+  onLibraryChanged,
 }: {
   playlistId: string;
   name: string;
   onBack: () => void;
+  onLibraryChanged: () => void;
 }) {
   const [entries, setEntries] = useState<PlaylistEntry[] | null>(null);
+  const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     unwrap(api.playlistEntries(playlistId))
@@ -339,15 +429,38 @@ function PlaylistPage({
   return (
     <div>
       <BackButton onBack={onBack} />
-      <h2>{name}</h2>
+      <h2>📜 {name}</h2>
       <PutOnCard type="Playlist" id={playlistId} name={name} />
       {error && <p className="error">{error}</p>}
-      {entries && <TrackList tracks={entries.map((e) => e.track)} />}
+      {entries && (
+        <PlaylistEditor
+          playlistId={playlistId}
+          name={name}
+          entries={entries}
+          setEntries={setEntries}
+          onRenamed={(n) => {
+            setName(n);
+            onLibraryChanged();
+          }}
+          onDeleted={() => {
+            onLibraryChanged();
+            onBack();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function SearchView({ onOpen }: { onOpen: (a: AlbumSummary) => void }) {
+function SearchView({
+  onOpen,
+  library,
+  onLibraryChanged,
+}: {
+  onOpen: (a: AlbumSummary) => void;
+  library: LibraryView;
+  onLibraryChanged: () => void;
+}) {
   const [term, setTerm] = useState('');
   const [found, setFound] = useState<{
     q: string;
@@ -416,7 +529,19 @@ function SearchView({ onOpen }: { onOpen: (a: AlbumSummary) => void }) {
       {results && results.tracks.length > 0 && (
         <>
           <h3>Songs</h3>
-          <TrackList tracks={results.tracks} />
+          <TrackList
+            tracks={results.tracks}
+            extra={(t) => (
+              <AddToPlaylist
+                trackIds={[t.id]}
+                library={library}
+                label="＋🎶"
+                ariaLabel={`Add ${t.name} to a playlist`}
+                small
+                onChanged={onLibraryChanged}
+              />
+            )}
+          />
         </>
       )}
     </div>

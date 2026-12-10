@@ -1,0 +1,385 @@
+import { useState } from 'react';
+import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc';
+import type { PlaylistEntry } from '@shared/library';
+import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
+
+/**
+ * The kid-friendly playlist maker (PLAN §4.2 step 5b): make a playlist, add songs from albums
+ * and search, reorder with big ▲▼ buttons, take songs out, rename, undo. Edits go straight to
+ * the kid's Jellyfin account; "Load my card" then copies the playlist like an album.
+ */
+
+export const NAME_IDEAS = [
+  '🚗 Road Trip',
+  '🌙 Bedtime',
+  '💃 Dance Party',
+  '⭐ My Favorites',
+  '🏃 Run Around',
+  '☀️ Good Morning',
+];
+
+const message = (err: unknown) => (isAppError(err) ? kidMessage(err) : String(err));
+
+async function edit(e: PlaylistEdit): Promise<PlaylistEditResult> {
+  return unwrap(api.editPlaylist(e));
+}
+
+/** "New playlist" with name ideas; calls back with the new playlist. */
+export function NewPlaylist({
+  trackIds = [],
+  onCreated,
+  onCancel,
+}: {
+  trackIds?: string[];
+  onCreated: (playlistId: string, name: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const create = async (n: string) => {
+    const trimmed = n.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    try {
+      const r = await edit({ op: 'create', name: trimmed, trackIds });
+      onCreated(r.playlistId, trimmed);
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="newplaylist" role="dialog" aria-label="New playlist">
+      <h3>Name your playlist</h3>
+      <div className="chips">
+        {NAME_IDEAS.map((idea) => (
+          <button key={idea} className="chip" disabled={busy} onClick={() => void create(idea)}>
+            {idea}
+          </button>
+        ))}
+      </div>
+      <form
+        className="newplaylist__form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create(name);
+        }}
+      >
+        <input
+          className="search"
+          value={name}
+          maxLength={100}
+          placeholder="Or type a name…"
+          aria-label="Playlist name"
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button className="button button--go" disabled={busy || !name.trim()}>
+          Make it!
+        </button>
+        <button type="button" className="button button--ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </form>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/** "🎶 Add to a playlist": pick one of the kid's playlists, or make a new one. */
+export function AddToPlaylist({
+  trackIds,
+  library,
+  label = '🎶 Add to a playlist',
+  ariaLabel,
+  small = false,
+  onChanged,
+}: {
+  trackIds: string[];
+  library: LibraryView;
+  label?: string;
+  /** Accessible name when the visible label is just an icon. */
+  ariaLabel?: string;
+  small?: boolean;
+  onChanged: () => void;
+}) {
+  const [open, setOpen] = useState<'closed' | 'pick' | 'new'>('closed');
+  const [note, setNote] = useState<string | null>(null);
+  const add = async (playlistId: string, name: string) => {
+    try {
+      const r = await edit({ op: 'add', playlistId, trackIds });
+      const n = r.added ?? 0;
+      setNote(
+        n === 0
+          ? `Already in ${name}!`
+          : `Added ${n === 1 ? 'a song' : `${n} songs`} to ${name} 🎉`,
+      );
+      onChanged();
+    } catch (err) {
+      setNote(message(err));
+    }
+    setOpen('closed');
+  };
+  return (
+    <span className="addtoplaylist">
+      <button
+        className={`button button--ghost ${small ? 'button--small' : ''}`}
+        aria-expanded={open !== 'closed'}
+        aria-label={ariaLabel}
+        onClick={() => {
+          setNote(null);
+          setOpen(open === 'closed' ? 'pick' : 'closed');
+        }}
+      >
+        {label}
+      </button>
+      {note && (
+        <span className="muted" role="status">
+          {note}
+        </span>
+      )}
+      {open === 'pick' && (
+        <div className="popover" role="menu" aria-label="Pick a playlist">
+          {library.playlists.map((p) => (
+            <button
+              key={p.id}
+              role="menuitem"
+              className="popover__item"
+              onClick={() => void add(p.id, p.name)}
+            >
+              📜 {p.name}
+            </button>
+          ))}
+          <button role="menuitem" className="popover__item" onClick={() => setOpen('new')}>
+            ➕ New playlist…
+          </button>
+        </div>
+      )}
+      {open === 'new' && (
+        <NewPlaylist
+          trackIds={trackIds}
+          onCancel={() => setOpen('closed')}
+          onCreated={(_, name) => {
+            setNote(`Made ${name} 🎉`);
+            setOpen('closed');
+            onChanged();
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
+type Undo = { label: string; run: () => Promise<PlaylistEditResult> };
+
+/** Reorder, remove, rename and delete one playlist, with one step of undo. */
+export function PlaylistEditor({
+  playlistId,
+  name,
+  entries,
+  setEntries,
+  onRenamed,
+  onDeleted,
+}: {
+  playlistId: string;
+  name: string;
+  entries: PlaylistEntry[];
+  setEntries: (e: PlaylistEntry[]) => void;
+  onRenamed: (name: string) => void;
+  onDeleted: () => void;
+}) {
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const apply = async (e: PlaylistEdit, next: Undo | null) => {
+    setBusy(true);
+    try {
+      const r = await edit(e);
+      if (r.entries) setEntries(r.entries);
+      setUndo(next);
+      setError(null);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const move = (from: number, to: number) => {
+    const entry = entries[from]!;
+    void apply(
+      { op: 'move', playlistId, entryId: entry.entryId, newIndex: to },
+      {
+        label: `moving ${entry.track.name}`,
+        run: () => edit({ op: 'move', playlistId, entryId: entry.entryId, newIndex: from }),
+      },
+    );
+  };
+
+  const remove = (index: number) => {
+    const entry = entries[index]!;
+    void apply(
+      { op: 'remove', playlistId, entryIds: [entry.entryId] },
+      {
+        label: `taking out ${entry.track.name}`,
+        run: async () => {
+          const added = await edit({ op: 'add', playlistId, trackIds: [entry.track.id] });
+          const back = added.entries?.find((x) => x.track.id === entry.track.id);
+          return back
+            ? edit({ op: 'move', playlistId, entryId: back.entryId, newIndex: index })
+            : added;
+        },
+      },
+    );
+  };
+
+  const total = entries.reduce((n, e) => n + e.track.durationMs, 0);
+
+  return (
+    <div className="playlisteditor">
+      <div className="playlisteditor__bar">
+        {renaming !== null ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = renaming.trim();
+              if (!n) return;
+              const old = name;
+              void apply(
+                { op: 'rename', playlistId, name: n },
+                {
+                  label: 'the new name',
+                  run: async () => {
+                    const r = await edit({ op: 'rename', playlistId, name: old });
+                    onRenamed(old);
+                    return r;
+                  },
+                },
+              ).then(() => onRenamed(n));
+              setRenaming(null);
+            }}
+          >
+            <input
+              className="search"
+              value={renaming}
+              maxLength={100}
+              aria-label="New name"
+              autoFocus
+              onChange={(e) => setRenaming(e.target.value)}
+            />
+            <button className="button button--go button--small">Save</button>
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => setRenaming(null)}
+            >
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <button className="button button--ghost button--small" onClick={() => setRenaming(name)}>
+            ✏️ Rename
+          </button>
+        )}
+        {undo && (
+          <button
+            className="button button--ghost button--small"
+            disabled={busy}
+            onClick={() => {
+              const u = undo;
+              setUndo(null);
+              setBusy(true);
+              u.run()
+                .then((r) => r.entries && setEntries(r.entries))
+                .catch((err) => setError(message(err)))
+                .finally(() => setBusy(false));
+            }}
+          >
+            ↩️ Undo {undo.label}
+          </button>
+        )}
+        <span className="muted">
+          {entries.length} song{entries.length === 1 ? '' : 's'} · {formatDuration(total)}
+        </span>
+        {confirmDelete ? (
+          <>
+            <span>Really delete {name}?</span>
+            <button
+              className="button button--small"
+              onClick={() =>
+                void edit({ op: 'delete', playlistId }).then(onDeleted, (err) =>
+                  setError(message(err)),
+                )
+              }
+            >
+              Yes, delete it
+            </button>
+            <button
+              className="button button--ghost button--small"
+              onClick={() => setConfirmDelete(false)}
+            >
+              No, keep it
+            </button>
+          </>
+        ) : (
+          <button
+            className="button button--ghost button--small"
+            onClick={() => setConfirmDelete(true)}
+          >
+            🗑️ Delete playlist
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {entries.length === 0 ? (
+        <p className="muted">
+          No songs yet. Open an album and press 🎶 Add to a playlist, or find songs in Search.
+        </p>
+      ) : (
+        <ol className="tracks">
+          {entries.map((e, i) => (
+            <li key={e.entryId} className="track track--edit">
+              <span className="track__no">{i + 1}</span>
+              <span className="track__title">{e.track.name}</span>
+              <span className="track__artist muted">{e.track.artists.join(', ')}</span>
+              <span className="track__time muted">{formatDuration(e.track.durationMs)}</span>
+              <span className="track__tools">
+                <button
+                  className="iconbutton"
+                  aria-label={`Move ${e.track.name} up`}
+                  disabled={busy || i === 0}
+                  onClick={() => move(i, i - 1)}
+                >
+                  ▲
+                </button>
+                <button
+                  className="iconbutton"
+                  aria-label={`Move ${e.track.name} down`}
+                  disabled={busy || i === entries.length - 1}
+                  onClick={() => move(i, i + 1)}
+                >
+                  ▼
+                </button>
+                <button
+                  className="iconbutton"
+                  aria-label={`Take ${e.track.name} out`}
+                  disabled={busy}
+                  onClick={() => remove(i)}
+                >
+                  ✕
+                </button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

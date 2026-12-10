@@ -284,7 +284,7 @@ legend {
 }
 .track {
   display: grid;
-  grid-template-columns: 3rem 1fr auto auto;
+  grid-template-columns: 3rem 1fr auto auto auto;
   gap: 1rem;
   padding: 0.7rem 1rem;
   border-bottom: 1px solid var(--line);
@@ -422,4 +422,124 @@ legend {
   width: 100px;
   text-align: center;
   font-size: 2.5rem;
+}
+
+/* Playlist maker */
+.track__tools {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-self: end;
+}
+.iconbutton {
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: var(--card);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.iconbutton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.iconbutton:not(:disabled):hover,
+.iconbutton:focus-visible {
+  border-color: var(--kid-color);
+}
+.newplaylist {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem 1.2rem;
+  margin: 0.8rem 0;
+  max-width: 40rem;
+}
+.newplaylist h3 {
+  margin-top: 0;
+}
+.newplaylist__form {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.newplaylist__form .search {
+  margin-bottom: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+.chip {
+  font-size: 1.05rem;
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  border: 2px solid var(--kid-color);
+  background: var(--card);
+  cursor: pointer;
+}
+.addtoplaylist {
+  position: relative;
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.addtoplaylist .newplaylist {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  width: min(36rem, 90vw);
+}
+.popover {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 16rem;
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+  padding: 0.4rem;
+}
+.popover__item {
+  text-align: left;
+  font-size: 1.05rem;
+  padding: 0.7rem 0.9rem;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+}
+.popover__item:hover,
+.popover__item:focus-visible {
+  background: var(--bg);
+}
+.playlisteditor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0.8rem 0;
+}
+.playlisteditor__bar form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.playlisteditor__bar .search {
+  margin-bottom: 0;
+}
+.newplaylist__form .button,
+.playlisteditor__bar .button {
+  white-space: nowrap;
 }
