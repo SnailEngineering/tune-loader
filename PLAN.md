@@ -59,6 +59,11 @@ You can reply "go with defaults", or override any item by its number.
 7. **Are cards written via a card reader (mass storage), or is the player plugged in by USB?** Does the player expose itself as **USB Mass Storage or MTP**?
    *Why:* MTP devices have no mount point. Supporting MTP is a separate project.
    *Default:* MVP supports **mass storage only** (card readers and players that show up as a drive). MTP is out of scope.
+   **✅ Decided (2026-12-09): support both; microSD in a card reader is the primary path.**
+   - **Card reader (MVP, primary):** fully supported from Phase 2 on.
+   - **Y2 plugged in by USB-C:** if the Y2 shows up as a normal drive (USB mass storage), it works with no extra code, because the card is recognized by its manifest no matter how it's connected. The Y2 has 8 GB of internal storage too, so it may show up as **two drives**: the app treats each as its own "card", labels the internal one "Player memory", and the parent can choose to allow or ignore it.
+   - **If the Y2 turns out to be MTP-only:** that becomes a separate Phase 7 item (MTP has no mount point; it needs libmtp on Linux/macOS and Windows Portable Devices on Windows, which breaks our no-native-modules rule). Until then, the app shows "Use a card reader for this player" when it sees the Y2 over USB without a drive.
+   - The Phase 0 Y2 hands-on check answers which case we're in.
 
 8. **Audio only, or do DVDs/video matter?**
    *Why:* Video is a different device class and a much bigger problem.
@@ -639,6 +644,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Relink missing items** after a server re-scan: match by MusicBrainz release/track IDs first, then by album and artist name. *Done when:* the re-ripped fixture album is relinked without re-copying unchanged files.
 - [ ] **Persistent PowerShell worker on Windows** for cheaper polling. *Done when:* idle CPU drops measurably and detection latency is at most 2 s.
 - [ ] **Second language** (for example German). *Done when:* the whole kid UI and the wizard are translated.
+- [ ] **Y2 over USB via MTP** (only if the Phase 0 check shows the Y2 is MTP-only). Spike first: `libmtp` CLI tools (`mtp-*`) via child_process on Linux/macOS and PowerShell + Windows Portable Devices on Windows, keeping the no-native-modules rule. *Done when:* a spike syncs one album to a Y2 over USB on the Pi 400, or the item is dropped with a written reason.
 - [ ] **Kiosk mode** (fullscreen, no window controls, quit via parent PIN) for a dedicated family Pi. *Done when:* a kid can't leave the app without the PIN.
 
 ---
