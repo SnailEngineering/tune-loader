@@ -68,6 +68,7 @@ You can reply "go with defaults", or override any item by its number.
 8. **Audio only, or do DVDs/video matter?**
    *Why:* Video is a different device class and a much bigger problem.
    *Default:* **Audio only.** The app only shows Jellyfin libraries with `CollectionType=music` (plus audiobooks if Q9 is yes).
+   **✅ Decided (2026-12-09): audio only.** The DVDs are movies and shows and stay out of Tune Loader. Only Jellyfin music libraries are shown (plus Audiobookshelf later, Q9). Video on the Y2 isn't planned.
 
 9. **Audiobooks or audio plays (Hörspiele / kids' stories)?** Are they in a separate Jellyfin library?
    *Why:* Kids often love these. They need different folder layout and naming, and "resume position" isn't something we can control on the player.
