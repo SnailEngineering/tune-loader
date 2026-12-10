@@ -1,4 +1,5 @@
 import { statfs } from 'node:fs/promises';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type {
   CardContentsView,
   CardSelectionView,
@@ -269,6 +270,10 @@ export class SyncController {
     this.progress = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
     const { push, log } = this.deps;
     const player = this.deps.player();
+    // Main-process lag during the sync, logged so a Pi run shows whether the engine needs its
+    // own process (PLAN Phase 3: measured ~1–6 ms of CPU per track on an M-series Mac).
+    const lag = monitorEventLoopDelay({ resolution: 20 });
+    lag.enable();
     void (async () => {
       let outcome: SyncOutcome;
       try {
@@ -325,7 +330,11 @@ export class SyncController {
         this.running = null;
         this.progress = null;
       }
-      log('info', `sync finished: ${outcome.status}`);
+      lag.disable();
+      log(
+        'info',
+        `sync finished: ${outcome.status} (main lag p99 ${Math.round(lag.percentile(99) / 1e6)} ms, max ${Math.round(lag.max / 1e6)} ms)`,
+      );
       push({ type: 'finished', outcome });
       if (this.lost) for (const l of this.lostListeners) l();
     })();
