@@ -124,6 +124,11 @@ You can reply "go with defaults", or override any item by its number.
 21. **Same computer for all kids, or several computers?**
     *Why:* Settings live per computer, but the card carries the kid's identity and choices.
     *Default:* Any computer. The card manifest makes a card portable. Parent mode can export/import settings (server and profiles) as a file to set up a second computer quickly.
+    **✅ Decided (2026-12-09): platform order is macOS first, then the Pi 400, then Windows and Ubuntu.** The parent develops and tests on a Mac; once things run end to end there, we move to the Pi. Consequences:
+    - Build the **macOS drive adapter and ejector first** (Phase 2); Linux next (for the Pi); Windows last. The fake-device provider and CI unit tests stay cross-platform throughout.
+    - **macOS specifics up front:** cards mount under `/Volumes/<name>`; the app (or Terminal/Electron while developing) triggers macOS's **"access files on a removable volume"** privacy prompt the first time, and the app shows a friendly hint if access is denied. FAT cards get `._*` AppleDouble files and Spotlight indexing unless we suppress them (already planned: `.metadata_never_index` and junk cleanup).
+    - **Packaging order:** an unsigned local macOS build is enough for the parent's own testing (no Gatekeeper issue for apps you build yourself). Next comes the Pi `.deb` (arm64 and, if `uname -m` says so, armv7l), then Windows/Ubuntu installers.
+    - Settings export/import stays in scope for moving setup from the Mac to the Pi.
 
 22. **Preview playback in the app** (tap to hear a song before adding)?
     *Default:* Yes, as a Phase 7 nice-to-have, streamed from Jellyfin.
@@ -580,6 +585,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Offline mode**: the server is unreachable, so the app browses from cache and shows a banner. *Done when:* the app starts and browses with the container stopped.
 
 ### Phase 2: Device detection and safety
+*Order (Q21): macOS adapter and ejector first, then Linux (Pi), then Windows.*
 - [ ] **`DeviceProvider` interface plus `FakeDeviceProvider`** driven by an env var. *Done when:* creating or removing a fake dir emits added/removed events within 2 s.
 - [ ] **Linux adapter** (lsblk JSON parse plus statfs). *Done when:* the parser passes fixtures for Ubuntu with a USB reader, a Pi with an `mmcblk0` root plus a USB reader, and a Pi with a second SD in a USB reader.
 - [ ] **macOS adapter** (diskutil plist). *Done when:* fixtures pass for a USB reader, the built-in SD slot and an hdiutil FAT image, and a manual test detects a real card.
@@ -644,6 +650,8 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [ ] **Permission toggles** (kids may remove, claim needs PIN). *Done when:* each toggle is enforced in main, not just hidden in the UI.
 
 ### Phase 6: Packaging and platforms
+*Order (Q21): macOS local build first, then the Pi 400 `.deb`, then Windows and Ubuntu.*
+- [ ] **macOS removable-volume permission handling**: detect a denied "removable volume" privacy permission and show a parent-facing hint with the System Settings path. *Done when:* with access denied, the app explains how to fix it instead of showing an empty card.
 - [ ] **electron-builder config** for all targets, icons and the `.desktop` file. *Done when:* local builds produce installers on each OS.
 - [ ] **CI packaging matrix** (§6.2), including linux arm64 native and armv7l cross. *Done when:* tagging `v0.1.0` publishes all artifacts to a draft GitHub Release.
 - [ ] **ARM smoke test job** (`--smoke-test` flag). *Done when:* the arm64 job installs the `.deb` and the app launches and exits 0.
