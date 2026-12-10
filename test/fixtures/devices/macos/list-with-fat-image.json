@@ -6,19 +6,19 @@
      "Size": 524288000,
      "Content": "Apple_APFS_ISC",
      "DeviceIdentifier": "disk0s1",
-     "DiskUUID": "06516728-28CD-AA02-CA7E-50D4D1EF3C19"
+     "DiskUUID": "7478FFA1-90DE-A070-84F7-3F49412C1B4B"
     },
     {
      "Size": 1995218165760,
      "Content": "Apple_APFS",
      "DeviceIdentifier": "disk0s2",
-     "DiskUUID": "C5998E5E-0D37-C78E-740C-11F92CFC1EAE"
+     "DiskUUID": "F2089205-BDF3-780E-50DE-C9E325FFAD5F"
     },
     {
      "Size": 5368664064,
      "Content": "Apple_APFS_Recovery",
      "DeviceIdentifier": "disk0s3",
-     "DiskUUID": "F5963EFB-AFF7-184F-FAC5-A17D3B9BFD20"
+     "DiskUUID": "822FAB1F-A557-C190-A460-BBECA64C17B0"
     }
    ],
    "Size": 2001111162880,
@@ -38,14 +38,14 @@
    "Content": "Apple_APFS_Container",
    "APFSVolumes": [
     {
-     "DiskUUID": "368152E7-3010-CBAB-00C6-457388931051",
+     "DiskUUID": "3C54251D-AC9A-9B85-3B8E-35F1CEB08EC1",
      "DeviceIdentifier": "disk3s1",
      "Size": 1995218165760,
      "OSInternal": false,
      "MountedSnapshots": [
       {
        "SnapshotMountPoint": "/",
-       "SnapshotUUID": "3E7C2FEB-B482-DBE4-804B-A611A4DB133B",
+       "SnapshotUUID": "D385095F-B41A-EA43-8EEA-B7B64AA53BFC",
        "SnapshotName": "com.apple.os.update-0000000000000000000000000000000000000000000000000000000000000000",
        "SnapshotBSD": "disk3s1s1",
        "Sealed": "Yes"
@@ -53,20 +53,20 @@
      ],
      "VolumeName": "Macintosh HD",
      "CapacityInUse": 13837377536,
-     "VolumeUUID": "368152E7-3010-CBAB-00C6-457388931051"
+     "VolumeUUID": "3C54251D-AC9A-9B85-3B8E-35F1CEB08EC1"
     },
     {
-     "DiskUUID": "3E7C2FEB-B482-DBE4-804B-A611A4DB133B",
+     "DiskUUID": "D385095F-B41A-EA43-8EEA-B7B64AA53BFC",
      "DeviceIdentifier": "disk3s1s1",
      "Size": 1995218165760,
      "OSInternal": false,
      "MountPoint": "/",
      "VolumeName": "Macintosh HD",
      "CapacityInUse": 13837377536,
-     "VolumeUUID": "3E7C2FEB-B482-DBE4-804B-A611A4DB133B"
+     "VolumeUUID": "D385095F-B41A-EA43-8EEA-B7B64AA53BFC"
     },
     {
-     "DiskUUID": "5AFD7E22-03C4-B1A5-6FE2-22645259D602",
+     "DiskUUID": "BEE4A962-D717-0FF5-40DE-A2A900E0B9DD",
      "DeviceIdentifier": "disk3s2",
      "Size": 1995218165760,
      "OSInternal": false,
@@ -74,10 +74,10 @@
      "MountedSnapshots": [],
      "VolumeName": "Preboot",
      "CapacityInUse": 9970581504,
-     "VolumeUUID": "5AFD7E22-03C4-B1A5-6FE2-22645259D602"
+     "VolumeUUID": "BEE4A962-D717-0FF5-40DE-A2A900E0B9DD"
     },
     {
-     "DiskUUID": "A81FC27F-ED73-E2D4-10A5-A40B0907E26F",
+     "DiskUUID": "63B1E788-94A3-201D-7610-401DE8892488",
      "DeviceIdentifier": "disk3s3",
      "Size": 1995218165760,
      "OSInternal": false,
@@ -85,10 +85,10 @@
      "MountedSnapshots": [],
      "VolumeName": "Recovery",
      "CapacityInUse": 1524838400,
-     "VolumeUUID": "A81FC27F-ED73-E2D4-10A5-A40B0907E26F"
+     "VolumeUUID": "63B1E788-94A3-201D-7610-401DE8892488"
     },
     {
-     "DiskUUID": "28AEB12F-14CF-D7D9-E357-FE0A3991281F",
+     "DiskUUID": "954B9DFD-EAF3-DB06-5526-9588824F4BCC",
      "DeviceIdentifier": "disk3s4",
      "Size": 1995218165760,
      "OSInternal": true,
@@ -96,10 +96,10 @@
      "MountedSnapshots": [],
      "VolumeName": "Update",
      "CapacityInUse": 86179840,
-     "VolumeUUID": "28AEB12F-14CF-D7D9-E357-FE0A3991281F"
+     "VolumeUUID": "954B9DFD-EAF3-DB06-5526-9588824F4BCC"
     },
     {
-     "DiskUUID": "FD1BDA69-2B38-435A-5FBA-9E60EEBC96BA",
+     "DiskUUID": "F7D39E1C-853A-77A7-F171-B531B7B60D31",
      "DeviceIdentifier": "disk3s5",
      "Size": 1995218165760,
      "OSInternal": false,
@@ -107,10 +107,10 @@
      "MountedSnapshots": [],
      "VolumeName": "Data",
      "CapacityInUse": 1063033315328,
-     "VolumeUUID": "FD1BDA69-2B38-435A-5FBA-9E60EEBC96BA"
+     "VolumeUUID": "F7D39E1C-853A-77A7-F171-B531B7B60D31"
     },
     {
-     "DiskUUID": "DB94685F-9810-54F7-02E8-E562F2CFEFF8",
+     "DiskUUID": "304BFFAF-E591-E2D1-533F-326854B0B4DD",
      "DeviceIdentifier": "disk3s6",
      "Size": 1995218165760,
      "OSInternal": false,
@@ -118,7 +118,7 @@
      "MountedSnapshots": [],
      "VolumeName": "VM",
      "CapacityInUse": 4294987776,
-     "VolumeUUID": "DB94685F-9810-54F7-02E8-E562F2CFEFF8"
+     "VolumeUUID": "304BFFAF-E591-E2D1-533F-326854B0B4DD"
     }
    ],
    "Partitions": []
@@ -127,7 +127,7 @@
    "Partitions": [
     {
      "Size": 67108352,
-     "VolumeUUID": "127A5030-FBF1-F541-9FCA-13FA3E5CBADF",
+     "VolumeUUID": "67E489E2-F715-1DFB-6222-08020B43F888",
      "VolumeName": "TESTCARD",
      "Content": "DOS_FAT_32",
      "DeviceIdentifier": "disk44s1",
