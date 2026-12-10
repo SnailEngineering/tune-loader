@@ -624,13 +624,13 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Downloader** (Download vs stream.mp3, retries, staging, concurrency 2). *Done when:* the fixture album with FLAC and MP3 downloads to staging, with FLAC tracks arriving as MP3.
 - [x] **Tagger**: ID3v2.3 + v1.1 + embedded 300 px art via node-id3. *Done when:* `ffprobe` on the output shows correct tags and art, and a v2.4-only source gets rewritten as v2.3.
 - [ ] **Truncation check**: compare MP3 frame duration with `RunTimeTicks`. *Done when:* a deliberately cut download is detected and retried.
-- [x] **Card writer** *(done on a temp dir against the dev server; loopback FAT32 image run pending)* with sequential track-order copy, fsync, size verify, journal, and a manifest update per file. *Done when:* on a loopback FAT32 image, `ls -U` (directory order) matches track order.
+- [x] **Card writer** *(verified on an hdiutil FAT32 image: names, track order, no-op re-run)* with sequential track-order copy, fsync, size verify, journal, and a manifest update per file. *Done when:* on a loopback FAT32 image, `ls -U` (directory order) matches track order.
 - [ ] **CardScanner**: walk the whole card (no symlink following, skip protected items), group non-manifest files by folder, read ID3 tags and embedded art for audio, record size and mtime. *Done when:* a fixture card with app files, foreign MP3 albums, loose files and system folders produces the expected "My music" / "Other stuff" split, and protected items never appear.
 - [ ] **Remove "other stuff"** operation (§3.6 rules a–e). *Done when:* tests show it deletes only picked, scanned, unchanged, unprotected paths inside the mount; a path changed since the scan, a symlink pointing outside the card, and a protected item are all refused.
 - [x] **Deletes** that only remove manifest files with a size match, then `rmdir` empty dirs. *Done when:* a test with a foreign file inside an album dir leaves that file and the dir intact.
 - [ ] **SyncEngine in utilityProcess** with progress events, pause, resume and cancel. *Done when:* the UI stays responsive (no frame above 100 ms) during a 1 GB sync on a laptop.
 - [ ] **Card-removal handling and auto-resume.** *Done when:* an E2E test that removes the fake dir mid-file and restores it finishes with a valid card and no duplicate or partial files.
-- [ ] **ENOSPC handling.** *Done when:* syncing too much to a 32 MB loopback image stops cleanly with a consistent manifest and a friendly summary.
+- [x] **ENOSPC handling.** *Done when:* syncing too much to a 32 MB loopback image stops cleanly with a consistent manifest and a friendly summary.
 - [ ] **Startup recovery**: stale staging cleanup and `inProgress` resume offer. *Done when:* killing the app mid-sync and relaunching offers to finish, and finishing succeeds.
 - [ ] **Playlist writer** (`.m3u` relative paths, encoding per preset). *Done when:* the fixture playlist file references existing paths and plays on the real player (manual).
 - [ ] **macOS junk cleanup** and `.metadata_never_index`. *Done when:* no `._*` files remain next to owned files after a sync on an hdiutil FAT image.
