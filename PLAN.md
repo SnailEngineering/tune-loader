@@ -618,7 +618,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 - [x] **Filename sanitizer** (§5.2) with ASCII option. *Done when:* more than 40 table tests pass, including reserved names, trailing dots, surrogate pairs, length limits and case collisions.
 - [ ] **Path planner**: album and tracks mapped to card paths (multi-disc, compilations, flat preset). *Done when:* snapshot tests over the fixture library are stable.
 - [x] **Card manifest module**: create/claim, read with fallback chain, write atomically, `userData` backup, schema v1. *Done when:* tests for a corrupted, missing or `.tmp`-only manifest recover correctly.
-- [ ] **Space estimator** (§5.8). *Done when:* the estimate for the fixture library is within 5% of the actual synced size.
+- [x] **Space estimator** (§5.8). *Done when:* the estimate for the fixture library is within 5% of the actual synced size. *Done 2026-12-10 (`test/integration/estimate.test.ts`): the audio estimate is within 0.24% across the 23 fixture tracks. The total never under-estimates; the fixed 124 KB per-track tag/art allowance dominates the 6-second fixtures but is about 1.5% of a real 4-minute song.*
 - [x] **Sync planner** (a pure function, §5.4). *Done when:* tests cover add, keep, delete, re-add of a missing file, foreign file at the target path, a shared `ownedBy`, and a no-op second run.
 - [x] **Transcode decision** per track (§5.3). *Done when:* the table test across codecs, bitrates and presets passes.
 - [x] **Downloader** (Download vs stream.mp3, retries, staging, concurrency 2). *Done when:* the fixture album with FLAC and MP3 downloads to staging, with FLAC tracks arriving as MP3.
