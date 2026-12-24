@@ -22,6 +22,7 @@ import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
 import { albumKey, BOOKS_ROOT } from './paths';
+import { finishedPick, startedPick } from './picks';
 import type { PlayerPreset } from './presets';
 import { writePlaylists, type DesiredPlaylist } from './playlists';
 import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
@@ -413,6 +414,17 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       cluster: Number(fsInfo.bsize) || 32768,
       pinned,
     });
+    // What each pick should end up with, and what it has so far.
+    const wanted = new Map(desired.map((d) => [d.key, d.tracks.map((t) => t.id)]));
+    const bytes = new Map(planned.adds.map((a) => [a.track.id, a.estimatedBytes]));
+    const have = new Set(planned.keeps.map((k) => k.itemId));
+    manifest = {
+      ...manifest,
+      selections: manifest.selections.map((s) => {
+        const ids = wanted.get(selectionKey(s));
+        return ids ? startedPick(s, ids, have, bytes) : s;
+      }),
+    };
     const room = fits(planned, {
       freeBytes: Number(fsInfo.bavail) * Number(fsInfo.bsize),
       sizeBytes: Number(fsInfo.blocks) * Number(fsInfo.bsize),
@@ -567,6 +579,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
                 : null,
           });
           added++;
+          have.add(track.id);
           emit({
             filesDone: ++progress.filesDone,
             bytesDone: progress.bytesDone + s.add.estimatedBytes,
@@ -580,8 +593,10 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     emit({ phase: 'finishing', current: undefined });
     await deps.guard?.();
     let playlistFiles = manifest.playlists;
+    let playlistsWritten = false;
     try {
       playlistFiles = await writePlaylists(manifest, playlists, mount, preset);
+      playlistsWritten = true;
     } catch (err) {
       if (codeOf(err) !== 'ENOSPC') throw err;
       cardFull = true;
@@ -601,7 +616,14 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     manifest = await cards.save(mount, {
       ...manifest,
       // Taken-off selections are gone once none of their files remain.
-      selections: manifest.selections.filter((s) => !s.remove || stillOwned.has(selectionKey(s))),
+      selections: manifest.selections
+        .filter((s) => !s.remove || stillOwned.has(selectionKey(s)))
+        .map((s) => {
+          const ids = wanted.get(selectionKey(s));
+          if (!ids) return s;
+          const written = s.type !== 'Playlist' || playlistsWritten;
+          return finishedPick(s, ids, have, bytes, { written, complete: !cardFull });
+        }),
       playlists: playlistFiles,
       inProgress: null,
     });

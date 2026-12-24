@@ -336,9 +336,13 @@ describe('restoring a list from this computer', () => {
     const taken = pick('MusicAlbum', 'Gone');
     const stale: CardManifest = {
       ...manifest,
-      selections: manifest.selections.map((s) =>
-        selectionKey(s) === selectionKey(taken) ? { ...s, remove: true } : s,
-      ),
+      selections: manifest.selections.map((s) => ({
+        ...s,
+        remove: selectionKey(s) === selectionKey(taken) ? true : undefined,
+        content: { hash: 'h', songs: 2 },
+        loaded: 'h',
+        failedSongs: 1,
+      })),
       removeOther: ['Music/Mine'],
       inProgress: { jobId: 'j', startedAt: manifest.updatedAt, pending: ['Music/Mine/half.mp3'] },
     };
@@ -358,6 +362,9 @@ describe('restoring a list from this computer', () => {
     expect(restored.cardId).toBe(manifest.cardId);
     expect(restored.files.map((f) => f.path).sort()).toEqual([kept, ...paths('Gone')].sort());
     expect(restored.selections.some((s) => s.remove)).toBe(false);
+    // Checked again: what the copy thought was loaded may not be.
+    for (const s of restored.selections)
+      expect([s.content, s.loaded, s.failedSongs]).toEqual([undefined, undefined, undefined]);
     expect(restored.removeOther).toBeUndefined();
     expect(restored.inProgress).toBeNull();
     expect(await readFile(join(mount, '.offline-syncer/manifest.damaged.json'), 'utf8')).toBe(

@@ -285,8 +285,15 @@ export interface CardSelectionView {
   name: string;
   /** Songs from it already on the card. */
   filesOnCard: number;
-  /** add: picked, not loaded yet. remove: taken off, files go at the next load. */
-  pending: 'add' | 'remove' | null;
+  /**
+   * add: picked, not loaded yet. finish: only partly loaded. update: changed since it was.
+   * remove: taken off, files go at the next load.
+   */
+  pending: 'add' | 'finish' | 'update' | 'remove' | null;
+  /** Songs it holds, when known. */
+  songs?: number;
+  /** Songs the last load couldn't copy. */
+  failedSongs?: number;
   /** The kid's account can't see it any more; its songs stay until a grown-up decides. */
   unavailable: boolean;
 }

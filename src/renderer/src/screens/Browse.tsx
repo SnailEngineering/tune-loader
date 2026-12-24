@@ -13,6 +13,7 @@ import type {
   SearchResults,
   Track,
 } from '@shared/library';
+import { loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
 import { CardProvider, useCard } from '../cardContext';
@@ -114,14 +115,9 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
         {card && (
           <span className="cardinfo" data-testid="card-info">
             💾 {gigabytes(contents?.freeBytes ?? card.freeBytes)} free
-            {contents && contents.pendingChanges > 0 && (
+            {contents && loadLabel(contents) && (
               <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
-                🚀 Load my card ({contents.pendingChanges})
-              </button>
-            )}
-            {contents && contents.pendingChanges === 0 && contents.interrupted && (
-              <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
-                🚀 Finish loading
+                {loadLabel(contents)}
               </button>
             )}
             <button className="button button--ghost button--small" onClick={() => onEject(card)}>
@@ -618,15 +614,19 @@ function SearchView({
   );
 }
 
+const BADGES = {
+  on: ['✓', 'On my card'],
+  adding: ['＋', 'Going on my card'],
+  unfinished: ['…', 'Not finished yet'],
+} as const;
+
 function OnCardBadge({ id }: { id: string }) {
   const status = useCard()?.status(id);
   if (!status || status === 'removing') return null;
+  const [mark, label] = BADGES[status];
   return (
-    <span
-      className={`badge ${status === 'adding' ? 'badge--new' : ''}`}
-      aria-label={status === 'on' ? 'On my card' : 'Going on my card'}
-    >
-      {status === 'on' ? '✓' : '＋'}
+    <span className={`badge ${status === 'on' ? '' : 'badge--new'}`} aria-label={label}>
+      {mark}
     </span>
   );
 }
@@ -643,7 +643,8 @@ function PutOnCard({
   const card = useCard();
   if (!card?.contents) return null;
   const status = card.status(id);
-  const on = status === 'on' || status === 'adding';
+  const on = status === 'on' || status === 'adding' || status === 'unfinished';
+  const pending = card.pick(id)?.pending;
   return (
     <div className="putoncard">
       {on ? (
@@ -662,17 +663,18 @@ function PutOnCard({
         </button>
       )}
       {status === 'adding' && <span className="muted">Press Load my card to copy it.</span>}
+      {pending === 'finish' && (
+        <span className="muted">Some songs aren't on your card yet. Press Finish loading.</span>
+      )}
+      {pending === 'update' && (
+        <span className="muted">This changed. Load your card to update it.</span>
+      )}
       {status === 'removing' && (
         <span className="muted">Comes off next time you load your card.</span>
       )}
     </div>
   );
 }
-
-const PENDING_TEXT: Record<'add' | 'remove', string> = {
-  add: 'Waiting to load',
-  remove: 'Coming off',
-};
 
 function MyCard({ library }: { library: LibraryView }) {
   const card = useCard();
@@ -705,9 +707,9 @@ function MyCard({ library }: { library: LibraryView }) {
         {gigabytes(used)} used · {gigabytes(contents.freeBytes)} free
         {contents.pendingAddBytes > 0 && ` · about ${gigabytes(contents.pendingAddBytes)} coming`}
       </p>
-      {contents.pendingChanges > 0 && (
+      {loadLabel(contents) && (
         <button className="button button--go" onClick={() => void card.startSync()}>
-          🚀 Load my card ({contents.pendingChanges})
+          {loadLabel(contents)}
         </button>
       )}
       {contents.selections.length === 0 ? (
@@ -721,9 +723,7 @@ function MyCard({ library }: { library: LibraryView }) {
                 {s.type === 'Playlist' ? '📜 ' : ''}
                 {s.name}
                 <span className="muted">
-                  {s.pending
-                    ? ` · ${PENDING_TEXT[s.pending]}`
-                    : ` · ${s.filesOnCard} ${s.key.startsWith('audiobookshelf:') ? 'parts' : 'songs'}`}
+                  {` · ${pickLine(s)}`}
                   {s.unavailable ? ' · not on the music computer any more' : ''}
                 </span>
               </span>

@@ -43,8 +43,15 @@ export const ManifestSelection = z.object({
   unavailableSince: IsoDate.optional(),
   /** The kid took it off; its files go at the next sync, then the selection is dropped. */
   remove: z.boolean().optional(),
-  /** Estimated bytes it adds, worked out when picked (for the pick-time space check). */
+  /** Estimated bytes it still adds (for the pick-time space check). */
   estimatedBytes: z.number().int().nonnegative().optional(),
+  // The three below are missing on cards older versions wrote (they drop them): see `picks.ts`.
+  /** What the source said this pick holds, when last asked. */
+  content: z.object({ hash: z.string(), songs: z.number().int().nonnegative() }).optional(),
+  /** The `content.hash` that is completely on the card. */
+  loaded: z.string().optional(),
+  /** Songs that couldn't be copied in the last load that ran to its end. */
+  failedSongs: z.number().int().positive().optional(),
 });
 export type ManifestSelection = z.infer<typeof ManifestSelection>;
 

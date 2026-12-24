@@ -12,12 +12,13 @@ import type {
   SyncStatusView,
 } from '@shared/ipc';
 import type { SourceKind } from '@shared/schemas/common';
-import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
+import { selectionKey, type CardManifest, type ManifestSelection } from '@shared/schemas/manifest';
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
 import type { ContentSource } from '../sources/contentSource';
 import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
+import { contentOf, pickState } from '../sync/picks';
 import { preset } from '../sync/presets';
 import type { FindCover } from '../sync/stage';
 
@@ -119,13 +120,13 @@ export class SyncController {
       : { freeBytes: card.freeBytes, cluster: 32768 };
   }
 
-  /** Estimated bytes a new pick adds; refuses with CardFullError if it won't fit. */
+  /** What a new pick holds and adds; refuses with CardFullError if it won't fit. */
   private async budget(
     card: CardView,
     manifest: CardManifest,
     source: ContentSource,
     input: SelectionInput,
-  ): Promise<number> {
+  ): Promise<Pick<ManifestSelection, 'content' | 'estimatedBytes'>> {
     const tracks =
       input.type === 'MusicAlbum'
         ? await source.albumTracks(input.id)
@@ -144,7 +145,7 @@ export class SyncController {
       { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
     );
     if (over > 0) throw new CardFullError(over);
-    return bytes;
+    return { content: contentOf(tracks.map((t) => t.id)), estimatedBytes: bytes };
   }
 
   async contents(card: CardView, m?: CardManifest): Promise<CardContentsView> {
@@ -156,8 +157,17 @@ export class SyncController {
       const key = selectionKey(s);
       const filesOnCard = counts.get(key) ?? 0;
       const unavailable = !!s.unavailableSince;
-      const pending = s.remove ? 'remove' : !unavailable && filesOnCard === 0 ? 'add' : null;
-      return { key, type: s.type, id: s.id, name: s.name, filesOnCard, pending, unavailable };
+      return {
+        key,
+        type: s.type,
+        id: s.id,
+        name: s.name,
+        filesOnCard,
+        pending: pickState(s, filesOnCard),
+        songs: s.content?.songs,
+        failedSongs: s.failedSongs,
+        unavailable,
+      };
     });
     const space = await this.space(card);
     const pending = pendingBytes(manifest);
@@ -215,10 +225,10 @@ export class SyncController {
     const owned = manifest.files.some((f) => f.ownedBy.includes(key));
     let selections = manifest.selections;
     if (input.on) {
-      let estimatedBytes: number | undefined;
+      let sized: Pick<ManifestSelection, 'content' | 'estimatedBytes'> = {};
       if (!existing && source) {
         try {
-          estimatedBytes = await this.budget(card, manifest, source, input);
+          sized = await this.budget(card, manifest, source, input);
         } catch (err) {
           if (err instanceof CardFullError) throw err;
           // Can't size it right now (server hiccup): allow the pick; the sync re-checks space.
@@ -235,7 +245,7 @@ export class SyncController {
               id: input.id,
               name: input.name.slice(0, 200),
               addedAt: new Date().toISOString(),
-              estimatedBytes,
+              ...sized,
             },
           ];
     } else if (existing) {

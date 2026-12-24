@@ -2,6 +2,7 @@ import type { Track } from '@shared/library';
 import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import { availableBytes, estimateTrackBytes } from './estimate';
 import type { PlayerPreset } from './presets';
+import { pickState } from './picks';
 import { decideOutput } from './transcode';
 
 /**
@@ -36,8 +37,9 @@ export function pendingBytes(manifest: CardManifest): { adding: number; freeing:
   const removing = new Set<string>();
   for (const s of manifest.selections) {
     const key = selectionKey(s);
-    if (s.remove) removing.add(key);
-    else if (!s.unavailableSince && !owned.has(key)) adding += s.estimatedBytes ?? 0;
+    const state = pickState(s, owned.has(key) ? 1 : 0);
+    if (state === 'remove') removing.add(key);
+    else if (state) adding += s.estimatedBytes ?? 0;
   }
   let freeing = 0;
   for (const f of manifest.files) if (f.ownedBy.every((k) => removing.has(k))) freeing += f.size;

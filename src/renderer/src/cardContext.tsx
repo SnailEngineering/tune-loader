@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type {
   CardContentsView,
+  CardSelectionView,
   CardView,
   SelectionInput,
   SyncEvent,
@@ -12,7 +13,9 @@ import { api, isAppError, kidMessage, unwrap } from './api';
 export interface CardCtx {
   contents: CardContentsView | null;
   /** Selection key by item id, for quick "is it on my card?" checks. */
-  status: (id: string) => 'on' | 'adding' | 'removing' | null;
+  status: (id: string) => 'on' | 'adding' | 'unfinished' | 'removing' | null;
+  /** The pick itself, for its own words. */
+  pick: (id: string) => CardSelectionView | undefined;
   toggle: (input: SelectionInput) => Promise<void>;
   sync: { running: boolean; progress: SyncProgressView | null; outcome: SyncOutcome | null };
   startSync: () => Promise<void>;
@@ -84,8 +87,10 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
     status: (id) => {
       const s = byId.get(id);
       if (!s) return null;
+      if (s.pending === 'finish' || s.pending === 'update') return 'unfinished';
       return s.pending === 'add' ? 'adding' : s.pending === 'remove' ? 'removing' : 'on';
     },
+    pick: (id) => byId.get(id),
     toggle: async (input) => {
       try {
         setContents(await unwrap(api.setSelection(input)));

@@ -226,7 +226,14 @@ export class CardStore {
       ...backup,
       updatedAt: this.now().toISOString(),
       volumeHint: { uuid: volume.volumeUuid, fs: volume.fsType, sizeBytes: volume.sizeBytes },
-      selections: backup.selections.map((s) => ({ ...s, remove: undefined })),
+      // Nor what it says was loaded: that gets checked again.
+      selections: backup.selections.map((s) => ({
+        ...s,
+        remove: undefined,
+        content: undefined,
+        loaded: undefined,
+        failedSongs: undefined,
+      })),
       files,
       // A load rewrites or deletes listed playlists, and this computer can't tell whether they
       // changed. Unlisted, one is taken back only if it already says what we would write.

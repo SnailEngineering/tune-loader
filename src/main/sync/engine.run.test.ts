@@ -1,11 +1,24 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
 import { claimedCard, fakePick, fakeSource, fakeTrack } from '../../../test/unit-helpers';
+import { contentOf, pickState } from './picks';
 import { recover, runSync } from './engine';
+
+/** A card with no room left: creating this song fails. */
+const full = vi.hoisted(() => ({ at: '' }));
+vi.mock('node:fs/promises', async (orig) => {
+  const real = await orig<typeof import('node:fs/promises')>();
+  const open: typeof real.open = async (path, ...rest) => {
+    if (full.at && String(path).endsWith(full.at))
+      throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
+    return real.open(path, ...rest);
+  };
+  return { ...real, default: { ...real, open }, open };
+});
 
 const ALBUMS = { alb: [1, 2, 3].map((n) => fakeTrack('alb', n)) };
 const PATHS = [1, 2, 3].map((n) => `Music/Band/alb/0${n} - Song ${n}.mp3`);
@@ -13,6 +26,7 @@ const THEIRS = 'someone else wrote this';
 
 const bases: string[] = [];
 afterEach(async () => {
+  full.at = '';
   for (const base of bases.splice(0)) await rm(base, { recursive: true, force: true });
 });
 
@@ -202,5 +216,110 @@ describe('songs without an album', () => {
     if (first.status !== 'done') throw new Error(first.status);
     const again = await runSync(first.manifest, c.deps);
     expect(again).toMatchObject({ status: 'done', added: 0, removed: 0, failed: [] });
+  });
+});
+
+describe('how much of a pick is on the card', () => {
+  const ids = ['alb-1', 'alb-2', 'alb-3'];
+  const states = (m: CardManifest) =>
+    m.selections.map((s) => [
+      s.id,
+      pickState(s, m.files.filter((f) => f.ownedBy.some((k) => k.endsWith(`:${s.id}`))).length),
+      s.failedSongs,
+    ]);
+  const onCard = async (c: Awaited<ReturnType<typeof card>>) =>
+    (await c.store.read(c.mount))!.manifest;
+  const done = async (c: Awaited<ReturnType<typeof card>>, m: CardManifest) => {
+    const result = await runSync(m, c.deps);
+    if (result.status === 'too-big') throw new Error(result.status);
+    return result;
+  };
+
+  it('says loaded after a clean load of every kind of pick', async () => {
+    const source = fakeSource(ALBUMS, { mix: [ALBUMS.alb[1]!, fakeTrack('other', 1)], none: [] });
+    const c = await card(source);
+    const { manifest } = await done(
+      c,
+      c.picking(
+        fakePick('MusicAlbum', 'alb'),
+        fakePick('Playlist', 'mix'),
+        fakePick('Playlist', 'none'),
+      ),
+    );
+    expect(states(manifest)).toEqual([
+      ['alb', null, undefined],
+      ['mix', null, undefined],
+      ['none', null, undefined],
+    ]);
+    expect(manifest.selections[0]).toMatchObject({
+      content: contentOf(ids),
+      loaded: contentOf(ids).hash,
+    });
+  });
+
+  it('counts the songs that failed, until a load gets them', async () => {
+    const source = fakeSource(ALBUMS);
+    const fetch = source.fetchAudio.bind(source);
+    source.fetchAudio = async (id, ...rest) => {
+      if (id === 'alb-2') throw new Error('broken');
+      return fetch(id, ...rest);
+    };
+    const c = await card(source);
+    const first = await done(c, c.pick);
+    expect(states(first.manifest)).toEqual([['alb', 'finish', 1]]);
+    expect(first.manifest.selections[0]!.estimatedBytes).toBeGreaterThan(0);
+    source.fetchAudio = fetch;
+    const second = await done(c, first.manifest);
+    expect(states(second.manifest)).toEqual([['alb', null, undefined]]);
+    expect(second.manifest.selections[0]!.estimatedBytes).toBeUndefined();
+  });
+
+  it('is unfinished after Stop, and finished by the next load', async () => {
+    const c = await card();
+    const abort = new AbortController();
+    c.onSave(async (m) => {
+      if (m.files.length === 1) abort.abort();
+    });
+    const result = await runSync(c.pick, { ...c.deps, signal: abort.signal });
+    expect(result.status).toBe('cancelled');
+    expect(states(await onCard(c))).toEqual([['alb', 'finish', undefined]]);
+    const again = await done(c, await onCard(c));
+    expect(states(again.manifest)).toEqual([['alb', null, undefined]]);
+  });
+
+  it('is unfinished when the card fills up', async () => {
+    const c = await card();
+    full.at = PATHS[1]!;
+    const result = await done(c, c.pick);
+    expect(result.status).toBe('card-full');
+    expect(states(result.manifest)).toEqual([['alb', 'finish', undefined]]);
+    full.at = '';
+    expect(states((await done(c, result.manifest)).manifest)).toEqual([['alb', null, undefined]]);
+  });
+
+  it('is unfinished if the app dies part-way, even when it was loaded before', async () => {
+    const c = await card();
+    const first = await done(c, c.pick);
+    await rm(c.at(PATHS[2]!));
+    c.onSave(async () => {
+      throw new Error('the app died');
+    });
+    await expect(runSync(first.manifest, c.deps)).rejects.toThrow('the app died');
+    const m = await onCard(c);
+    expect(m.selections[0]!.loaded).toBeUndefined();
+    expect(pickState(m.selections[0]!, 3)).toBe('finish');
+  });
+
+  it('notices a playlist put in another order', async () => {
+    const source = fakeSource({}, { mix: [...ALBUMS.alb] });
+    const c = await card(source);
+    const first = await done(c, c.picking(fakePick('Playlist', 'mix')));
+    source.playlistEntries = async () =>
+      [...ALBUMS.alb].reverse().map((track) => ({ entryId: track.id, track }));
+    const second = await done(c, first.manifest);
+    expect(second.added).toBe(0);
+    const hash = (m: CardManifest) => m.selections[0]!.content!.hash;
+    expect(hash(second.manifest)).not.toBe(hash(first.manifest));
+    expect(states(second.manifest)).toEqual([['mix', null, undefined]]);
   });
 });
