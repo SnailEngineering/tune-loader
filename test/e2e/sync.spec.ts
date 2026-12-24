@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { devCreds, launch, setUpKids } from './helpers';
+import { devCreds, launch, proxy, setUpKids } from './helpers';
 
 const creds = await devCreds();
 test.skip(!creds, 'needs `npm run dev:jellyfin`');
@@ -71,5 +71,39 @@ test("a kid can't pick more than fits on the card", async () => {
     await expect(page.getByRole('button', { name: /Load my card/ })).toHaveCount(0);
   } finally {
     await close();
+  }
+});
+
+test('songs come off while the music computer is away', async () => {
+  test.setTimeout(120_000);
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const card = join(userData, 'fake-card');
+  const server = await proxy(creds!.server);
+  const { page, close } = await launch({ userData, fakeCards: [card] });
+  try {
+    await setUpKids(page, { ...creds!, server: server.url });
+    mkdirSync(card);
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: '← Back' }).click();
+    await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
+    await page.getByRole('button', { name: 'OK' }).click();
+    const albumDir = join(card, 'Music', 'Sunny Band', 'Happy Songs (2019)');
+    expect(existsSync(albumDir)).toBe(true);
+
+    server.down = true;
+    await page.getByRole('button', { name: /My card/ }).click();
+    await page.getByRole('button', { name: 'Take off' }).click();
+    await page
+      .getByRole('button', { name: /Load my card \(1\)/ })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible();
+    await expect(page.getByText(/taken off/)).toBeVisible();
+    expect(existsSync(albumDir)).toBe(false);
+  } finally {
+    await close();
+    server.close();
   }
 });

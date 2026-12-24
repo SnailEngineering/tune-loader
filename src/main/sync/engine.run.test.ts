@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
-import { claimedCard, fakePick, fakeSource, fakeTrack } from '../../../test/unit-helpers';
+import { COVER, claimedCard, fakePick, fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import { NetError } from '../net/errors';
 import { contentOf, pickState } from './picks';
 import { recover, runSync } from './engine';
@@ -467,5 +467,128 @@ describe('a server that goes away', () => {
     c.source.albumTracks = () => new Promise(() => stop.abort());
     const result = await runSync(c.pick, { ...c.deps, signal: stop.signal });
     expect(result).toMatchObject({ status: 'cancelled', added: 0 });
+  });
+});
+
+describe('taking things off', () => {
+  const albums = { alb: ALBUMS.alb, more: [1, 2].map((n) => fakeTrack('more', n)) };
+  const M3U = 'Playlists/Mix.m3u';
+  const ART = 'Music/Band/alb/folder.jpg';
+
+  /** A card holding an album and a playlist of one of its songs and one of another's. */
+  async function loaded(folderJpg = false) {
+    const source = fakeSource(albums, { mix: [albums.alb[0]!, albums.more[0]!] });
+    source.fetchCover = async () => new Response(new Uint8Array(COVER));
+    const c = await card(source);
+    const deps = { ...c.deps, preset: { ...c.deps.preset, folderJpg } };
+    const first = await runSync(
+      c.picking(
+        fakePick('MusicAlbum', 'alb'),
+        { ...fakePick('Playlist', 'mix'), name: 'Mix' },
+        fakePick('MusicAlbum', 'more'),
+      ),
+      deps,
+    );
+    let asked = 0;
+    const down = () => {
+      for (const call of ['albumTracks', 'playlistEntries', 'fetchAudio', 'fetchCover'] as const)
+        source[call] = async () => {
+          asked++;
+          throw new NetError('unreachable', 'gone');
+        };
+    };
+    /** Mark these picks for taking off. */
+    const off = (m: CardManifest, ...ids: string[]): CardManifest => ({
+      ...m,
+      selections: m.selections.map((s) => (ids.includes(s.id) ? { ...s, remove: true } : s)),
+    });
+    return { ...c, deps, manifest: first.manifest, down, off, asked: () => asked };
+  }
+
+  it('needs no server when nothing else is waiting', async () => {
+    const c = await loaded(true);
+    expect(existsSync(c.at(ART))).toBe(true);
+    c.down();
+    const result = await runSync(c.off(c.manifest, 'alb', 'mix'), c.deps);
+    expect(result).toMatchObject({ status: 'done', added: 0, removed: 3 });
+    expect(c.asked()).toBe(0);
+    // Song 1 of the first album went with its last two owners; the other album is untouched.
+    expect([...PATHS, ART, M3U].map((p) => existsSync(c.at(p)))).toEqual(new Array(5).fill(false));
+    expect(result.manifest.files.map((f) => f.itemId)).toEqual(['more-1', 'more-2']);
+    expect(result.manifest.selections.map((s) => s.id)).toEqual(['more']);
+    expect([result.manifest.playlists, result.manifest.artwork]).toEqual([
+      [],
+      [expect.objectContaining({ path: 'Music/Band/more/folder.jpg' })],
+    ]);
+  });
+
+  it('keeps songs another pick still has', async () => {
+    const c = await loaded();
+    c.down();
+    const result = await runSync(c.off(c.manifest, 'alb'), c.deps);
+    expect(result).toMatchObject({ status: 'done', removed: 2 });
+    expect([...PATHS, M3U].map((p) => existsSync(c.at(p)))).toEqual([true, false, false, true]);
+    expect(result.manifest.files.find((f) => f.itemId === 'alb-1')!.ownedBy).toEqual([
+      'folder:s:Playlist:mix',
+    ]);
+  });
+
+  it('leaves a file alone that is no longer the one we wrote', async () => {
+    const c = await loaded();
+    c.down();
+    await c.put(PATHS[1]!, THEIRS);
+    const result = await runSync(c.off(c.manifest, 'alb'), c.deps);
+    expect(result).toMatchObject({ status: 'done', removed: 1 });
+    expect(await c.read(PATHS[1]!)).toBe(THEIRS);
+  });
+
+  it('still happens when something is waiting and the server is down', async () => {
+    const c = await loaded();
+    c.down();
+    const waiting = {
+      ...c.off(c.manifest, 'alb', 'mix'),
+      selections: [...c.off(c.manifest, 'alb', 'mix').selections, fakePick('MusicAlbum', 'new')],
+    };
+    const result = await runSync(waiting, c.deps);
+    expect(result).toMatchObject({ status: 'server-lost', added: 0, removed: 3 });
+    if (result.status === 'too-big') return;
+    expect(result.manifest.selections.map((s) => [s.id, s.unavailableSince])).toEqual([
+      ['more', undefined],
+      ['new', undefined],
+    ]);
+    expect(result.manifest.files.map((f) => f.itemId)).toEqual(['more-1', 'more-2']);
+  });
+
+  it('keeps an unfinished pick as it is while the server is down', async () => {
+    const c = await loaded();
+    await rm(c.at(PATHS[2]!));
+    c.down();
+    const before = c.manifest;
+    const result = await runSync(before, c.deps);
+    expect(result).toMatchObject({ status: 'server-lost', added: 0, removed: 0 });
+    expect(result.manifest.files).toEqual(before.files);
+    expect(result.manifest.selections).toEqual(before.selections);
+  });
+
+  it('keeps everything when the server is down and nothing is waiting', async () => {
+    const c = await loaded();
+    c.down();
+    const result = await runSync(c.manifest, c.deps);
+    expect(result).toMatchObject({ status: 'done', added: 0, removed: 0 });
+    expect(result.manifest.files).toEqual(c.manifest.files);
+    expect([...PATHS, M3U].map((p) => existsSync(c.at(p)))).toEqual([true, true, true, true]);
+  });
+
+  it('reports what was taken off when the new pick does not fit', async () => {
+    const c = await loaded();
+    const huge = { ...fakeTrack('huge', 1), file: { container: 'mp3', sizeBytes: 2 ** 50 } };
+    c.deps.source.albumTracks = async (id) =>
+      id === 'huge' ? [huge] : albums[id as keyof typeof albums];
+    const m = c.off(c.manifest, 'alb');
+    const result = await runSync(
+      { ...m, selections: [...m.selections, fakePick('MusicAlbum', 'huge')] },
+      c.deps,
+    );
+    expect(result).toMatchObject({ status: 'too-big', removed: 2 });
   });
 });

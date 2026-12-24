@@ -399,10 +399,13 @@ export class SyncController {
     lag.enable();
     void (async () => {
       let outcome: SyncOutcome;
+      // Kept out here: a load that ends in an error still says what it took off.
+      let otherRemoved = 0;
+      let takenOff = 0;
       try {
         await this.edits;
         await guard?.();
-        const otherRemoved = await this.removeOther(card, await this.manifest(card));
+        otherRemoved = await this.removeOther(card, await this.manifest(card));
         const manifest = await this.manifest(card);
         const result = await runSync(manifest, {
           source,
@@ -416,6 +419,7 @@ export class SyncController {
           guard,
           log: (level, message) => log(level, `sync: ${message}`),
           findCover: this.deps.findCover,
+          onRemoved: (n) => (takenOff = n),
           copyDelayMs: this.deps.copyDelayMs,
           onProgress: (p) => {
             this.progress = {
@@ -429,7 +433,11 @@ export class SyncController {
         });
         outcome =
           result.status === 'too-big'
-            ? { status: 'too-big', shortByBytes: result.shortBy }
+            ? {
+                status: 'too-big',
+                shortByBytes: result.shortBy,
+                removed: result.removed + otherRemoved,
+              }
             : result.status === 'server-lost'
               ? {
                   status: result.status,
@@ -462,7 +470,11 @@ export class SyncController {
             'error',
             `sync failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
           );
-          outcome = { status: 'error', error: this.deps.toError(err) };
+          outcome = {
+            status: 'error',
+            error: this.deps.toError(err),
+            removed: takenOff + otherRemoved,
+          };
         }
       } finally {
         this.running = null;

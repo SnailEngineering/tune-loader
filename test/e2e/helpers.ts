@@ -1,3 +1,5 @@
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -102,4 +104,35 @@ export async function setUpKids(page: Page, creds: DevCreds): Promise<void> {
     await page.getByRole('button', { name: 'Add kid' }).click();
     await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
   }
+}
+
+/** A way to a server that can be cut: `down` drops every request. */
+export async function proxy(target: string) {
+  const to = new URL(target);
+  const state = { url: '', down: false, close: () => {} };
+  const server = createServer((req, res) => {
+    if (state.down) return void req.socket.destroy();
+    const up = request(
+      {
+        host: to.hostname,
+        port: to.port,
+        path: req.url,
+        method: req.method,
+        headers: { ...req.headers, host: to.host },
+      },
+      (answer) => {
+        res.writeHead(answer.statusCode!, answer.headers);
+        answer.pipe(res);
+      },
+    );
+    up.on('error', () => req.socket.destroy());
+    req.pipe(up);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  state.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  state.close = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return state;
 }

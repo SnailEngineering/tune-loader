@@ -23,15 +23,15 @@ import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
 import { albumKey, BOOKS_ROOT } from './paths';
-import { finishedPick, startedPick } from './picks';
+import { finishedPick, pickState, startedPick } from './picks';
 import type { PlayerPreset } from './presets';
-import { writePlaylists, type DesiredPlaylist } from './playlists';
+import { PLAYLIST_DIR, writePlaylists, type DesiredPlaylist } from './playlists';
 import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
 
 /**
  * The sync engine (PLAN §5.4–5.6). Plain module with injected dependencies so it can move into
- * a utilityProcess unchanged. Order: recover → expand selections → scan → plan → check space →
- * deletes → adds (album by album: stage locally, then copy to the card one file at a time in
+ * a utilityProcess unchanged. Order: recover → take off → expand selections → scan → plan →
+ * check space → deletes → adds (album by album: stage locally, then copy to the card one file at a time in
  * track order, journaled in the manifest).
  */
 
@@ -63,7 +63,7 @@ export type SyncResult =
       error: NetError;
       manifest: CardManifest;
     }
-  | { status: 'too-big'; shortBy: number; manifest: CardManifest };
+  | { status: 'too-big'; shortBy: number; removed: number; manifest: CardManifest };
 
 export interface SyncDeps {
   source: ContentSource;
@@ -80,6 +80,8 @@ export interface SyncDeps {
   now?: () => Date;
   onProgress?: (p: SyncProgress) => void;
   log?: (level: 'info' | 'warn', message: string) => void;
+  /** Songs taken off so far, for a load that ends in an error. */
+  onRemoved?: (removed: number) => void;
   /** Covers for albums the source has none for. */
   findCover?: FindCover;
   /** Dev/test only: pause inside each card write, after the file is created. */
@@ -309,16 +311,13 @@ const FOLDER_ART = 'folder.jpg';
 /** `Music` or the audiobook folder: emptied folders are removed up to here, never this one. */
 const topFolder = (mount: string, rel: string) => join(mount, rel.split('/')[0]!);
 
-/**
- * Put the cover in each album folder as `folder.jpg` when the preset wants it, for players that
- * show it when browsing folders or can't read embedded art. Removes ours where the album is
- * gone; never replaces a picture someone else put there.
- */
-export async function writeFolderArt(
-  manifest: CardManifest,
-  deps: Pick<SyncDeps, 'source' | 'books' | 'cards' | 'mount' | 'preset' | 'signal' | 'findCover'>,
-): Promise<CardManifest> {
-  const { mount, preset, signal } = deps;
+type FolderArtDeps = Pick<
+  SyncDeps,
+  'source' | 'books' | 'cards' | 'mount' | 'preset' | 'signal' | 'findCover'
+>;
+
+/** Where folder pictures may be, and the folders that want one: those with songs of ours. */
+async function artFolders(manifest: CardManifest, { mount, preset }: FolderArtDeps) {
   const roots = [manifest.layout.musicRoot, await booksRootOn(mount)].map((r) => join(mount, r));
   const albums = new Map<string, ManifestFile>();
   if (preset.folderJpg && preset.artPx)
@@ -328,11 +327,17 @@ export async function writeFolderArt(
     }
   const sizeOf = async (rel: string) =>
     (await stat(cardPath(mount, rel)).catch(() => null))?.size ?? null;
+  return { roots, albums, sizeOf };
+}
 
+/** Remove the folder pictures we wrote where the album is gone. */
+export async function pruneFolderArt(
+  manifest: CardManifest,
+  deps: FolderArtDeps,
+): Promise<CardManifest> {
+  const { mount } = deps;
+  const { roots, albums, sizeOf } = await artFolders(manifest, deps);
   let current = manifest;
-  const save = async (artwork: { path: string; size: number }[]) => {
-    current = await deps.cards.save(mount, { ...current, artwork });
-  };
   for (const art of manifest.artwork ?? []) {
     const onCard = await sizeOf(art.path);
     const dir = dirname(art.path);
@@ -344,9 +349,29 @@ export async function writeFolderArt(
       await unlink(appleDouble(abs)).catch(() => undefined);
       await removeIfEmpty(dirname(abs), topFolder(mount, art.path));
     }
-    await save((current.artwork ?? []).filter((a) => a.path !== art.path));
+    current = await deps.cards.save(mount, {
+      ...current,
+      artwork: (current.artwork ?? []).filter((a) => a.path !== art.path),
+    });
   }
+  return current;
+}
 
+/**
+ * Put the cover in each album folder as `folder.jpg` when the preset wants it, for players that
+ * show it when browsing folders or can't read embedded art. Never replaces a picture someone
+ * else put there.
+ */
+export async function addFolderArt(
+  manifest: CardManifest,
+  deps: FolderArtDeps,
+): Promise<CardManifest> {
+  const { mount, preset, signal } = deps;
+  const { roots, albums, sizeOf } = await artFolders(manifest, deps);
+  let current = manifest;
+  const save = async (artwork: { path: string; size: number }[]) => {
+    current = await deps.cards.save(mount, { ...current, artwork });
+  };
   const have = new Set((current.artwork ?? []).map((a) => a.path));
   for (const [dir, f] of albums) {
     signal?.throwIfAborted();
@@ -378,6 +403,69 @@ export async function writeFolderArt(
   return current;
 }
 
+/**
+ * Take off what the kid took off, from the card's own list alone, so that it works with the server
+ * away. A song another pick has stays, and so does a file that isn't the size we wrote.
+ */
+async function takeOff(
+  manifest: CardManifest,
+  deps: SyncDeps,
+  roots: string[],
+  onRemoved: () => void,
+): Promise<CardManifest> {
+  const { mount } = deps;
+  const off = new Set(manifest.selections.filter((s) => s.remove).map(selectionKey));
+  if (!off.size) return manifest;
+  const files: ManifestFile[] = [];
+  for (const f of manifest.files) {
+    const owners = f.ownedBy.filter((key) => !off.has(key));
+    if (owners.length || !f.ownedBy.length) {
+      files.push({ ...f, ownedBy: owners });
+      continue;
+    }
+    deps.signal?.throwIfAborted();
+    const abs = cardPath(mount, f.path);
+    await assertInside(roots, abs);
+    const st = await stat(abs).catch(() => null);
+    if (st && st.size === f.size) {
+      await unlink(abs);
+      await unlink(appleDouble(abs)).catch(() => undefined);
+      await removeIfEmpty(dirname(abs), topFolder(mount, f.path));
+      onRemoved();
+    }
+  }
+  const playlists: CardManifest['playlists'] = [];
+  for (const p of manifest.playlists) {
+    if (!off.has(selectionKey({ ...p, type: 'Playlist' }))) {
+      playlists.push(p);
+      continue;
+    }
+    const abs = cardPath(mount, p.path);
+    await assertInside([join(mount, PLAYLIST_DIR)], abs);
+    await unlink(abs).catch(() => undefined);
+    await unlink(appleDouble(abs)).catch(() => undefined);
+  }
+  const left = await pruneFolderArt({ ...manifest, files, playlists }, deps);
+  return deps.cards.save(mount, { ...left, selections: left.selections.filter((s) => !s.remove) });
+}
+
+/** Whether every song on the card's list is there. */
+async function allThere(mount: string, files: ManifestFile[]): Promise<boolean> {
+  for (const f of files) {
+    const st = await stat(cardPath(mount, f.path)).catch(() => null);
+    if (st?.size !== f.size) return false;
+  }
+  return true;
+}
+
+/** Whether a load has something to fetch for the picks it can reach. */
+function waiting(manifest: CardManifest, sources: (ContentSource | undefined)[]): boolean {
+  const owned = new Set(manifest.files.flatMap((f) => f.ownedBy));
+  return manifest.selections.some(
+    (s) => sourceOf(sources, s) && pickState(s, owned.has(selectionKey(s)) ? 1 : 0) !== null,
+  );
+}
+
 export async function runSync(start: CardManifest, deps: SyncDeps): Promise<SyncResult> {
   const now = () => (deps.now ?? (() => new Date()))().toISOString();
   const { mount, cards, preset, signal } = deps;
@@ -400,7 +488,38 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     emit();
     await deps.guard?.();
     let manifest = await recover(start, deps);
-    const { desired, playlists, pinned, unavailable } = await expand(manifest, sources, signal);
+    const tookOff = manifest.selections.some((s) => s.remove);
+    if (tookOff) emit({ phase: 'removing' });
+    const tookOne = () => {
+      removed++;
+      deps.onRemoved?.(removed);
+    };
+    manifest = await takeOff(manifest, deps, roots, tookOne);
+    const done = async (status: 'done') => {
+      await cleanAppleDouble(mount, manifest).catch((err) =>
+        deps.log?.('warn', `AppleDouble cleanup failed: ${String(err)}`),
+      );
+      return { status, added, removed, failed, manifest };
+    };
+    // Taking things off needs no server, unless something else is left to do.
+    const settled =
+      !waiting(manifest, sources) &&
+      manifest.selections.every((s) => s.content) &&
+      (await allThere(mount, manifest.files));
+    if (tookOff && settled) return await done('done');
+
+    let expanded: Expanded;
+    try {
+      expanded = await expand(manifest, sources, signal);
+    } catch (err) {
+      // The server can't say what the picks hold, so nothing about them changes.
+      if (signal?.aborted || !(err instanceof NetError)) throw err;
+      deps.log?.('warn', `server unavailable: ${err.code} ${err.message}`);
+      if (!waiting(manifest, sources) && (await allThere(mount, manifest.files)))
+        return await done('done');
+      return { status: 'server-lost', added, removed, failed: [], error: err, manifest };
+    }
+    const { desired, playlists, pinned, unavailable } = expanded;
     const stamp = now();
     manifest = {
       ...manifest,
@@ -444,7 +563,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     });
     if (!room.fits) {
       manifest = await cards.save(mount, manifest);
-      return { status: 'too-big', shortBy: room.shortBy, manifest };
+      return { status: 'too-big', shortBy: room.shortBy, removed, manifest };
     }
 
     // ---- Deletes first, to free space ----
@@ -452,6 +571,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     emit({
       phase: 'removing',
       filesTotal: planned.deletes.length + planned.adds.length,
+      filesDone: 0,
       bytesTotal: planned.bytesToAdd,
     });
     for (const f of planned.deletes) {
@@ -463,7 +583,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
         await unlink(abs);
         await unlink(appleDouble(abs)).catch(() => undefined);
         await removeIfEmpty(dirname(abs), topFolder(mount, f.path));
-        removed++;
+        tookOne();
       }
       emit({ filesDone: ++progress.filesDone });
     }
@@ -620,10 +740,11 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       if (codeOf(err) !== 'ENOSPC') throw err;
       cardFull = true;
     }
-    // Fetching covers from a server that has gone would only be waiting.
-    if (!cardFull && !lost) {
+    if (!cardFull) {
       try {
-        manifest = await writeFolderArt(manifest, deps);
+        manifest = await pruneFolderArt(manifest, deps);
+        // Fetching covers from a server that has gone would only be waiting.
+        if (!lost) manifest = await addFolderArt(manifest, deps);
       } catch (err) {
         if (codeOf(err) !== 'ENOSPC') throw err;
         cardFull = true;
@@ -632,18 +753,14 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     await cleanAppleDouble(mount, { ...manifest, playlists: playlistFiles }).catch((err) =>
       deps.log?.('warn', `AppleDouble cleanup failed: ${String(err)}`),
     );
-    const stillOwned = new Set(manifest.files.flatMap((f) => f.ownedBy));
     manifest = await cards.save(mount, {
       ...manifest,
-      // Taken-off selections are gone once none of their files remain.
-      selections: manifest.selections
-        .filter((s) => !s.remove || stillOwned.has(selectionKey(s)))
-        .map((s) => {
-          const ids = wanted.get(selectionKey(s));
-          if (!ids) return s;
-          const written = s.type !== 'Playlist' || playlistsWritten;
-          return finishedPick(s, ids, have, bytes, { written, complete: !cardFull && !lost });
-        }),
+      selections: manifest.selections.map((s) => {
+        const ids = wanted.get(selectionKey(s));
+        if (!ids) return s;
+        const written = s.type !== 'Playlist' || playlistsWritten;
+        return finishedPick(s, ids, have, bytes, { written, complete: !cardFull && !lost });
+      }),
       playlists: playlistFiles,
       inProgress: null,
     });

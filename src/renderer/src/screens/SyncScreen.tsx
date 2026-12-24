@@ -55,6 +55,8 @@ export function SyncProgress({
   );
 }
 
+const takenOff = (n: number) => `${n} song${n === 1 ? '' : 's'} taken off.`;
+
 export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: () => void }) {
   let icon = '🎉';
   let title = 'All done!';
@@ -85,6 +87,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       title = "That won't fit";
       lines = [
         `You picked about ${gigabytes(outcome.shortByBytes)} too much. Take something off and try again.`,
+        ...(outcome.removed ? [takenOff(outcome.removed)] : []),
       ];
       break;
     case 'cancelled':
@@ -104,8 +107,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
         lines.push(
           `${outcome.added} song${outcome.added === 1 ? '' : 's'} made it onto your card.`,
         );
-      if (outcome.removed)
-        lines.push(`${outcome.removed} song${outcome.removed === 1 ? '' : 's'} taken off.`);
+      if (outcome.removed) lines.push(takenOff(outcome.removed));
       if (!signIn) lines.push(kidMessage(outcome.error), "Load again when it's back.");
       break;
     }

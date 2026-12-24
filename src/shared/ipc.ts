@@ -372,9 +372,9 @@ export type SyncOutcome =
       failed: { title: string; album: string }[];
     }
   | { status: 'server-lost'; added: number; removed: number; failed: never[]; error: AppError }
-  | { status: 'too-big'; shortByBytes: number }
+  | { status: 'too-big'; shortByBytes: number; removed: number }
   | { status: 'card-lost' }
-  | { status: 'error'; error: AppError };
+  | { status: 'error'; error: AppError; removed: number };
 
 export type SyncEvent =
   { type: 'progress'; progress: SyncProgressView } | { type: 'finished'; outcome: SyncOutcome };

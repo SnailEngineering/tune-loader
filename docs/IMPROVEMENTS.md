@@ -19,7 +19,7 @@ Findings from a full review of the app, and where each one stands.
 | R2  | A half-loaded album looked finished                            | done   |
 | R3  | Songs added to a playlist later never reached the card         | done   |
 | R9  | One song without an album failed the whole load                | done   |
-| R13 | Songs couldn't be taken off while the server was down          | to do  |
+| R13 | Songs couldn't be taken off while the server was down          | done   |
 | R26 | A song with a wrong length on the server could never be loaded | to do  |
 | R27 | A playlist deleted on the server lost its file on the card     | done   |
 

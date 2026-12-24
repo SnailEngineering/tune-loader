@@ -386,8 +386,12 @@ describe('loading a card from a folder', () => {
     manifest = { ...manifest, selections: [pick(album.id, 'Sunshine')] };
     manifest = (await run(s)).manifest;
     renameSync(root, `${root}-away`);
-    await expect(run(s)).rejects.toMatchObject({ code: 'unreachable' });
+    // With nothing waiting there is nothing to ask for; a song gone from the card is waiting.
+    expect(await run(s)).toMatchObject({ status: 'done', added: 0, removed: 0 });
     expect(readdirSync(join(card(), 'Music/Band/Sunshine (2019)'))).toHaveLength(3);
+    const [first] = manifest.files;
+    rmSync(join(card(), first!.path));
+    expect(await run(s)).toMatchObject({ status: 'server-lost', error: { code: 'unreachable' } });
   });
 });
 
