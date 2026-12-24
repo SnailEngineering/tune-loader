@@ -147,34 +147,37 @@ export function PinSettings({ pinSet, onChanged }: { pinSet: boolean; onChanged:
   const [first, setFirst] = useState('');
   const [error, setError] = useState<string | null>(null);
   if (step === 'first' || step === 'again')
+    // Over the whole window: inside its box on the page it would be half out of sight.
     return (
-      <PinPad
-        title={step === 'first' ? 'Pick a PIN (4 to 8 numbers)' : 'Type it again'}
-        hint="Kids need this PIN to open the grown-ups screen."
-        error={error}
-        onCancel={() => {
-          setStep('idle');
-          setError(null);
-        }}
-        onSubmit={(pin) => {
-          if (step === 'first') {
-            setFirst(pin);
+      <div className="cover-all">
+        <PinPad
+          title={step === 'first' ? 'Pick a PIN (4 to 8 numbers)' : 'Type it again'}
+          hint="Kids need this PIN to open the grown-ups screen."
+          error={error}
+          onCancel={() => {
+            setStep('idle');
             setError(null);
-            setStep('again');
-          } else if (pin !== first) {
-            setError("Those didn't match. Try again.");
-            setStep('first');
-          } else {
-            void unwrap(api.setParentPin(pin)).then(
-              () => {
-                setStep('idle');
-                onChanged();
-              },
-              (err) => setError(why(err)),
-            );
-          }
-        }}
-      />
+          }}
+          onSubmit={(pin) => {
+            if (step === 'first') {
+              setFirst(pin);
+              setError(null);
+              setStep('again');
+            } else if (pin !== first) {
+              setError("Those didn't match. Try again.");
+              setStep('first');
+            } else {
+              void unwrap(api.setParentPin(pin)).then(
+                () => {
+                  setStep('idle');
+                  onChanged();
+                },
+                (err) => setError(why(err)),
+              );
+            }
+          }}
+        />
+      </div>
     );
   return (
     <div className="row">

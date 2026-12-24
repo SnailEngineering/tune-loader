@@ -29,10 +29,16 @@ test('a kid makes a playlist, reorders it, undoes a removal and loads it', async
       await page.getByRole('button', { name: /Albums/ }).click();
       await page.getByRole('button', { name: /Happy Songs/ }).click();
       await page.getByRole('button', { name: 'Add to a playlist' }).click();
-      await page.getByRole('menuitem', { name: /Road Trip/ }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: /Road Trip/ })
+        .click();
       await expect(page.getByText('Added 4 songs to 🚗 Road Trip 🎉')).toBeVisible();
       await page.getByRole('button', { name: 'Add Jump Around to a playlist' }).click();
-      await page.getByRole('menuitem', { name: /Road Trip/ }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: /Road Trip/ })
+        .click();
       await expect(page.getByText('Already in 🚗 Road Trip!')).toBeVisible();
 
       // Reorder with the keyboard: Goodnight Moon (4th) up to 3rd.

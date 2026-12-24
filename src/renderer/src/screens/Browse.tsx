@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   CardSelectionView,
   CardView,
@@ -54,7 +54,7 @@ export function Browse(props: BrowseProps) {
     <CardProvider card={props.card}>
       <PlayerProvider>
         <BrowseInner {...props} />
-        <MiniPlayer />
+        <MiniPlayer style={kidStyle(props.profile.color)} />
       </PlayerProvider>
     </CardProvider>
   );
@@ -109,6 +109,13 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   }, [refreshed, card?.volumeId]);
 
   const tab = view.kind === 'tab' ? view.tab : null;
+  // The tabs scroll sideways when they don't all fit: keep the current one in sight.
+  const tabBar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    tabBar.current
+      ?.querySelector('[aria-current="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab, library]);
 
   if (cardCtx?.sync.running)
     return <SyncProgress progress={cardCtx.sync.progress} onCancel={cardCtx.cancelSync} />;
@@ -121,23 +128,36 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   return (
     <div className="browse" style={kidStyle(profile.color)}>
       <header className="topbar">
-        <button className="kidchip" onClick={onSwitchKid} title="Switch kid">
-          <span>{AVATARS[profile.avatar] ?? '🙂'}</span> {profile.name}'s {card ? 'card' : 'music'}
-        </button>
-        {card && (
-          <span className="cardinfo" data-testid="card-info">
-            <CardIcon /> {size(contents?.freeBytes ?? card.freeBytes)} free
-            {contents && loadLabel(contents) && (
-              <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
-                {loadLabel(contents)}
+        <div className="topbar__row">
+          <button className="kidchip" onClick={onSwitchKid} title={`${profile.name}: switch kid`}>
+            <span>{AVATARS[profile.avatar] ?? '🙂'}</span>
+            <span className="kidchip__name">
+              {profile.name}'s {card ? 'card' : 'music'}
+            </span>
+          </button>
+          {card && (
+            <span className="cardinfo" data-testid="card-info">
+              <span className="cardinfo__free">
+                <CardIcon /> {size(contents?.freeBytes ?? card.freeBytes)} free
+              </span>
+              {contents && loadLabel(contents) && (
+                <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
+                  {loadLabel(contents)}
+                </button>
+              )}
+              <button
+                className="button button--ghost button--small"
+                title="Take my card out"
+                onClick={() => onEject(card)}
+              >
+                <span aria-hidden>⏏</span>
+                {/* Only the symbol shows in a narrow window. */}
+                <span className="cardinfo__words"> Take my card out</span>
               </button>
-            )}
-            <button className="button button--ghost button--small" onClick={() => onEject(card)}>
-              ⏏ Take my card out
-            </button>
-          </span>
-        )}
-        <nav className="tabs" aria-label="Browse">
+            </span>
+          )}
+        </div>
+        <nav className="tabs" aria-label="Browse" ref={tabBar}>
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -339,7 +359,7 @@ function PlaylistsTab({
       {making ? (
         <NewPlaylist onCreated={onCreated} onCancel={() => setMaking(false)} />
       ) : (
-        <button className="button button--go" onClick={() => setMaking(true)}>
+        <button className="button button--go newbutton" onClick={() => setMaking(true)}>
           <PlusIcon /> New playlist
         </button>
       )}

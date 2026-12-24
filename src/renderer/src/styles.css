@@ -260,6 +260,7 @@ select {
 .kid {
   font: inherit;
   display: grid;
+  align-content: start;
   gap: 0.5rem;
   justify-items: center;
   width: 220px;
@@ -280,18 +281,19 @@ select {
   min-height: 100vh;
   display: grid;
   grid-template-rows: auto auto 1fr;
+  /* A long name or row of tabs must not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
 }
 .topbar {
   display: flex;
-  gap: 1rem;
-  align-items: center;
-  padding: 0.8rem 1rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 1rem;
   background: var(--card);
   border-bottom: 4px solid var(--kid-color);
   position: sticky;
   top: 0;
   z-index: 2;
-  flex-wrap: wrap;
 }
 .kidchip {
   font: inherit;
@@ -303,15 +305,23 @@ select {
   padding: 0.6rem 1.1rem;
   min-height: 64px;
   cursor: pointer;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  max-width: 40%;
 }
 .tabs {
   display: flex;
   gap: 0.5rem;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  /* Room for the focus ring, which scrolling would cut off. */
+  padding: 6px;
+  margin: 0 -6px;
 }
 .tab {
   font: inherit;
   font-weight: 700;
+  flex: none;
   min-height: 64px;
   padding: 0 1rem;
   border-radius: 999px;
@@ -345,6 +355,8 @@ select {
   font: inherit;
   text-align: left;
   display: grid;
+  /* In a row with a longer title, stay at the top at the same size. */
+  align-content: start;
   gap: 0.3rem;
   padding: 0.6rem;
   border-radius: var(--radius);
@@ -463,6 +475,7 @@ select {
   align-items: center;
   font-weight: 700;
   margin-left: auto;
+  white-space: nowrap;
 }
 .button--small {
   min-width: 64px;
@@ -627,48 +640,57 @@ select {
   cursor: pointer;
 }
 .addtoplaylist {
-  position: relative;
   display: inline-flex;
   gap: 0.6rem;
   align-items: center;
   flex-wrap: wrap;
 }
-.addtoplaylist .newplaylist {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 10;
-  width: min(36rem, 90vw);
+/* Beside a song it must not take the name's room. */
+.track__tools .addtoplaylist__note {
+  max-width: 8rem;
+  font-size: 0.8rem;
 }
-.popover {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  min-width: 16rem;
-  max-height: 60vh;
-  overflow: auto;
-  background: var(--card);
-  border: 2px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
-  padding: 0.4rem;
-}
-.popover__item {
-  text-align: left;
-  min-height: 64px;
-  font-size: 1.05rem;
-  padding: 0.7rem 0.9rem;
+.modal {
+  padding: 0;
   border: 0;
-  border-radius: 12px;
-  background: none;
-  cursor: pointer;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  width: min(36rem, 92vw);
+  max-height: 85vh;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 }
-.popover__item:hover,
-.popover__item:focus-visible {
-  background: var(--bg);
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.modal__box {
+  padding: 1rem 1.2rem;
+}
+.modal .newplaylist {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.modal .newplaylist__form {
+  flex-wrap: wrap;
+}
+.picker,
+.stack {
+  display: grid;
+  justify-items: center;
+  gap: 0.8rem;
+}
+.picker h3 {
+  margin: 0;
+}
+.picker .button {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.picker .link,
+.stack .link {
+  margin: 0;
+  min-height: 48px;
 }
 .playlisteditor__bar {
   display: flex;
@@ -720,6 +742,54 @@ select {
 .content {
   padding-bottom: 6rem;
 }
+/* While a song plays, the last rows and whatever has focus stay clear of the player. */
+#root:has(.miniplayer) .content {
+  padding-bottom: 8rem;
+}
+html {
+  scroll-padding-top: 180px;
+}
+html:has(.miniplayer) {
+  scroll-padding-bottom: 8rem;
+}
+.topbar__row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.kidchip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kidchip > span:first-child {
+  flex: none;
+}
+.newbutton {
+  margin-bottom: 1rem;
+}
+.kid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.kid__name {
+  overflow-wrap: anywhere;
+}
+.kids--cards .kid {
+  width: 300px;
+}
+.kid .muted {
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.cover-all {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: auto;
+  background: var(--bg);
+}
 
 /* Grown-ups PIN pad */
 .pinpad__dots {
@@ -767,8 +837,18 @@ select {
 /* Small screens: keep the header to two lines, and give song names the room. */
 @media (max-width: 900px) {
   .topbar {
-    gap: 0.5rem;
-    padding: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+  .cardinfo__free {
+    display: none;
+  }
+  /* Still the button's name, for a screen reader. */
+  .cardinfo__words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .topbar .button,
   .kidchip,
@@ -803,6 +883,55 @@ select {
   }
   .track__tools {
     grid-area: tools;
+  }
+}
+
+/* Short windows: what matters on a screen stays on it. */
+@media (max-height: 700px) {
+  .panel {
+    padding-block: 1rem;
+  }
+  .albumpage__head {
+    grid-template-columns: minmax(120px, 180px) 1fr;
+  }
+  .hero {
+    margin: 0.5rem 0;
+  }
+  .kids {
+    margin: 0.8rem 0;
+  }
+  .kid {
+    gap: 0.2rem;
+    padding: 0.8rem;
+  }
+  .kid__avatar {
+    font-size: 4rem;
+  }
+  .kid__name {
+    font-size: 1.3rem;
+  }
+  .link {
+    margin-top: 0.8rem;
+  }
+  .row--center {
+    margin-top: 0.8rem;
+  }
+  .pinpad h1 {
+    margin: 0;
+  }
+  .pinpad p {
+    margin: 0.3rem 0;
+  }
+  .pinpad__dots {
+    margin: 0.6rem 0;
+  }
+  .pinpad__keys {
+    grid-template-columns: repeat(3, 4rem);
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+  }
+  .pinpad__key {
+    height: 4rem;
   }
 }
 

@@ -73,7 +73,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
       await tab('Albums');
       await page.locator('.tile', { hasText: 'Alb' }).click();
       await page.getByRole('button', { name: `Add Song ${n} to a playlist` }).click();
-      await page.getByRole('menuitem', { name: '📜 Mix' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: '📜 Mix' }).click();
       await expect(page.getByText('Added a song to Mix')).toBeVisible();
     };
     await addSong(1);

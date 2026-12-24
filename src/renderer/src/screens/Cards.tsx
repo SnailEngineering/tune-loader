@@ -101,7 +101,7 @@ export function CardPicker({
   return (
     <main className="panel panel--center">
       <h1>Which card?</h1>
-      <div className="kids">
+      <div className="kids kids--cards">
         {cards.map((c) => (
           <button
             key={c.volumeId}
@@ -118,7 +118,7 @@ export function CardPicker({
             <span className="muted">
               {/* Not twice, when the label is all the drive can be called. */}
               {cardName(c, profiles) === c.label ? '' : `${c.label} · `}
-              {size(c.sizeBytes)}
+              <span className="nowrap">{size(c.sizeBytes)}</span>
             </span>
             {c.problems.map((p) => (
               <span key={p} className="warning">
@@ -188,13 +188,15 @@ export function WhoseCard({
     return (
       <main className="panel panel--center">
         <h1>Is this {card.restorable.name}'s card?</h1>
-        <RestoreOffer card={card} onRestore={onRestore} />
-        <button className="button button--ghost" onClick={() => setAsNew(true)}>
-          No, it's a new card
-        </button>
-        <button className="link" onClick={onCancel}>
-          Not now
-        </button>
+        <div className="stack">
+          <RestoreOffer card={card} onRestore={onRestore} />
+          <button className="button button--ghost" onClick={() => setAsNew(true)}>
+            No, it's a new card
+          </button>
+          <button className="link" onClick={onCancel}>
+            Not now
+          </button>
+        </div>
         <Exits {...exits} />
       </main>
     );

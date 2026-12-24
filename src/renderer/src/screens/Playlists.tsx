@@ -3,6 +3,7 @@ import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc'
 import type { PlaylistEntry } from '@shared/library';
 import { Confirm } from '../components/Confirm';
 import { PlaylistAddIcon, PlusIcon } from '../components/icons';
+import { Modal } from '../components/Modal';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { useCard } from '../cardContext';
 import { PlayButton } from '../player';
@@ -162,39 +163,50 @@ export function AddToPlaylist({
         {label}
       </button>
       {note && (
-        <span className="muted" role="status">
+        // Scrolled to, in case the button was at the edge of the window.
+        <span
+          className="addtoplaylist__note muted"
+          role="status"
+          ref={(el) => el?.scrollIntoView({ block: 'nearest' })}
+        >
           {note}
         </span>
       )}
-      {open === 'pick' && (
-        <div className="popover" role="menu" aria-label="Pick a playlist">
-          {library.playlists
-            .filter((p) => !p.readOnly)
-            .map((p) => (
-              <button
-                key={p.id}
-                role="menuitem"
-                className="popover__item"
-                onClick={() => void add(p.id, p.name)}
-              >
-                📜 {p.name}
+      {open !== 'closed' && (
+        <Modal label="Add to a playlist" onClose={() => setOpen('closed')}>
+          {open === 'pick' ? (
+            <div className="picker">
+              <h3>Add to a playlist</h3>
+              {library.playlists
+                .filter((p) => !p.readOnly)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    className="button button--ghost"
+                    onClick={() => void add(p.id, p.name)}
+                  >
+                    📜 {p.name}
+                  </button>
+                ))}
+              <button className="button button--go" onClick={() => setOpen('new')}>
+                <PlusIcon /> New playlist…
               </button>
-            ))}
-          <button role="menuitem" className="popover__item" onClick={() => setOpen('new')}>
-            <PlusIcon /> New playlist…
-          </button>
-        </div>
-      )}
-      {open === 'new' && (
-        <NewPlaylist
-          trackIds={trackIds}
-          onCancel={() => setOpen('closed')}
-          onCreated={(_, name) => {
-            setNote(`Made ${name} 🎉`);
-            setOpen('closed');
-            onChanged();
-          }}
-        />
+              <button className="link" onClick={() => setOpen('closed')}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <NewPlaylist
+              trackIds={trackIds}
+              onCancel={() => setOpen('closed')}
+              onCreated={(_, name) => {
+                setNote(`Made ${name} 🎉`);
+                setOpen('closed');
+                onChanged();
+              }}
+            />
+          )}
+        </Modal>
       )}
     </span>
   );

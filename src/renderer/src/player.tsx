@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { previewUrl } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import { NoteIcon } from './components/icons';
@@ -105,12 +113,12 @@ export function PlayButton({ track }: { track: Track }) {
 }
 
 /** The bar at the bottom while a song is previewing. */
-export function MiniPlayer() {
+export function MiniPlayer({ style }: { style?: CSSProperties }) {
   const player = usePlayer();
   if (!player?.track) return null;
   const { track } = player;
   return (
-    <div className="miniplayer" role="region" aria-label="Now playing">
+    <div className="miniplayer" role="region" aria-label="Now playing" style={style}>
       <button
         className="iconbutton"
         aria-label={player.playing ? 'Pause' : 'Play'}
