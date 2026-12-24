@@ -95,3 +95,47 @@ describe('stageAlbum with a bad server', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
+
+describe('a song whose stated length is wrong', () => {
+  const wrong = (n: number, transcode: boolean, sizeBytes: number): PlannedAdd => {
+    const a = add(n, transcode);
+    return {
+      ...a,
+      track: { ...a.track, durationMs: 60_000, file: { ...a.track.file, sizeBytes } },
+    };
+  };
+
+  it('is accepted when the original arrives whole', async () => {
+    const { s, tries } = source(() => new Response(mp3));
+    const [song] = (await stage(s, [wrong(1, false, mp3.length)])).staged;
+    expect(song!.file).not.toBeNull();
+    expect(Object.values(tries)).toEqual([1]);
+  });
+
+  it('is judged by its length when the stated size is out of date', async () => {
+    const { s } = source(() => new Response(mp3));
+    const off = wrong(1, false, mp3.length + 1);
+    const right = { ...off, track: { ...off.track, durationMs: 3000 } };
+    const got = await stage(s, [off, { ...right, track: { ...right.track, id: 'a-2' } }]);
+    expect(got.staged.map((t) => t.file !== null)).toEqual([false, true]);
+  });
+
+  it('must still be an MP3', async () => {
+    const { s } = source(() => new Response('<html>'));
+    const [song] = (await stage(s, [wrong(1, false, 6)])).staged;
+    expect(song!.error).toBe('not an MP3');
+  });
+
+  it('is refused after two identical conversions: the download is not broken', async () => {
+    const { s, tries } = source(() => new Response(mp3));
+    const [song] = (await stage(s, [wrong(1, true, mp3.length)])).staged;
+    expect(song!.error).toMatch(/duration/);
+    expect(Object.values(tries)).toEqual([2]);
+  });
+
+  it('is asked for again while conversions differ', async () => {
+    const { s, tries } = source((_id, n) => new Response(mp3.subarray(0, mp3.length - n * 500)));
+    await stage(s, [wrong(1, true, mp3.length)]);
+    expect(Object.values(tries)).toEqual([4]);
+  });
+});

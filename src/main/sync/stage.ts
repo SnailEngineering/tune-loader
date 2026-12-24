@@ -110,11 +110,12 @@ async function stageOne(
   lost: () => boolean,
 ): Promise<StagedTrack | { lost: NetError }> {
   const { track, output } = add;
-  const retries = opts.retries ?? 3;
+  let retries = opts.retries ?? 3;
   const delay =
     opts.delay ?? ((n: number) => new Promise<void>((r) => setTimeout(r, 1000 * 2 ** (n - 1))));
   let lastError: unknown;
   let timeouts = 0;
+  let refusedBytes: number | undefined;
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt) await unlessAborted(delay(attempt), opts.signal);
     opts.signal?.throwIfAborted();
@@ -132,11 +133,19 @@ async function stageOne(
       if (output.codec === 'mp3') {
         const seconds = mp3Duration(body);
         if (seconds === null) throw new Truncated('not an MP3');
+        // A whole original can't be a broken download, whatever length the server states. The
+        // stated size may be old too (a file just replaced), so either one will do.
+        const whole = !output.transcode && body.length === track.file.sizeBytes;
         if (
+          !whole &&
           source.exactDurations !== false &&
           track.durationMs > 0 &&
           Math.abs(seconds - track.durationMs / 1000) > DURATION_TOLERANCE_S
         ) {
+          // Converting twice to the same size isn't a download breaking off either. It is still
+          // refused: a converter that stops early looks just like this.
+          if (output.transcode && body.length === refusedBytes) retries = attempt;
+          refusedBytes = body.length;
           throw new Truncated(
             `duration ${seconds.toFixed(1)}s, expected ${(track.durationMs / 1000).toFixed(1)}s`,
           );
