@@ -366,3 +366,25 @@ describe('a playlist that has gone from the source', () => {
     expect(existsSync(c.at('Playlists/mix.m3u'))).toBe(false);
   });
 });
+
+describe('a book', () => {
+  it('counts as loaded after a clean load, beside music from another source', async () => {
+    const parts = [1, 2].map((n) => ({
+      ...fakeTrack('tale', n),
+      source: 'audiobookshelf' as const,
+      serverId: 'shelf',
+      book: true as const,
+    }));
+    const books = { ...fakeSource({ tale: parts }), kind: 'audiobookshelf', serverId: 'shelf' };
+    const c = await card();
+    const pick = { ...fakePick('MusicAlbum', 'tale'), source: books.kind, serverId: 'shelf' };
+    const result = await runSync(
+      c.picking(fakePick('MusicAlbum', 'alb'), pick as CardManifest['selections'][number]),
+      { ...c.deps, books: books as typeof c.deps.source },
+    );
+    expect(result).toMatchObject({ status: 'done', added: 5, failed: [] });
+    if (result.status !== 'done') return;
+    expect(result.manifest.files.some((f) => f.path.startsWith('Audiobooks/'))).toBe(true);
+    for (const s of result.manifest.selections) expect(pickState(s, 1)).toBeNull();
+  });
+});
