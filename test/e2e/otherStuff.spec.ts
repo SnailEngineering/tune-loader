@@ -41,7 +41,7 @@ test('a kid takes foreign music and a loose file off, changes their mind on one'
       .click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText('2 taken off')).toBeVisible();
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
 
     expect(existsSync(join(card, 'From Grandma'))).toBe(false);
     expect(existsSync(join(card, 'drawing.png'))).toBe(true);

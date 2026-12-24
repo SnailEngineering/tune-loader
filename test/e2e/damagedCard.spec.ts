@@ -38,7 +38,7 @@ async function loadedCard() {
   await page.getByRole('button', { name: 'Put on my card' }).click();
   await page.getByRole('button', { name: /Load my card/ }).click();
   await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'OK' }).click();
+  await page.getByRole('button', { name: 'Pick more music' }).click();
   const list = join(card, '.offline-syncer/manifest.json');
   return { ...launched, card, list };
 }

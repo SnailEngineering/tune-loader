@@ -237,6 +237,10 @@ export class SyncController {
       pendingAddBytes: pending.adding,
       pendingFreeBytes: pending.freeing + otherFreeing,
       pendingChanges: selections.filter((s) => s.pending).length + removeOther.length,
+      // Songs that failed already would only fail again: don't keep asking about those.
+      worthLoading:
+        removeOther.length > 0 ||
+        selections.some((s) => s.pending && (s.pending === 'remove' || !s.failedSongs)),
       lastSyncAt: lastWrite,
       interrupted: !!manifest.inProgress,
     };

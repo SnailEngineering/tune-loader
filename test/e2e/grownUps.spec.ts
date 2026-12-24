@@ -116,7 +116,7 @@ test('a song that fails is named, and the log can be asked for', async () => {
       timeout: 60_000,
     });
     await expect(page.getByText("Couldn't copy: Broken.")).toBeVisible();
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
 
     renameSync(card, join(userData, 'card-taken-out'));
     await page.getByRole('button', { name: 'Grown-ups' }).click();

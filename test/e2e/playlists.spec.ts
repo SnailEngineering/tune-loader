@@ -77,7 +77,7 @@ test('a kid makes a playlist, reorders it, undoes a removal and loads it', async
       await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({
         timeout: 60_000,
       });
-      await page.getByRole('button', { name: 'OK' }).click();
+      await page.getByRole('button', { name: 'Pick more music' }).click();
       const m3uName = readdirSync(join(card, 'Playlists')).find((f) => f.endsWith('.m3u'))!;
       expect(m3uName).toMatch(/Road Trip/);
       const songs = readFileSync(join(card, 'Playlists', m3uName), 'utf8')

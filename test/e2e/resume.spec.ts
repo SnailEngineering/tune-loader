@@ -96,7 +96,7 @@ test('quitting mid-load offers to finish it next time', async () => {
     });
     await page.getByRole('button', { name: '🚀 Finish loading' }).click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 90_000 });
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
     await expect(page.getByText(/loading stopped before it was finished/)).toBeHidden();
     expectCleanCard(card);
   } finally {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import type { AppError, AppState, CardView, SourceView, SyncOutcome } from '@shared/ipc';
 import { api, isAppError, kidMessage, unwrap } from './api';
 import { AddKid } from './screens/AddKid';
@@ -17,6 +17,7 @@ type Screen = 'auto' | 'grown-ups' | 'source' | 'add-kid' | 'look-around' | 'not
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [screen, setScreen] = useState<Screen>('auto');
+  const ejecting = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   /** The source being changed on the 'source' screen; null = adding one. */
   const [editing, setEditing] = useState<SourceView | null>(null);
@@ -166,6 +167,9 @@ export function App() {
             );
           }}
           onEject={async (card: CardView) => {
+            // A second press while the first is at it would only report a card that is gone.
+            if (ejecting.current) return;
+            ejecting.current = true;
             try {
               await unwrap(api.ejectCard(card.volumeId));
               setPickedId(null);
@@ -173,6 +177,8 @@ export function App() {
               await reload('not-now');
             } catch (err) {
               setToast(isAppError(err) ? kidMessage(err) : String(err));
+            } finally {
+              ejecting.current = false;
             }
           }}
         />

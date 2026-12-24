@@ -64,7 +64,7 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
     await press('← Back');
     await press(/Load my card \(1\)/);
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
-    await press('OK');
+    await press('Pick more music');
     const loaded = files(card);
 
     renameSync(card, out);
@@ -85,7 +85,7 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
     await press('← Back');
     await press(/Load my card \(1\)/);
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
-    await press('OK');
+    await press('Pick more music');
     const after = files(card);
     expect(after).toMatchObject(loaded);
     expect(Object.keys(after).some((f) => f.includes('Rockets'))).toBe(true);

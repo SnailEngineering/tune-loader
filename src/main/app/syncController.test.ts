@@ -321,3 +321,20 @@ describe('progress of a load that carries on', () => {
     onlyForward(c.seen);
   });
 });
+
+describe('what is worth loading before the card comes out', () => {
+  it('is not a song that failed already', async () => {
+    const { sync, card, tap, cards } = await setUp();
+    expect((await sync.contents(card)).worthLoading).toBe(false);
+    await tap('a');
+    expect((await sync.contents(card)).worthLoading).toBe(true);
+
+    const failed = async (content: { hash: string; songs: number } | undefined) => {
+      const m = (await cards.read(mount))!.manifest;
+      return { ...m, selections: m.selections.map((s) => ({ ...s, content, failedSongs: 1 })) };
+    };
+    const listed = { hash: 'x', songs: 1 };
+    const after = await sync.contents(card, await failed(listed));
+    expect(after).toMatchObject({ pendingChanges: 1, worthLoading: false });
+  });
+});

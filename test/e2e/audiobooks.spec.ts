@@ -68,7 +68,7 @@ test('a kid with folder music gets audiobooks too, and loads both', async () => 
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 40_000 });
     expect(readdirSync(join(card, 'Audiobooks/Ada Finch/The Moon Garden'))).toHaveLength(4);
     expect(readdirSync(join(card, 'Music/Band/Sunshine'))).toEqual(['01 - One.mp3']);
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
     await page.getByRole('button', { name: /My card/ }).click();
     await expect(page.getByText('· 3 parts')).toBeVisible();
   } finally {

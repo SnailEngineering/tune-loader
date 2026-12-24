@@ -67,7 +67,19 @@ export function SyncProgress({
 
 const takenOff = (n: number) => `${count(n, 'song')} taken off.`;
 
-export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: () => void }) {
+/** After these the card is fine and may well be wanted out. */
+const MAY_TAKE_OUT: SyncOutcome['status'][] = ['cancelled', 'card-full', 'server-lost'];
+
+export function SyncResult({
+  outcome,
+  onDone,
+  onTakeOut,
+}: {
+  outcome: SyncOutcome;
+  onDone: () => void;
+  /** Unset where there is no card to take out. */
+  onTakeOut?: () => void;
+}) {
   let icon: ReactNode = '🎉';
   let title = 'All done!';
   let lines: string[] = [];
@@ -147,9 +159,30 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       {lines.map((l) => (
         <p key={l}>{l}</p>
       ))}
-      <button className="button" onClick={onDone}>
-        OK
-      </button>
+      <div className="stack">
+        {onTakeOut && outcome.status === 'done' ? (
+          // Loaded: taking the card out is what comes next.
+          <>
+            <button className="button button--go" onClick={onTakeOut}>
+              ⏏ Take my card out
+            </button>
+            <button className="button button--ghost" onClick={onDone}>
+              Pick more music
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="button" onClick={onDone}>
+              OK
+            </button>
+            {onTakeOut && MAY_TAKE_OUT.includes(outcome.status) && (
+              <button className="button button--ghost" onClick={onTakeOut}>
+                ⏏ Take my card out
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </main>
   );
 }

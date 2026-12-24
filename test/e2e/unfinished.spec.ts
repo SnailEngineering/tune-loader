@@ -25,7 +25,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
   const loadAll = async () => {
     await load.first().click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
   };
   const tab = (name: string) => page.locator('.tab', { hasText: name }).click();
   const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });

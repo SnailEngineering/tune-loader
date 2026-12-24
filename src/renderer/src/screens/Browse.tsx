@@ -13,6 +13,7 @@ import type {
   SearchResults,
   Track,
 } from '@shared/library';
+import { Modal } from '../components/Modal';
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
@@ -57,6 +58,65 @@ export function Browse(props: BrowseProps) {
         <MiniPlayer style={kidStyle(props.profile.color)} />
       </PlayerProvider>
     </CardProvider>
+  );
+}
+
+/**
+ * "Take my card out", asking first when what was picked isn't on the card yet. It never keeps
+ * anyone from taking it.
+ */
+function TakeOut({
+  ask,
+  onLoad,
+  onTakeOut,
+}: {
+  ask: boolean;
+  onLoad: () => void;
+  onTakeOut: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const close = () => setAsking(false);
+  return (
+    <>
+      <button
+        className="button button--ghost button--small"
+        title="Take my card out"
+        onClick={() => (ask ? setAsking(true) : onTakeOut())}
+      >
+        <span aria-hidden>⏏</span>
+        {/* Only the symbol shows in a narrow window. */}
+        <span className="cardinfo__words"> Take my card out</span>
+      </button>
+      {asking && (
+        <Modal label="Load your card first?" onClose={close}>
+          <div className="picker">
+            <h3>Load your card first?</h3>
+            <p>You picked things that aren't on your card yet.</p>
+            <button
+              className="button button--go"
+              onClick={() => {
+                close();
+                onLoad();
+              }}
+            >
+              🚀 Load first
+            </button>
+            <button
+              className="button button--ghost"
+              onClick={() => {
+                close();
+                onTakeOut();
+              }}
+            >
+              Take it out anyway
+            </button>
+            <button className="link" onClick={close}>
+              Go back
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -120,7 +180,13 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   if (cardCtx?.sync.running)
     return <SyncProgress progress={cardCtx.sync.progress} onCancel={cardCtx.cancelSync} />;
   if (cardCtx?.sync.outcome)
-    return <SyncResult outcome={cardCtx.sync.outcome} onDone={cardCtx.dismissOutcome} />;
+    return (
+      <SyncResult
+        outcome={cardCtx.sync.outcome}
+        onDone={cardCtx.dismissOutcome}
+        onTakeOut={card ? () => onEject(card) : undefined}
+      />
+    );
 
   const contents = cardCtx?.contents;
   const tabs = [...TABS, ...(hasBooks ? [BOOKS_TAB] : []), ...(card ? [CARD_TAB] : [])];
@@ -145,15 +211,11 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
                   {loadLabel(contents)}
                 </button>
               )}
-              <button
-                className="button button--ghost button--small"
-                title="Take my card out"
-                onClick={() => onEject(card)}
-              >
-                <span aria-hidden>⏏</span>
-                {/* Only the symbol shows in a narrow window. */}
-                <span className="cardinfo__words"> Take my card out</span>
-              </button>
+              <TakeOut
+                ask={!!contents?.worthLoading}
+                onLoad={() => void cardCtx?.startSync()}
+                onTakeOut={() => onEject(card)}
+              />
             </span>
           )}
         </div>

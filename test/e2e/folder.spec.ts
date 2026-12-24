@@ -85,7 +85,7 @@ test('a folder: set up, limit what a kid sees, load a card', async () => {
     expect(readdirSync(dir).sort()).toEqual(['02 - Two.mp3', 'folder.jpg']);
     expect(readFileSync(join(card, 'Playlists/Car.m3u'), 'utf8')).toContain('02 - Two.mp3');
     expect(existsSync(join(music, 'Kids/Car.m3u'))).toBe(true);
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
   } finally {
     await close();
   }

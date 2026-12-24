@@ -27,7 +27,7 @@ test('kid puts an album on the card, loads it, then takes it off again', async (
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(/new songs? on your card/)).toBeVisible();
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
 
     const albumDir = join(card, 'Music', 'Sunny Band', 'Happy Songs (2019)');
     const songs = readdirSync(albumDir).filter((f) => f.endsWith('.mp3'));
@@ -88,7 +88,7 @@ test('songs come off while the music computer is away', async () => {
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
-    await page.getByRole('button', { name: 'OK' }).click();
+    await page.getByRole('button', { name: 'Pick more music' }).click();
     const albumDir = join(card, 'Music', 'Sunny Band', 'Happy Songs (2019)');
     expect(existsSync(albumDir)).toBe(true);
 
