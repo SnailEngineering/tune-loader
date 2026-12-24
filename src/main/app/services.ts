@@ -36,7 +36,7 @@ import type {
   KidProfile,
   MusicSource,
 } from '@shared/schemas/settings';
-import { CardListError, type CardStore } from '../cards/cardStore';
+import { CardListError, type CardStore, CardSwappedError } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
 import { ParentLockedError, type ParentLock } from './parentLock';
 import {
@@ -958,6 +958,38 @@ export class AppServices {
     if (!restored) fail('not-found', 'There is no copy of this card on this computer');
     this.deps.log?.('info', `Card ${volumeId}: list restored from this computer's copy`);
     await this.useCard(volumeId);
+    return null;
+  }
+
+  /** Give a card to another kid. Its music stays as it is. */
+  async changeCardOwner(volumeId: string, profileId: string): Promise<null> {
+    this.grownUp();
+    const { card } = this.usableCard(volumeId);
+    if (!card.cardId) fail('invalid-input', 'This card needs an owner first');
+    if (card.localProfileId === profileId) return null;
+    const [owner, server] = this.newList(profileId);
+    const sync = this.syncer();
+    if (sync.isRunning(volumeId)) fail('card-busy', 'Still loading music onto this card');
+    // A pulled card's load must not carry on for the old kid.
+    if (sync.waitingFor() === card.cardId) sync.forgetLost();
+    try {
+      await sync.changeOwner(card, owner, server, this.guard(volumeId));
+    } catch (err) {
+      if (err instanceof SyncBusyError) fail('card-busy', err.message);
+      if (err instanceof CardSwappedError) fail('not-found', 'That card is not inserted any more');
+      throw err;
+    }
+    this.deps.log?.('info', `Card ${volumeId} given to profile ${profileId}`);
+    const wasActive = this.activeCardVolumeId === volumeId;
+    if (wasActive) {
+      this.activeCardVolumeId = null;
+      this.activeProfileId = null;
+    }
+    await this.devices().watcher.pollAfresh();
+    if (wasActive)
+      await this.selectCard(volumeId).catch((err: unknown) =>
+        this.deps.log?.('warn', `could not select the card: ${String(err)}`),
+      );
     return null;
   }
 

@@ -482,6 +482,9 @@ async function allThere(mount: string, files: ManifestFile[]): Promise<boolean> 
   return true;
 }
 
+const gainOnly = (manifest: CardManifest) =>
+  manifest.selections.filter((s) => s.keepSongs).map(selectionKey);
+
 /** Whether a load has something to fetch for the picks it can reach. */
 function waiting(manifest: CardManifest, sources: (ContentSource | undefined)[]): boolean {
   const owned = new Set(manifest.files.flatMap((f) => f.ownedBy));
@@ -587,7 +590,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       bitrate: deps.bitrate,
       maxTranscode: deps.source.maxTranscodeBitrate,
       cluster: Number(fsInfo.bsize) || 32768,
-      pinned,
+      // A pick that only gains holds on to whatever it has.
+      pinned: new Set([...pinned, ...gainOnly(manifest)]),
       held,
     });
     // What each pick should end up with, and what it has so far.
@@ -780,7 +784,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     let playlistFiles = manifest.playlists;
     let playlistsWritten = false;
     try {
-      const appendOnly = new Set(held.keys());
+      const appendOnly = new Set([...held.keys(), ...gainOnly(manifest)]);
       playlistFiles = await writePlaylists(manifest, playlists, mount, preset, pinned, appendOnly);
       playlistsWritten = true;
     } catch (err) {

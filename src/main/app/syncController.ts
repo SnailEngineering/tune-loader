@@ -349,6 +349,38 @@ export class SyncController {
     });
   }
 
+  /**
+   * Make the card another kid's. Only its list is written. Picks with songs on it are marked to
+   * keep them all, as the new kid may not see every one, and nothing stays marked to come off.
+   */
+  changeOwner(
+    card: CardView,
+    owner: CardManifest['owner'],
+    server: CardManifest['servers'][number],
+    guard?: () => Promise<void>,
+  ): Promise<void> {
+    return this.edit(card, async () => {
+      await guard?.();
+      const manifest = await this.manifest(card);
+      if (manifest.cardId !== card.cardId) throw new CardSwappedError();
+      const owned = new Set(manifest.files.flatMap((f) => f.ownedBy));
+      const known = manifest.servers.some((s) => s.source === server.source && s.id === server.id);
+      await this.deps.cards.save(card.mountPoint, {
+        ...manifest,
+        owner,
+        servers: known ? manifest.servers : [...manifest.servers, server],
+        selections: manifest.selections.map((s) => ({
+          ...s,
+          keepSongs: owned.has(selectionKey(s)) || undefined,
+          remove: undefined,
+          unavailableSince: undefined,
+          failedSongs: undefined,
+        })),
+        removeOther: undefined,
+      });
+    });
+  }
+
   /** Update how the card shows its owner, if it still has the same one. */
   showOwner(
     card: CardView,

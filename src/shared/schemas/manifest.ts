@@ -43,6 +43,11 @@ export const ManifestSelection = z.object({
   unavailableSince: IsoDate.optional(),
   /** The kid took it off; its files go at the next sync, then the selection is dropped. */
   remove: z.boolean().optional(),
+  /**
+   * Set when the card changed hands: the new kid may see less of it, so this pick only gains
+   * songs until it is taken off. Older versions drop it.
+   */
+  keepSongs: z.boolean().optional(),
   /** Estimated bytes it still adds (for the pick-time space check). */
   estimatedBytes: z.number().int().nonnegative().optional(),
   // The three below are missing on cards older versions wrote (they drop them): see `picks.ts`.

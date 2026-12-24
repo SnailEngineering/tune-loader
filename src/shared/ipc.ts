@@ -283,6 +283,8 @@ export interface TuneLoaderApi {
   ejectCard(volumeId: string): Promise<Result<null>>;
   /** Mount a card the computer didn't open by itself (Linux without automount). */
   openCard(volumeId: string): Promise<Result<null>>;
+  /** Give a card to another kid; nothing on it is moved or deleted (grown-ups only). */
+  changeCardOwner(volumeId: string, profileId: string): Promise<Result<null>>;
   /** Push updates when cards come and go. Returns an unsubscribe function. */
   onCardsChanged(listener: (cards: CardView[]) => void): () => void;
 
@@ -471,6 +473,7 @@ export const IpcChannels = {
   startCardOver: 'cards:start-over',
   ejectCard: 'cards:eject',
   openCard: 'cards:open',
+  changeCardOwner: 'cards:change-owner',
   cardContents: 'card:contents',
   checkPicks: 'card:check',
   setSelection: 'card:select-item',

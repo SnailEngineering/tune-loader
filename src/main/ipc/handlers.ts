@@ -49,6 +49,7 @@ export interface HandlerDeps {
     | 'startCardOver'
     | 'ejectCard'
     | 'openCard'
+    | 'changeCardOwner'
     | 'cardContents'
     | 'checkPicks'
     | 'setSelection'
@@ -222,6 +223,8 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     startCardOver: (volumeId, profileId) =>
       validated(z.tuple([Id, Id]), [volumeId, profileId], ([v, p]) => s.startCardOver(v, p)),
     ejectCard: (id) => validated(Id, id, (v) => s.ejectCard(v)),
+    changeCardOwner: (volumeId, profileId) =>
+      validated(z.tuple([Id, Id]), [volumeId, profileId], ([v, p]) => s.changeCardOwner(v, p)),
     openCard: (id) => validated(Id, id, (v) => s.openCard(v)),
     cardContents: () => asResult(() => s.cardContents()),
     checkPicks: () => asResult(() => s.checkPicks()),

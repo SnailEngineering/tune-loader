@@ -88,7 +88,9 @@ export function checkedPick(
   // Never noted as loaded, by us or by an older version: what is on the card says if it is now.
   if (!loaded && owned.size && distinct(trackIds).every((id) => owned.has(id))) {
     // There may still be songs to take off, or a playlist file that we never finished writing.
-    const toWrite = owned.size > content.songs || (!!s.content && s.type === 'Playlist');
+    // Extra songs are fine in a pick that only gains.
+    const extra = !s.keepSongs && owned.size > content.songs;
+    const toWrite = extra || (!!s.content && s.type === 'Playlist');
     loaded = toWrite ? 'before' : content.hash;
   }
   return { ...s, content, loaded, failedSongs: undefined };

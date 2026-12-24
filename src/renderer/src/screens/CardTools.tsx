@@ -24,6 +24,9 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const damaged = card.problems.includes('damaged-list');
+  /** Giving a good card to another kid: the same two steps. */
+  const listed = !!card.cardId && !card.problems.length;
+  const others = profiles.filter((p) => p.id !== card.localProfileId);
 
   const run = async (action: () => Parameters<typeof unwrap>[0]) => {
     setBusy(true);
@@ -40,7 +43,7 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
   return (
     <li className="row">
       <span>
-        {cardName(card, profiles)} <span className="muted">{card.label}</span>
+        {cardName(card, profiles)} <span className="muted">({card.label})</span>
       </span>
       {card.problems.map((p) => (
         <span key={p} className="muted">
@@ -93,6 +96,52 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
             Yes, set it up
           </button>
           <button className="button button--ghost" disabled={busy} onClick={() => setStep('idle')}>
+            No, go back
+          </button>
+        </div>
+      )}
+      {listed && others.length > 0 && step === 'idle' && (
+        <button className="button button--ghost" disabled={busy} onClick={() => setStep('who')}>
+          Change whose card this is
+        </button>
+      )}
+      {listed && step === 'who' && (
+        <div className="row confirm" role="group" aria-label="Whose card is it?">
+          <span>Whose card is it?</span>
+          {others.map((p) => (
+            <button
+              key={p.id}
+              className="button button--ghost"
+              disabled={!p.signedIn}
+              onClick={() => setStep(p)}
+            >
+              {AVATARS[p.avatar] ?? '🙂'} {p.name}
+            </button>
+          ))}
+          <button className="link" onClick={() => setStep('idle')}>
+            No, go back
+          </button>
+        </div>
+      )}
+      {listed && typeof step === 'object' && (
+        <div className="row confirm">
+          <span>
+            Make this {step.name}’s card? All the music on it stays. Songs {step.name} can’t see
+            stay too, until someone takes them off.
+          </span>
+          <button
+            className="button"
+            disabled={busy}
+            onClick={() => void run(() => api.changeCardOwner(card.volumeId, step.id))}
+          >
+            Yes, it’s {step.name}’s
+          </button>
+          <button
+            className="button button--ghost"
+            autoFocus
+            disabled={busy}
+            onClick={() => setStep('idle')}
+          >
             No, go back
           </button>
         </div>

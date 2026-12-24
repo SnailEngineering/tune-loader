@@ -12,6 +12,7 @@ import { MusicDrives, musicDriveSettings } from '../devices/musicDrives';
 import { DeviceWatcher } from '../devices/watcher';
 import { SecretStore, plaintextCipher } from '../storage/secretStore';
 import { SettingsStore } from '../storage/settingsStore';
+import { ParentLockedError } from './parentLock';
 import { AppServices, toAppError } from './services';
 import { SyncController } from './syncController';
 
@@ -96,11 +97,13 @@ async function make() {
   await services.claimCard(services.cards()[0]!.volumeId, kid.profile.id);
   const library = await services.refreshLibrary();
   const album = library.albums[0]!;
-  const load = async () => {
+  /** Start a load; `done` resolves when it has ended. */
+  const begin = async () => {
     const done = new Promise<void>((r) => (finished = r));
     await services.startSync();
-    await done;
+    return { done };
   };
+  const load = async () => (await begin()).done;
   const picks = async () =>
     (await services.cardContents()).selections.map((s) => [s.name, s.pending, s.songs]);
   const check = async () => {
@@ -130,7 +133,7 @@ async function make() {
       const account = s.profiles[0]!.account!;
       s.profiles[0]!.account = { ...account, sourceId };
     });
-  return { services, watcher, album, load, picks, check, putAlbum, forget, moveKid, source };
+  return { services, watcher, album, begin, load, picks, check, putAlbum, forget, moveKid, source };
 }
 
 describe('checking picks against their source', () => {
@@ -312,5 +315,75 @@ describe('folder kids with the same name', () => {
     await add(m, 'Ava');
     await add(m, 'Cleo');
     expect(ids()).toEqual(['ava', 'ava-2', 'ava-3', 'ava-4', 'cleo']);
+  });
+});
+
+describe('giving a card to another kid', () => {
+  const list = () =>
+    JSON.parse(readFileSync(join(card, '.offline-syncer/manifest.json'), 'utf8')) as CardManifest;
+  async function two() {
+    const m = await make();
+    const ben = await m.services.addKid({
+      name: 'Ben',
+      avatar: 'owl',
+      color: '#00A86B',
+      account: { kind: 'folder', sourceId: m.source.id, folders: [] },
+    });
+    const volumeId = m.services.cards()[0]!.volumeId;
+    return { ...m, ben: ben.profile.id, volumeId };
+  }
+
+  it('hands it over and opens it as theirs', async () => {
+    const m = await two();
+    await m.services.changeCardOwner(m.volumeId, m.ben);
+    expect(list().owner).toMatchObject({ profileId: m.ben, name: 'Ben' });
+    expect(list().owner.account!.userId).toBe('ben');
+    expect(m.services.cards()[0]!.localProfileId).toBe(m.ben);
+    expect(m.services.state()).toMatchObject({
+      activeProfileId: m.ben,
+      activeCardVolumeId: m.volumeId,
+    });
+  });
+
+  it('works on a card from another computer', async () => {
+    const m = await two();
+    const file = join(card, '.offline-syncer/manifest.json');
+    const other = list();
+    other.owner = {
+      profileId: 'p-elsewhere',
+      name: 'Zoe',
+      avatar: 'cat',
+      color: '#E0245E',
+      account: { source: 'jellyfin', serverId: 'far', userId: 'z' },
+    };
+    for (const f of [file, `${file}.bak`]) writeFileSync(f, JSON.stringify(other));
+    await m.watcher.pollAfresh();
+    expect(m.services.cards()[0]!.localProfileId).toBeNull();
+    await m.services.changeCardOwner(m.volumeId, m.ben);
+    expect(list()).toMatchObject({ cardId: other.cardId, owner: { profileId: m.ben } });
+  });
+
+  it('needs the PIN, and waits for a load to end', async () => {
+    const m = await two();
+    const before = list();
+    await m.putAlbum();
+    const picked = list();
+    const loading = await m.begin();
+    await expect(m.services.changeCardOwner(m.volumeId, m.ben)).rejects.toMatchObject({
+      appError: { code: 'card-busy' },
+    });
+    await loading.done;
+    expect(list().owner).toEqual(before.owner);
+    expect(picked.owner).toEqual(before.owner);
+    // With a PIN set and not entered.
+    (m.services as unknown as { deps: { parent: unknown } }).deps.parent = {
+      require: () => {
+        throw new ParentLockedError();
+      },
+    };
+    await expect(m.services.changeCardOwner(m.volumeId, m.ben)).rejects.toMatchObject({
+      appError: { code: 'parent-locked' },
+    });
+    expect(list().owner).toEqual(before.owner);
   });
 });

@@ -83,3 +83,13 @@ describe('checkedPick, for a pick never completely loaded', () => {
     expect(check({}, ['1', '2', '3'])).toBe('update');
   });
 });
+
+describe('checkedPick, for a pick that only gains', () => {
+  it('counts extra songs as fine, and missing ones as not', () => {
+    const kept = { ...pick, keepSongs: true };
+    const extra = checkedPick(kept, ['1', '2'], new Set(['1', '2', '3']));
+    expect([pickState(extra, 3), extra.loaded]).toEqual([null, content.hash]);
+    const short = checkedPick(kept, ['1', '2'], new Set(['1', '3']));
+    expect(pickState(short, 2)).toBe('finish');
+  });
+});
