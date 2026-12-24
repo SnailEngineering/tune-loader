@@ -1,11 +1,13 @@
 # Tune Loader
 
-A kid-friendly desktop app for picking music from a [Jellyfin](https://jellyfin.org) server and
-loading it onto microSD cards for offline MP3 players (built around the Innioasis Y2).
+A kid-friendly desktop app for picking music and loading it onto microSD cards for offline MP3
+players (built around the Innioasis Y2).
 
-- Each kid signs in with their own restricted Jellyfin account; the app shows only what that
-  account can see.
-- Pick albums, songs or playlists; FLAC is converted to MP3 on the server and tagged locally.
+- Music comes from [Jellyfin](https://jellyfin.org), [Plex](https://www.plex.tv), or a plain folder
+  on this computer, a drive or a network share. Use one, or several.
+- Each kid sees only what their own Jellyfin or Plex Home account can see, or the folders you pick.
+- Pick albums, songs or playlists; FLAC and other formats become MP3s with tags and covers the
+  player can read.
 - Shows what's already on the card, lets kids remove anything, and resumes if the card is pulled.
 - Kid playlist maker, song previews, and a grown-ups PIN for settings.
 - Runs on macOS, Linux (including Raspberry Pi) and Windows.
@@ -21,8 +23,10 @@ npm run check          # format, types, lint, unit tests
 npm run package:mac    # or package:pi / package:linux / package:win
 ```
 
-Integration tests need a local Jellyfin 12.4 (`npm run dev:jellyfin`, then
-`npm run test:integration`).
+Integration tests need Docker: `npm run dev:jellyfin`, `npm run dev:plex`, then
+`npm run test:integration`. Converting songs in development needs `ffmpeg` installed.
+
+How the sources and the card format work: [docs/SOURCES.md](docs/SOURCES.md).
 
 ## License
 

@@ -2,7 +2,11 @@
 
 Tune Loader is unsigned (PLAN Q19), so each computer asks once whether to trust it.
 
-## 1. Set up Jellyfin for the kids (once)
+## 1. Get your music ready (once)
+
+Tune Loader can use Jellyfin, Plex, a plain folder, or several of these. Follow the part you need.
+
+### Jellyfin
 
 Do this in the Jellyfin web dashboard, as an administrator.
 
@@ -17,6 +21,26 @@ Do this in the Jellyfin web dashboard, as an administrator.
 5. Leave **Is administrator** off for kids.
 
 Tune Loader checks both settings in step 4 when you add a kid and warns you if either is off.
+
+### Plex
+
+1. Add each kid to your **Plex Home** (Plex settings → Users & Sharing) and share only the music
+   libraries they should see.
+2. Allow **downloads** for them. Tune Loader warns you if they are off.
+3. The computer needs internet access: Plex sign-in goes through plex.tv.
+
+### A folder
+
+1. Any folder of music works, best with one folder per album. Tune Loader reads the tags and never
+   changes your files.
+2. For a network drive, **connect it on this computer first** (Finder → Go → Connect to Server, the
+   Files app, or Explorer), then pick the folder in Tune Loader.
+3. To show a kid only some of it, keep their music in its own top-level folder. This hides the rest
+   in Tune Loader; it doesn't protect the files.
+
+Songs from Plex and folders are converted to MP3 on this computer with **ffmpeg**. The Mac and
+Windows apps include it, and the `.deb` installs it. With the AppImage, install it yourself
+(`sudo apt install ffmpeg`).
 
 ## 2. Install the app
 
@@ -54,9 +78,11 @@ says "Windows protected your PC", click **More info** → **Run anyway**.
 
 ## 3. First start
 
-1. Type your Jellyfin address (for example `https://jellyfin.home.example`).
-2. Add each kid: name, animal, color, and their Jellyfin username and password (typed once by
-   you; the kid never needs it).
+1. Choose where your music is: type your Jellyfin address (for example
+   `https://jellyfin.home.example`), sign in to Plex in your browser, or pick a folder. You can add
+   more later under Grown-ups → **Add music**.
+2. Add each kid: name, animal, color, and their account (Jellyfin username and password, Plex Home
+   user, or folders). You do this once; the kid never needs it.
 3. Grown-ups → **Set a PIN** so kids can't change these settings.
 4. Put a card in, pick whose it is, and start choosing music.
 
@@ -67,5 +93,5 @@ says "Windows protected your PC", click **More info** → **Run anyway**.
 | Settings and logs | `~/Library/Application Support/Tune Loader` | `~/.config/Tune Loader` | `%APPDATA%\Tune Loader` |
 | Logs              | `…/logs/main.log`                           | same                    | same                    |
 
-Jellyfin sign-ins are stored encrypted with the OS keychain where there is one. On a Pi without
+Jellyfin and Plex sign-ins are stored encrypted with the OS keychain where there is one. On a Pi without
 a desktop keyring they are only obfuscated; they are media-server tokens for the home network.

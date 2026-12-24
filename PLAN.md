@@ -2,6 +2,8 @@
 
 Working title: **Offline Syncer** (repo and internal name). The kids see the app as **Tune Loader** (Q20). This is a cross-platform desktop app. Kids use it to browse the family Jellyfin music library and copy what they pick onto a microSD card or USB MP3 player.
 
+> **2026-12-23:** Tune Loader launches with Jellyfin, Plex and plain folders. `docs/SOURCES.md` replaces the "Jellyfin only" parts of this plan.
+
 ---
 
 ## 1. Open questions for the user

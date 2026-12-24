@@ -49,6 +49,21 @@ This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and
 - If the server's address changed, Tune Loader asks plex.tv again before saying it is offline.
 - Downloads use Plex's own download permission. Adding a kid checks it and warns if it is off.
 
+## What goes on the card (Innioasis Y2)
+
+The maker does not document what its firmware reads. These rules come from the source code and
+release notes of the community firmware [Y2Player](https://github.com/SchulzCode/Y2Player); they
+still need checking on a real player with the original firmware.
+
+- **Songs** are MP3s with ID3v2.3 tags: `Music/<Artist>/<Album (Year)>/01 - Title.mp3`.
+- **Covers** are embedded in every song (500 px baseline JPEG, at most 150 KB) and also saved once
+  per album as `folder.jpg`, which players use when they can't read the embedded one. Tune Loader
+  never replaces a `folder.jpg` it did not write, and removes its own when the album comes off.
+- **Missing covers** are fetched from the [Cover Art Archive](https://coverartarchive.org), only for
+  albums tagged with a MusicBrainz ID. Nothing but that ID is sent.
+- **Artist pictures** are not written: the firmware never reads them and shows album art instead.
+- **Playlists** are `Playlists/<name>.m3u` with relative paths.
+
 ## ffmpeg
 
 - Mac and Windows installers include it (`scripts/fetch-ffmpeg.mjs`, pinned by SHA-256).
@@ -58,10 +73,10 @@ This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and
 
 ## Steps
 
-- [ ] Source-neutral settings, manifest, IPC and services; Jellyfin unchanged
-- [ ] Converter (`ffmpeg`) and packaging
-- [ ] Folder source
-- [ ] Plex source
-- [ ] Setup screens
-- [ ] Tests: unit, folder end to end, Jellyfin and Plex servers in Docker
-- [ ] Install guide, README and PLAN updates
+- [x] Source-neutral settings, manifest, IPC and services; Jellyfin unchanged
+- [x] Converter (`ffmpeg`) and packaging
+- [x] Folder source
+- [x] Plex source
+- [x] Setup screens
+- [x] Tests: unit, folder end to end, Jellyfin and Plex servers in Docker
+- [x] Install guide, README and PLAN updates
