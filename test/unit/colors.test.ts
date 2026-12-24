@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COLORS, INK, contrast, onColor } from './colors';
+import { COLORS, INK, contrast, onColor } from '../../src/renderer/src/colors';
 
-const css = readFileSync(join(__dirname, 'styles.css'), 'utf8');
+const css = readFileSync(join(import.meta.dirname, '../../src/renderer/src/styles.css'), 'utf8');
 const [light, dark] = css.split('@media (prefers-color-scheme: dark)');
 const value = (block: string, name: string) =>
   new RegExp(`${name}: (#[0-9a-f]{6});`).exec(block)![1]!;
