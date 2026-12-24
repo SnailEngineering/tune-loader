@@ -90,7 +90,7 @@ says "Windows protected your PC", click **More info** → **Run anyway**.
    more later under Grown-ups → **Add music**.
 2. Add each kid: name, animal, color, and their account (Jellyfin username and password, Plex Home
    user, or folders). You do this once; the kid never needs it.
-3. Grown-ups → **Set a PIN** so kids can't change these settings.
+3. Grown-ups → **Settings** → **Set a PIN** so kids can't change these settings.
 4. Put a card in, pick whose it is, and start choosing music.
 
 ## Where things are

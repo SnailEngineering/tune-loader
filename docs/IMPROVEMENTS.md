@@ -86,7 +86,9 @@ Findings from a full review of the app, and where each one stands.
 
 ## Needs the owner
 
-- Should kids be able to put a single song on a card, without a playlist? (R32)
-- Should there be settings for bitrate, player type and preview volume? They only exist in the settings file.
-- Should long MP3 audiobooks without chapters be split? It means converting them, and changing books
-  already on cards. (R37)
+All decided on 2026-12-24:
+
+- Kids can put a single song on a card, without a playlist (R32): done.
+- Settings has a page of its own, with player type, sound quality, listening volume and length, and
+  the largest card: done.
+- Long MP3 audiobooks without chapters stay in one piece (R37). Give them chapters in Audiobookshelf.

@@ -8,10 +8,10 @@ players (built around the Innioasis Y2).
 - Audiobooks come from [Audiobookshelf](https://www.audiobookshelf.org), one file per chapter, in the
   player's audiobook folder.
 - Each kid sees only what their own Jellyfin or Plex Home account can see, or the folders you pick.
-- Pick albums, audiobooks or playlists (put single songs in a playlist); FLAC and other formats
-  become MP3s with tags and covers the player can read.
+- Pick albums, single songs, audiobooks or playlists; FLAC and other formats become MP3s with tags
+  and covers the player can read.
 - Shows what's already on the card, lets kids remove anything, and resumes if the card is pulled.
-- Kid playlist maker, song previews, and a grown-ups PIN for settings.
+- Kid playlist maker, song previews, and a settings page behind a grown-ups PIN.
 - Runs on macOS, Linux (including Raspberry Pi) and Windows.
 
 **Install:** see [docs/INSTALL.md](docs/INSTALL.md). **Design and roadmap:** [PLAN.md](PLAN.md).
