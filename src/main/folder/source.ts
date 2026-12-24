@@ -15,6 +15,7 @@ import type { AudioConverter } from '../convert/ffmpeg';
 import type { CoverFinder, ImageEncoder } from '../library/coverFinder';
 import { fold } from '../library/fold';
 import { NetError } from '../net/errors';
+import { idleBody, IDLE_MS } from '../net/idle';
 import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { buildCatalog, type Catalog } from './catalog';
 import { inFolders, type FolderIndex } from './index';
@@ -260,7 +261,15 @@ export class FolderSource implements ContentSource {
         const mp3 = await this.deps.converter.toMp3(abs, { bitrate: req.bitrate, signal });
         return new Response(new Uint8Array(mp3), { headers: { 'content-type': 'audio/mpeg' } });
       }
-      const bytes = await readFile(abs, { signal });
+      // Read as a stream: a network folder can stop answering half way.
+      const file = createReadStream(abs, { signal });
+      const body = idleBody(
+        Readable.toWeb(file) as ReadableStream<Uint8Array>,
+        IDLE_MS,
+        () => file.destroy(),
+        signal,
+      );
+      const bytes = Buffer.from(await new Response(body).arrayBuffer());
       if (bytes.length !== size) throw new NetError('unreachable', 'The song was cut short');
       return new Response(new Uint8Array(bytes), {
         headers: { 'content-type': AUDIO_TYPES[extension(abs)] ?? 'application/octet-stream' },

@@ -58,7 +58,11 @@ const works = (bin: string) =>
 export class FfmpegConverter implements AudioConverter {
   private found: string | null = null;
 
-  constructor(private readonly candidates: string[]) {}
+  constructor(
+    private readonly candidates: string[],
+    /** A file on a network folder that stops coming would leave it waiting for ever. */
+    private readonly silenceMs = 60_000,
+  ) {}
 
   /** The first candidate that runs. A miss isn't remembered: it may be installed later. */
   private async binary(): Promise<string | null> {
@@ -94,14 +98,27 @@ export class FfmpegConverter implements AudioConverter {
       });
       const out: Buffer[] = [];
       let err = '';
-      child.stdout.on('data', (d: Buffer) => out.push(d));
+      let stuck = false;
+      const watchdog = setTimeout(() => {
+        stuck = true;
+        child.kill('SIGKILL');
+      }, this.silenceMs);
+      child.stdout.on('data', (d: Buffer) => {
+        out.push(d);
+        watchdog.refresh();
+      });
       child.stderr.on('data', (d: Buffer) => {
         err = (err + d.toString('utf8')).slice(-500);
       });
-      child.on('error', reject);
+      child.on('error', (e) => {
+        clearTimeout(watchdog);
+        reject(e);
+      });
       child.on('close', (code) => {
+        clearTimeout(watchdog);
         const mp3 = Buffer.concat(out);
-        if (code === 0 && mp3.length) resolve(mp3);
+        if (stuck) reject(new NetError('timeout', 'Converting stopped half way'));
+        else if (code === 0 && mp3.length) resolve(mp3);
         else reject(new NetError('convert-failed', `could not convert: ${err.trim() || code}`));
       });
     });

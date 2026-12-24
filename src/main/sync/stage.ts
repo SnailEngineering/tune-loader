@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { MusicBrainzIds } from '@shared/schemas/common';
 import type { ContentSource } from '../sources/contentSource';
-import { NetError } from '../net/errors';
+import { NetError, toNetError } from '../net/errors';
 import { mp3Duration } from './mp3';
 import type { PlannedAdd } from './planner';
 import type { PlayerPreset } from './presets';
@@ -38,7 +38,11 @@ const DURATION_TOLERANCE_S = 2;
 class Truncated extends Error {}
 
 async function readBody(res: Response, signal?: AbortSignal): Promise<Buffer> {
-  const buf = Buffer.from(await res.arrayBuffer());
+  const bytes = await res.arrayBuffer().catch((err: unknown) => {
+    // A connection that drops half way is a network error, worth another try.
+    throw signal?.aborted ? err : toNetError(err);
+  });
+  const buf = Buffer.from(bytes);
   signal?.throwIfAborted();
   return buf;
 }

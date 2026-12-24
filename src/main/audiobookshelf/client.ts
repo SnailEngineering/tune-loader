@@ -1,5 +1,6 @@
 import { NetError } from '../net/errors';
 import { fetchJson, okResponse, type FetchLike } from '../net/fetch';
+import { idleFetch } from '../net/idle';
 
 /** Talking to an Audiobookshelf server: who it is, signing in, and staying signed in. */
 
@@ -124,7 +125,7 @@ export class AbsSession {
 
   get(path: string, what: string, signal?: AbortSignal, range?: string): Promise<Response> {
     return this.withToken((token) =>
-      okResponse(this.deps.fetch, `${this.deps.url}${path}`, what, {
+      okResponse(idleFetch(this.deps.fetch), `${this.deps.url}${path}`, what, {
         headers: { Authorization: `Bearer ${token}`, ...(range && { Range: range }) },
         signal,
       }),

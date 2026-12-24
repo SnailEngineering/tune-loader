@@ -11,6 +11,7 @@ import type {
 import type { AudioConverter } from '../convert/ffmpeg';
 import { NetError } from '../net/errors';
 import { fetchJson, okResponse, type FetchLike } from '../net/fetch';
+import { idleFetch } from '../net/idle';
 import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { PlexIds, toAlbum, toArtist, toPlaylist, toTrack, type PlexItem } from './mapping';
 import { plexHeaders, type PlexClientInfo } from './plexTv';
@@ -76,7 +77,7 @@ export class PlexSource implements ContentSource {
     const headers = plexHeaders(this.deps.client, this.deps.token);
     headers['Accept'] = '*/*';
     if (range) headers['Range'] = range;
-    return okResponse(this.deps.fetch, url, what, { headers, signal });
+    return okResponse(idleFetch(this.deps.fetch), url, what, { headers, signal });
   }
 
   private key(id: string): string {

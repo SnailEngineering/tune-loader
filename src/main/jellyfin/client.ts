@@ -23,6 +23,7 @@ import type {
 import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { NetError, toNetError } from '../net/errors';
 import { okResponse, type FetchLike } from '../net/fetch';
+import { idleFetch } from '../net/idle';
 import { isSupportedJellyfin, MIN_JELLYFIN_VERSION } from '../net/versions';
 import { toAlbum, toArtist, toPlaylist, toTrack } from './mapping';
 
@@ -429,7 +430,7 @@ export class JellyfinSource implements ContentSource {
     signal?: AbortSignal,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    return okResponse(this.fetchImpl, url, what, {
+    return okResponse(idleFetch(this.fetchImpl), url, what, {
       headers: { ...headers, Authorization: this.api.authorizationHeader },
       signal,
     });
