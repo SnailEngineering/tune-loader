@@ -292,7 +292,7 @@ export interface TuneLoaderApi {
   cardContents(): Promise<Result<CardContentsView>>;
   /** Ask the source whether any picks have changed; null if there is no card to check. */
   checkPicks(): Promise<Result<CardContentsView | null>>;
-  /** Put an album or playlist on the card (or take it off); files change at the next sync. */
+  /** Put an album, playlist or single song on the card (or take it off); files change at the next sync. */
   setSelection(input: SelectionInput): Promise<Result<CardContentsView>>;
   /** Things on the card Tune Loader didn't put there, grouped by folder (scans the card). */
   otherStuff(): Promise<Result<OtherStuffView[]>>;
@@ -319,6 +319,8 @@ export interface CardSelectionView {
   type: 'MusicAlbum' | 'Playlist' | 'Audio';
   id: string;
   name: string;
+  /** A single song's album, if known. */
+  albumId?: string;
   /** Songs from it already on the card. */
   filesOnCard: number;
   /**
@@ -390,9 +392,11 @@ export interface OtherStuffView {
 }
 
 export interface SelectionInput {
-  type: 'MusicAlbum' | 'Playlist';
+  type: 'MusicAlbum' | 'Playlist' | 'Audio';
   id: string;
   name: string;
+  /** A single song's album. */
+  albumId?: string;
   on: boolean;
 }
 

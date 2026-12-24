@@ -63,7 +63,7 @@ test('a folder: set up, limit what a kid sees, load a card', async () => {
     );
     await album.click();
     const buttons = page.locator('.track__tools button');
-    await expect(buttons).toHaveCount(4); // two songs, play and add
+    await expect(buttons).toHaveCount(6); // two songs: play, put on the card, add
     for (const button of await buttons.all()) {
       const box = (await button.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(64);

@@ -37,6 +37,8 @@ export const ManifestSelection = z.object({
   type: SelectionType,
   id: z.string().min(1),
   name: z.string(),
+  /** For a single song: the album it is on, to look it up by. Older versions drop it. */
+  albumId: z.string().min(1).optional(),
   addedAt: IsoDate,
   musicBrainz: MusicBrainzIds.optional(),
   /** Set when the kid's account can no longer see the item (restrictions tightened, item deleted). */

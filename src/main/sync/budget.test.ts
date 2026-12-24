@@ -87,13 +87,31 @@ describe('neededBytes', () => {
   });
 
   it('counts only what is certain: albums never share songs, playlists may', () => {
-    expect(neededBytes(m, { type: 'MusicAlbum', bytes: 5 * MB })).toBe(55 * MB);
-    expect(neededBytes(m, { type: 'Playlist', bytes: 5 * MB })).toBe(50 * MB);
-    expect(neededBytes(m, { type: 'Playlist', bytes: 90 * MB })).toBe(90 * MB);
+    expect(neededBytes(m, { type: 'MusicAlbum', id: 'new', bytes: 5 * MB })).toBe(55 * MB);
+    expect(neededBytes(m, { type: 'Playlist', id: 'new', bytes: 5 * MB })).toBe(50 * MB);
+    expect(neededBytes(m, { type: 'Playlist', id: 'new', bytes: 90 * MB })).toBe(90 * MB);
+  });
+
+  it('adds up single songs, but not twice with their album or a playlist', () => {
+    const song = (id: string, albumId: string | undefined, mb: number) =>
+      sel(id, { type: 'Audio' as const, albumId, estimatedBytes: mb * MB });
+    const songs = manifest({
+      selections: [song('s1', 'x', 10), song('s2', 'y', 10), song('s3', undefined, 10)],
+    });
+    const audio = { type: 'Audio' as const, id: 's4', albumId: 'z', bytes: 10 * MB };
+    expect(neededBytes(songs, audio)).toBe(30 * MB);
+    expect(neededBytes(songs, { type: 'MusicAlbum', id: 'x', bytes: 50 * MB })).toBe(60 * MB);
+    expect(neededBytes(songs, { type: 'Playlist', id: 'p', bytes: 50 * MB })).toBe(50 * MB);
+    const both = manifest({
+      selections: [...songs.selections, sel('x', { estimatedBytes: 50 * MB })],
+    });
+    expect(pendingBytes(both).adding).toBe(70 * MB);
   });
 
   it('leaves out picks no load can reach', () => {
-    expect(neededBytes(m, { type: 'MusicAlbum', bytes: 5 * MB }, () => false)).toBe(5 * MB);
+    expect(neededBytes(m, { type: 'MusicAlbum', id: 'new', bytes: 5 * MB }, () => false)).toBe(
+      5 * MB,
+    );
   });
 });
 

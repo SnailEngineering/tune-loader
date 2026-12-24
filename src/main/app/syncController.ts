@@ -23,6 +23,7 @@ import type { ContentSource } from '../sources/contentSource';
 import { neededBytes, overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync, type SyncResult } from '../sync/engine';
 import { checkedPick, contentOf, pickState } from '../sync/picks';
+import { pickTracks } from '../sync/pickTracks';
 import { preset } from '../sync/presets';
 import type { FindCover } from '../sync/stage';
 
@@ -185,10 +186,7 @@ export class SyncController {
     source: ContentSource,
     input: SelectionInput,
   ): Promise<Pick<ManifestSelection, 'content' | 'estimatedBytes'>> {
-    const tracks =
-      input.type === 'MusicAlbum'
-        ? await source.albumTracks(input.id)
-        : (await source.playlistEntries(input.id)).map((e) => e.track);
+    const tracks = await pickTracks(source, input);
     const space = await this.space(card);
     const player = this.deps.player();
     const bytes = selectionBytes(tracks, manifest, {
@@ -199,7 +197,7 @@ export class SyncController {
     });
     const { freeing } = pendingBytes(manifest, this.inUse);
     const over = overBy(
-      { adding: neededBytes(manifest, { type: input.type, bytes }, this.inUse), freeing },
+      { adding: neededBytes(manifest, { ...input, bytes }, this.inUse), freeing },
       { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
     );
     if (over > 0) throw new CardFullError(over);
@@ -211,6 +209,7 @@ export class SyncController {
     const counts = new Map<string, number>();
     for (const f of manifest.files)
       for (const k of f.ownedBy) counts.set(k, (counts.get(k) ?? 0) + 1);
+    const albumOf = new Map(manifest.files.map((f) => [f.itemId, f.albumId]));
     const selections: CardSelectionView[] = manifest.selections.map((s) => {
       const key = selectionKey(s);
       const filesOnCard = counts.get(key) ?? 0;
@@ -223,6 +222,7 @@ export class SyncController {
         type: s.type,
         id: s.id,
         name: s.name,
+        albumId: s.albumId ?? (s.type === 'Audio' ? albumOf.get(s.id) : undefined),
         filesOnCard,
         pending: unused && state !== 'remove' ? null : state,
         unused,
@@ -307,6 +307,7 @@ export class SyncController {
               type: input.type,
               id: input.id,
               name: input.name.slice(0, 200),
+              albumId: input.type === 'Audio' ? input.albumId : undefined,
               addedAt: new Date().toISOString(),
               ...sized,
             },

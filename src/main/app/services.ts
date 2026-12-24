@@ -1023,6 +1023,8 @@ export class AppServices {
   async setSelection(input: SelectionInput): Promise<CardContentsView> {
     try {
       const card = this.activeCard();
+      if (input.type === 'Audio' && isBookId(input.id))
+        fail('invalid-input', 'A chapter only goes on a card with its book');
       const { source } = this.part(input.id);
       const from = { source: source.kind, serverId: source.serverId };
       return await this.syncer().setSelection(

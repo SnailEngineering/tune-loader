@@ -634,16 +634,7 @@ function AlbumPage({
         <TrackList
           tracks={tracks}
           extra={(t) =>
-            !t.book && (
-              <AddToPlaylist
-                trackIds={[t.id]}
-                library={library}
-                label={<PlaylistAddIcon />}
-                ariaLabel={`Add ${t.name} to a playlist`}
-                small
-                onChanged={onLibraryChanged}
-              />
-            )
+            !t.book && <SongTools song={t} library={library} onLibraryChanged={onLibraryChanged} />
           }
         />
       ) : (
@@ -819,14 +810,7 @@ function SearchView({
           <TrackList
             tracks={songs}
             extra={(t) => (
-              <AddToPlaylist
-                trackIds={[t.id]}
-                library={library}
-                label={<PlaylistAddIcon />}
-                ariaLabel={`Add ${t.name} to a playlist`}
-                small
-                onChanged={onLibraryChanged}
-              />
+              <SongTools song={t} library={library} onLibraryChanged={onLibraryChanged} />
             )}
           />
         </>
@@ -908,6 +892,63 @@ function PutOnCard({
   );
 }
 
+/** Puts one song on the card, or takes it off again. */
+function PutSongOnCard({ song }: { song: Track }) {
+  const card = useCard();
+  if (!card?.contents) return null;
+  const albumStatus = song.albumId ? card.status(song.albumId) : null;
+  const status = card.status(song.id);
+  const on = !!status && status !== 'removing';
+  if (!on && albumStatus && albumStatus !== 'removing')
+    return (
+      <button className="iconbutton" disabled aria-label={`${song.name} goes with its album`}>
+        ✓
+      </button>
+    );
+  return (
+    <button
+      className={`iconbutton ${on ? 'iconbutton--on' : ''}`}
+      aria-label={on ? `Take ${song.name} off my card` : `Put ${song.name} on my card`}
+      onClick={() =>
+        void card.toggle({
+          type: 'Audio',
+          id: song.id,
+          name: song.name,
+          albumId: song.albumId || undefined,
+          on: !on,
+        })
+      }
+    >
+      {on ? '✓' : <PlusIcon />}
+    </button>
+  );
+}
+
+/** What can be done with a song, beside playing it. */
+function SongTools({
+  song,
+  library,
+  onLibraryChanged,
+}: {
+  song: Track;
+  library: LibraryView;
+  onLibraryChanged: () => void;
+}) {
+  return (
+    <>
+      <PutSongOnCard song={song} />
+      <AddToPlaylist
+        trackIds={[song.id]}
+        library={library}
+        label={<PlaylistAddIcon />}
+        ariaLabel={`Add ${song.name} to a playlist`}
+        small
+        onChanged={onLibraryChanged}
+      />
+    </>
+  );
+}
+
 function MyCard({ library }: { library: LibraryView }) {
   const card = useCard();
   if (card?.unreadable)
@@ -933,7 +974,7 @@ function MyCard({ library }: { library: LibraryView }) {
   const pct = Math.round(staying + coming);
   const toggle = (s: CardSelectionView, on: boolean) =>
     void card.toggle({
-      type: s.type === 'Playlist' ? 'Playlist' : 'MusicAlbum',
+      type: s.type,
       id: s.id,
       name: s.name,
       on,
@@ -963,13 +1004,18 @@ function MyCard({ library }: { library: LibraryView }) {
       )}
       {contents.selections.length === 0 ? (
         <p className="muted">
-          Nothing picked yet. Find an album and press <PlusIcon /> Put on my card!
+          Nothing picked yet. Find an album or a song and press <PlusIcon /> to put it on your card!
         </p>
       ) : (
         <ul className="plainlist">
           {contents.selections.map((s) => (
             <li key={s.key} className="mycard__item">
-              <Cover id={s.id} tag={covers.get(s.id)} label={s.name} size={100} />
+              <Cover
+                id={s.albumId ?? s.id}
+                tag={covers.get(s.albumId ?? s.id)}
+                label={s.name}
+                size={100}
+              />
               <span className="mycard__name">
                 {s.type === 'Playlist' ? '📜 ' : ''}
                 {s.name}
@@ -978,14 +1024,12 @@ function MyCard({ library }: { library: LibraryView }) {
                   {s.unavailable ? ' · not on the music computer any more' : ''}
                 </span>
               </span>
-              {s.type !== 'Audio' && (
-                <button
-                  className="button button--ghost button--small"
-                  onClick={() => toggle(s, s.pending === 'remove')}
-                >
-                  {s.pending === 'remove' ? 'Keep it' : 'Take off'}
-                </button>
-              )}
+              <button
+                className="button button--ghost button--small"
+                onClick={() => toggle(s, s.pending === 'remove')}
+              >
+                {s.pending === 'remove' ? 'Keep it' : 'Take off'}
+              </button>
             </li>
           ))}
         </ul>

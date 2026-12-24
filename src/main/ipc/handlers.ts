@@ -231,8 +231,9 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     setSelection: (input) =>
       validated(
         z.object({
-          type: z.enum(['MusicAlbum', 'Playlist']),
+          type: z.enum(['MusicAlbum', 'Playlist', 'Audio']),
           id: Id,
+          albumId: Id.optional(),
           name: z.string().min(1).max(200),
           on: z.boolean(),
         }),

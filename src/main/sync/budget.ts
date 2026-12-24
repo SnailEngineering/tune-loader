@@ -30,20 +30,31 @@ export function selectionBytes(
   return total;
 }
 
+type Sized = { type: ManifestSelection['type']; id: string; albumId?: string; bytes: number };
+
+/** Leaves out single songs whose whole album is there too: the album counts them already. */
+function withoutDoubles(picks: Sized[]): Sized[] {
+  const albums = new Set(picks.filter((p) => p.type === 'MusicAlbum').map((p) => p.id));
+  return picks.filter((p) => p.type !== 'Audio' || !p.albumId || !albums.has(p.albumId));
+}
+
+const sized = (s: ManifestSelection): Sized => ({ ...s, bytes: s.estimatedBytes ?? 0 });
+
 /** What the next sync will add and free, from the manifest alone. */
 export function pendingBytes(
   manifest: CardManifest,
   inUse: (s: ManifestSelection) => boolean = () => true,
 ): { adding: number; freeing: number } {
   const owned = new Set(manifest.files.flatMap((f) => f.ownedBy));
-  let adding = 0;
+  const waiting: Sized[] = [];
   const removing = new Set<string>();
   for (const s of manifest.selections) {
     const key = selectionKey(s);
     const state = pickState(s, owned.has(key) ? 1 : 0);
     if (state === 'remove') removing.add(key);
-    else if (state && inUse(s)) adding += s.estimatedBytes ?? 0;
+    else if (state && inUse(s)) waiting.push(sized(s));
   }
+  const adding = withoutDoubles(waiting).reduce((n, p) => n + p.bytes, 0);
   let freeing = 0;
   for (const f of manifest.files) if (f.ownedBy.every((k) => removing.has(k))) freeing += f.size;
   return { adding, freeing };
@@ -51,27 +62,29 @@ export function pendingBytes(
 
 /**
  * The least that loading a new pick on top of the waiting ones can take. The list doesn't say
- * which songs a waiting pick wants: albums never share any, but a playlist may share all of them.
+ * which songs a waiting pick wants: albums never share any, nor do single songs from other
+ * albums, but a playlist may share all of them.
  * Refusing a pick wrongly is worse than letting one through, as a load checks the room again.
  */
 export function neededBytes(
   manifest: CardManifest,
-  add: { type: ManifestSelection['type']; bytes: number },
+  add: Sized,
   inUse: (s: ManifestSelection) => boolean = () => true,
 ): number {
   const owned = new Set(manifest.files.flatMap((f) => f.ownedBy));
-  let albums = 0;
-  let largest = 0;
-  const count = (type: ManifestSelection['type'], bytes: number) => {
-    if (type === 'MusicAlbum') albums += bytes;
-    else largest = Math.max(largest, bytes);
-  };
+  const waiting: Sized[] = [add];
   for (const s of manifest.selections) {
     const state = pickState(s, owned.has(selectionKey(s)) ? 1 : 0);
-    if (state && state !== 'remove' && inUse(s)) count(s.type, s.estimatedBytes ?? 0);
+    if (state && state !== 'remove' && inUse(s)) waiting.push(sized(s));
   }
-  count(add.type, add.bytes);
-  return Math.max(albums, largest);
+  let apart = 0;
+  let largest = 0;
+  for (const p of withoutDoubles(waiting)) {
+    // A song that can't be placed may be on any of the albums.
+    if (p.type === 'MusicAlbum' || (p.type === 'Audio' && p.albumId)) apart += p.bytes;
+    else largest = Math.max(largest, p.bytes);
+  }
+  return Math.max(apart, largest);
 }
 
 /** How far over the card a pending set of changes would be (0 = fits). */

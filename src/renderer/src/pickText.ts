@@ -41,7 +41,7 @@ export function pickLine(s: CardSelectionView): string {
         ? `${here} · ${s.failedSongs} couldn't be copied`
         : `${here} · Not finished`;
     default:
-      return count(s.filesOnCard, unit);
+      return s.type === 'Audio' ? 'Song' : count(s.filesOnCard, unit);
   }
 }
 

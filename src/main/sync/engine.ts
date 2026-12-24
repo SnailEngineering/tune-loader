@@ -25,6 +25,7 @@ import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
 import { albumKey, BOOKS_ROOT } from './paths';
 import { finishedPick, pickState, startedPick } from './picks';
+import { pickTracks } from './pickTracks';
 import type { PlayerPreset } from './presets';
 import { PLAYLIST_DIR, writePlaylists, type DesiredPlaylist } from './playlists';
 import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
@@ -182,6 +183,8 @@ async function expand(
   const pinned = new Set<string>();
   const unavailable = new Set<string>();
   const held = new Map<string, Set<string>>();
+  const albumOf = new Map(manifest.files.map((f) => [f.itemId, f.albumId]));
+  const albums = new Map<string, Promise<Track[]>>();
   for (const sel of manifest.selections) {
     if (sel.remove) continue; // taken off the card: its files get deleted
     const key = selectionKey(sel);
@@ -191,17 +194,14 @@ async function expand(
       continue;
     }
     try {
-      let tracks: Track[];
-      if (sel.type === 'MusicAlbum')
-        tracks = await unlessAborted(source.albumTracks(sel.id), signal);
-      else if (sel.type === 'Playlist')
-        tracks = (await unlessAborted(source.playlistEntries(sel.id), signal)).map((e) => e.track);
-      else {
-        const found = await unlessAborted(source.search(sel.name), signal);
-        const t = found.tracks.find((x) => x.id === sel.id);
-        if (!t) throw new NetError('not-found', 'track not found');
-        tracks = [t];
-      }
+      const albumTracks = (id: string) => {
+        const at = `${sel.source}:${sel.serverId}:${id}`;
+        const asked = albums.get(at) ?? source.albumTracks(id);
+        albums.set(at, asked);
+        return asked;
+      };
+      const pick = { ...sel, albumId: sel.albumId ?? albumOf.get(sel.id) };
+      const tracks = await unlessAborted(pickTracks(source, pick, albumTracks), signal);
       if (sel.type === 'Playlist') {
         const hidden = await unlessAborted(
           source.hiddenInPlaylist?.(sel.id) ?? Promise.resolve([]),

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncEvent } from '@shared/ipc';
 import type { CardManifest } from '@shared/schemas/manifest';
 import { song } from '../../../test/unit-helpers';
+import { partId } from '../audiobookshelf/book';
 import { CardStore } from '../cards/cardStore';
 import { FfmpegConverter } from '../convert/ffmpeg';
 import { FakeDeviceProvider } from '../devices/adapters/fake';
@@ -385,5 +386,36 @@ describe('giving a card to another kid', () => {
       appError: { code: 'parent-locked' },
     });
     expect(list().owner).toEqual(before.owner);
+  });
+});
+
+describe('one song', () => {
+  it('goes on the card by itself, is not asked about again, and comes off', async () => {
+    const m = await make();
+    const { tracks } = await m.services.albumTracks(m.album.id);
+    const { id, name, albumId } = tracks[0]!;
+    const put = (on: boolean) => m.services.setSelection({ type: 'Audio', id, name, albumId, on });
+    const { selections, pendingAddBytes } = await put(true);
+    expect(selections).toMatchObject([{ type: 'Audio', albumId, pending: 'add', songs: 1 }]);
+    expect(pendingAddBytes).toBeGreaterThan(0);
+    await m.load();
+    addSong(3);
+    await m.check();
+    expect(await m.picks()).toEqual([['Song 1', null, 1]]);
+    m.forget();
+    expect((await m.check())!.pendingChanges).toBe(0);
+    await put(false);
+    await m.load();
+    expect(await m.picks()).toEqual([]);
+    const list = await m.services.cardContents();
+    expect(list.ourBytes).toBe(0);
+  });
+
+  it('is refused for a chapter of an audiobook', async () => {
+    const m = await make();
+    const chapter = { type: 'Audio', id: partId('x', 1), name: 'One', on: true } as const;
+    await expect(m.services.setSelection(chapter)).rejects.toMatchObject({
+      appError: { code: 'invalid-input' },
+    });
   });
 });
