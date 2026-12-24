@@ -547,13 +547,31 @@ export class AppServices {
       const known = await this.folderIndex(config).topFolders();
       if (input.folders.some((f) => !known.includes(f)))
         fail('invalid-input', 'One of those folders is not there any more');
-      const userId = kidName.normalize('NFC').toLowerCase();
+      const userId = this.newFolderUser(sourceId, kidName);
       return {
         account: { kind: 'folder', sourceId, userId, folders: input.folders },
         warnings,
       };
     }
     return fail('invalid-input', 'That account is for another kind of source');
+  }
+
+  /**
+   * A folder kid's account ID, made from their first name. Their playlists and cards go by it, so
+   * it is never one another kid on this folder has.
+   */
+  private newFolderUser(sourceId: string, kidName: string): string {
+    const taken = new Set(
+      this.deps.settings
+        .get()
+        .profiles.flatMap(({ account: a }) =>
+          a?.kind === 'folder' && a.sourceId === sourceId ? [a.userId] : [],
+        ),
+    );
+    const name = kidName.normalize('NFC').toLowerCase();
+    let id = name;
+    for (let n = 2; taken.has(id); n++) id = `${name}-${n}`;
+    return id;
   }
 
   private async checkBooksAccount(

@@ -291,3 +291,26 @@ describe('editing a kid', () => {
     ).rejects.toMatchObject({ appError: { code: 'invalid-input' } });
   });
 });
+
+describe('folder kids with the same name', () => {
+  const account = (sourceId: string) => ({ kind: 'folder' as const, sourceId, folders: [] });
+  const add = (m: Awaited<ReturnType<typeof make>>, name: string) =>
+    m.services.addKid({ name, avatar: 'owl', color: '#00A86B', account: account(m.source.id) });
+  const ids = () =>
+    (
+      JSON.parse(readFileSync(join(base, 'settings.json'), 'utf8')) as {
+        profiles: { account: { userId: string } }[];
+      }
+    ).profiles.map((p) => p.account.userId);
+
+  it('get IDs of their own, also after one of them is renamed', async () => {
+    const m = await make();
+    await add(m, 'AVA');
+    const third = await add(m, 'Ava');
+    expect(ids()).toEqual(['ava', 'ava-2', 'ava-3']);
+    await m.services.editKid(third.profile.id, { name: 'Cleo', avatar: 'owl', color: '#00A86B' });
+    await add(m, 'Ava');
+    await add(m, 'Cleo');
+    expect(ids()).toEqual(['ava', 'ava-2', 'ava-3', 'ava-4', 'cleo']);
+  });
+});
