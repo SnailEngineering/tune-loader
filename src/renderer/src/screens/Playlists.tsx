@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc';
 import type { PlaylistEntry } from '@shared/library';
+import { Confirm } from '../components/Confirm';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { useCard } from '../cardContext';
 import { PlayButton } from '../player';
@@ -218,7 +219,6 @@ export function PlaylistEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const apply = async (e: PlaylistEdit, next: Undo | null) => {
     setBusy(true);
@@ -335,35 +335,16 @@ export function PlaylistEditor({
         <span className="muted">
           {entries.length} song{entries.length === 1 ? '' : 's'} · {formatDuration(total)}
         </span>
-        {confirmDelete ? (
-          <>
-            <span>Really delete {name}?</span>
-            <button
-              className="button button--small"
-              onClick={() =>
-                void edit({ op: 'delete', playlistId }).then(onDeleted, (err) =>
-                  setError(message(err)),
-                )
-              }
-            >
-              Yes, delete it
-            </button>
-            <button
-              className="button button--ghost button--small"
-              onClick={() => setConfirmDelete(false)}
-            >
-              No, keep it
-            </button>
-          </>
-        ) : (
-          !readOnly && (
-            <button
-              className="button button--ghost button--small"
-              onClick={() => setConfirmDelete(true)}
-            >
-              🗑️ Delete playlist
-            </button>
-          )
+        {!readOnly && (
+          <Confirm
+            label="🗑️ Delete playlist"
+            question={`Really delete ${name}?`}
+            yes="Yes, delete it"
+            no="No, keep it"
+            onYes={() =>
+              edit({ op: 'delete', playlistId }).then(onDeleted, (err) => setError(message(err)))
+            }
+          />
         )}
       </div>
       {error && (

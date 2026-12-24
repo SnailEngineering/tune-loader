@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
+import { Confirm } from '../components/Confirm';
 import { CardTools } from './CardTools';
 import { KidBooks } from './KidBooks';
 import { KidSignIn } from './KidSignIn';
@@ -33,6 +34,7 @@ export function GrownUps({
   const [update, setUpdate] = useState<UpdateView | null>(null);
   useEffect(() => void api.updateStatus().then(setUpdate), []);
   const [error, setError] = useState<string | null>(null);
+  const [kidError, setKidError] = useState<string | null>(null);
   const describe = (p: AppState['profiles'][number]) => {
     const source = state.sources.find((s) => s.id === p.sourceId);
     if (!source) return 'not signed in';
@@ -70,20 +72,28 @@ export function GrownUps({
             <span>
               {p.name} <span className="muted">{describe(p)}</span>
             </span>
-            <button
-              className="button button--ghost"
-              onClick={async () => {
-                await unwrap(api.removeKid(p.id));
-                onChanged();
+            <Confirm
+              label="Remove"
+              question={`Remove ${p.name}? The music on ${p.name}'s cards stays. To change those cards again, add ${p.name} back with the same account.`}
+              yes="Yes, remove"
+              no="No, keep"
+              onYes={() => {
+                setKidError(null);
+                return unwrap(api.removeKid(p.id)).then(onChanged, (err) =>
+                  setKidError(isAppError(err) ? parentMessage(err) : String(err)),
+                );
               }}
-            >
-              Remove
-            </button>
+            />
             <KidSignIn kid={p} sources={state.sources} onChanged={onChanged} />
             <KidBooks kid={p} sources={state.sources} onChanged={onChanged} />
           </li>
         ))}
       </ul>
+      {kidError && (
+        <p role="alert" className="error">
+          {kidError}
+        </p>
+      )}
       <h2>Music and audiobooks</h2>
       <ul className="plainlist">
         {state.sources.map((s) => (
@@ -97,16 +107,18 @@ export function GrownUps({
             <button className="button button--ghost" onClick={() => onSource(s)}>
               Change
             </button>
-            <button
-              className="button button--ghost"
-              onClick={() =>
-                void unwrap(api.removeSource(s.id)).then(onChanged, (err) =>
+            <Confirm
+              label="Remove"
+              question={`Remove ${s.name}? Songs from it stay on the cards.`}
+              yes="Yes, remove"
+              no="No, keep"
+              onYes={() => {
+                setError(null);
+                return unwrap(api.removeSource(s.id)).then(onChanged, (err) =>
                   setError(isAppError(err) ? parentMessage(err, s.kind) : String(err)),
-                )
-              }
-            >
-              Remove
-            </button>
+                );
+              }}
+            />
           </li>
         ))}
       </ul>

@@ -201,6 +201,9 @@ select {
 .kidbooks {
   flex-basis: 100%;
 }
+.confirm {
+  flex-basis: 100%;
+}
 .checks {
   display: grid;
   gap: 0.4rem;

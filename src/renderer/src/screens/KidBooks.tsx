@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { AccountWarning, NewKidInput, ProfileView, SourceView } from '@shared/ipc';
 import { api, isAppError, parentMessage, unwrap } from '../api';
+import { Confirm } from '../components/Confirm';
 import { PasswordFields, WARNING_TEXT } from './AddKid';
 
 /** One kid's audiobooks: add them to their music, sign in again, or take them away. */
@@ -66,13 +67,13 @@ export function KidBooks({
             {current ? 'Audiobooks: sign in again' : '📚 Add audiobooks'}
           </button>
           {kid.books && !main && (
-            <button
-              className="button button--ghost button--small"
-              disabled={busy}
-              onClick={() => void save(null)}
-            >
-              Remove audiobooks
-            </button>
+            <Confirm
+              label="Remove audiobooks"
+              question={`Take away ${kid.name}'s audiobooks? Books already on cards stay there.`}
+              yes="Yes, remove"
+              no="No, keep"
+              onYes={() => save(null)}
+            />
           )}
         </div>
       )}

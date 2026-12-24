@@ -485,6 +485,8 @@ export class AppServices {
       s.profiles.push({ id, name, avatar: input.avatar, color: input.color, account });
     });
     this.deps.log?.('info', `Added kid profile ${id} on ${account.kind} source`);
+    // A card may be theirs from before.
+    await this.deps.devices?.watcher.pollAfresh();
     // Read a folder's tags now, while the grown-up finishes, so the kid waits less.
     if (account.kind === 'folder')
       void this.session(id)
@@ -666,6 +668,7 @@ export class AppServices {
 
   async removeKid(profileId: string): Promise<null> {
     this.grownUp();
+    if (this.deps.sync?.status().running) fail('card-busy', 'Still loading music onto a card');
     for (const kind of ['jellyfin', 'plex', 'audiobookshelf'] as const)
       if (this.deps.secrets.get(tokenKey(kind, profileId)) !== null)
         await this.deps.secrets.delete(tokenKey(kind, profileId));
@@ -674,7 +677,12 @@ export class AppServices {
     });
     this.sessions.delete(profileId);
     this.expired.delete(profileId);
-    if (this.activeProfileId === profileId) this.activeProfileId = null;
+    if (this.activeProfileId === profileId) {
+      this.activeProfileId = null;
+      this.activeCardVolumeId = null;
+    }
+    // Their cards aren't theirs any more.
+    await this.deps.devices?.watcher.pollAfresh();
     return null;
   }
 

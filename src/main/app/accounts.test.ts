@@ -7,6 +7,7 @@ import { SecretStore, plaintextCipher } from '../storage/secretStore';
 import { SettingsStore } from '../storage/settingsStore';
 import { AppServices } from './services';
 import { ParentLock } from './parentLock';
+import type { SyncController } from './syncController';
 
 /** A Jellyfin server with two accounts: just enough to sign in and list an empty library. */
 function fakeJellyfin() {
@@ -176,5 +177,85 @@ describe('signing a kid in again', () => {
     const view = await services.refreshLibrary();
     expect(view).toMatchObject(expected);
     expect(view.signedOut).toBe('signedOut' in expected ? true : undefined);
+  });
+});
+
+describe('removing', () => {
+  let dir: string;
+  let settings: SettingsStore;
+  let parent: ParentLock;
+  let services: AppServices;
+  let running: boolean;
+  let kid: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'accounts-'));
+    running = false;
+    settings = new SettingsStore(join(dir, 'settings.json'));
+    await settings.load();
+    const secrets = new SecretStore(join(dir, 'secrets.json'), plaintextCipher);
+    await secrets.load();
+    parent = new ParentLock(
+      () => settings.get().pin,
+      async (pin) => {
+        await settings.update((s) => {
+          s.pin = pin;
+        });
+      },
+    );
+    services = new AppServices({
+      settings,
+      secrets,
+      parent,
+      sync: {
+        status: () => ({ running, progress: null, waitingFor: null }),
+        onLost: () => undefined,
+        onFinished: () => undefined,
+      } as unknown as SyncController,
+      fetch,
+      cacheRoot: join(dir, 'cache'),
+      playlistRoot: join(dir, 'playlists'),
+      converter: { available: async () => true, toMp3: async () => Buffer.from('mp3') },
+      encodeImage: () => null,
+      deviceId: 'tl-test-device',
+      deviceName: 'test',
+      appVersion: '0.0.1',
+    });
+    const source = await services.connectSource({ kind: 'folder', path: dir });
+    kid = (
+      await services.addKid({
+        name: 'Ava',
+        avatar: 'fox',
+        color: '#FF7A00',
+        account: { kind: 'folder', sourceId: source.id, folders: [] },
+      })
+    ).profile.id;
+  });
+  // The first folder scan may still be writing its cache.
+  afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 10 }));
+
+  it('keeps a kid while a card is being loaded', async () => {
+    running = true;
+    await expect(services.removeKid(kid)).rejects.toMatchObject({
+      appError: { code: 'card-busy' },
+    });
+    expect(services.state().profiles).toHaveLength(1);
+    running = false;
+    await services.removeKid(kid);
+    expect(services.state().profiles).toEqual([]);
+  });
+
+  it('needs the PIN for every kind of removal', async () => {
+    const [source] = services.state().sources;
+    await parent.setPin('2468');
+    parent.lock();
+    const locked = { appError: { code: 'parent-locked' } };
+    await expect(services.removeKid(kid)).rejects.toMatchObject(locked);
+    await expect(services.removeSource(source!.id)).rejects.toMatchObject(locked);
+    await expect(services.setKidBooks(kid, null)).rejects.toMatchObject(locked);
+    await expect(services.setParentPin(null)).rejects.toMatchObject(locked);
+    expect(services.state().profiles).toHaveLength(1);
+    expect(services.state().sources).toHaveLength(1);
+    expect(services.parentStatus().pinSet).toBe(true);
   });
 });

@@ -215,3 +215,24 @@ describe('a pick from music the kid no longer uses', () => {
     expect(await view()).toEqual(['remove', true, 1, false]);
   });
 });
+
+describe('removing a kid', () => {
+  it('lets go of their card, and takes it back when they are added again', async () => {
+    const m = await make();
+    const [kid] = m.services.state().profiles;
+    expect(m.services.cards()[0]!.localProfileId).toBe(kid!.id);
+    await m.services.removeKid(kid!.id);
+    expect(m.services.cards()[0]!.localProfileId).toBeNull();
+    expect(m.services.state()).toMatchObject({
+      activeProfileId: null,
+      activeCardVolumeId: null,
+    });
+    const again = await m.services.addKid({
+      name: 'Ava',
+      avatar: 'fox',
+      color: '#FF7A00',
+      account: { kind: 'folder', sourceId: m.source.id, folders: [] },
+    });
+    expect(m.services.cards()[0]!.localProfileId).toBe(again.profile.id);
+  });
+});

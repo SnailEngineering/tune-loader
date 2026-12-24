@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ParentStatusView } from '@shared/ipc';
+import { Confirm } from '../components/Confirm';
 import { api, isAppError, parentMessage, unwrap } from '../api';
 
 const why = (err: unknown) => (isAppError(err) ? parentMessage(err) : String(err));
@@ -161,12 +162,13 @@ export function PinSettings({ pinSet, onChanged }: { pinSet: boolean; onChanged:
         {pinSet ? '🔒 Change PIN' : '🔒 Set a PIN'}
       </button>
       {pinSet && (
-        <button
-          className="button button--ghost"
-          onClick={() => void unwrap(api.setParentPin(null)).then(onChanged, () => undefined)}
-        >
-          Remove PIN
-        </button>
+        <Confirm
+          label="Remove PIN"
+          question="Remove the PIN? Then anyone can open this screen."
+          yes="Yes, remove"
+          no="No, keep"
+          onYes={() => unwrap(api.setParentPin(null)).then(onChanged, () => undefined)}
+        />
       )}
       {!pinSet && <span className="muted">No PIN yet: anyone can open this screen.</span>}
     </div>
