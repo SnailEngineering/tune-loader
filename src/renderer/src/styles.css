@@ -396,6 +396,9 @@ select {
   list-style: none;
   padding: 0;
 }
+.panel .plainlist > li {
+  margin-bottom: 0.6rem;
+}
 .hero {
   font-size: 5rem;
   margin: 2rem 0 1rem;
