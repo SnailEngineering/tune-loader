@@ -935,6 +935,22 @@ html:has(.miniplayer) {
   }
 }
 
+/* A moving stripe says it is still going, also while the bar waits on a big file. */
+.progress__bar {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 12px,
+    rgb(255 255 255 / 0.25) 12px 24px
+  );
+  background-size: 34px 34px;
+  animation: stripe 1s linear infinite;
+}
+@keyframes stripe {
+  to {
+    background-position: 34px 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

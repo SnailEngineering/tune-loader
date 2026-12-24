@@ -1,6 +1,6 @@
-import type { ErrorCode, FailedSong, SyncOutcome } from '@shared/ipc';
+import type { ErrorCode, FailedSong, SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { parentMessage } from './api';
-import { count } from './words';
+import { count, size } from './words';
 
 const MOST_NAMED = 5;
 
@@ -55,4 +55,17 @@ export function lastLoadSummary(outcome: SyncOutcome | null): string {
   return outcome
     ? `Last load: ${problem(outcome)}`
     : 'Nothing has been loaded since Tune Loader started.';
+}
+
+/** Under the bar while loading: how many songs, and what is being fetched just now. */
+export function progressLines(p: SyncProgressView): string[] {
+  if (!p.filesTotal) return [];
+  const lines = [`${p.filesDone} of ${count(p.filesTotal, 'song')}`];
+  if (p.phase === 'downloading' && p.filesDone < p.filesTotal) {
+    // Only worth saying where the wait is long.
+    const bytes = p.fetchedBytes ?? 0;
+    const soFar = bytes > 20e6 ? ` · ${size(bytes)} so far` : '';
+    lines.push(`Getting song ${p.filesDone + 1} ready${soFar}`);
+  }
+  return lines;
 }

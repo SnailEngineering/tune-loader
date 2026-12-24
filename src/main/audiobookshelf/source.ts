@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import type { AlbumSummary, SearchResults, Track } from '@shared/library';
@@ -107,7 +107,12 @@ export class AudiobookshelfSource implements ContentSource {
   }
 
   /** Download an original once; chapters of the same file share it until `release`. */
-  private async original(itemId: string, file: AbsFile, signal?: AbortSignal): Promise<string> {
+  private async original(
+    itemId: string,
+    file: AbsFile,
+    signal?: AbortSignal,
+    onBytes?: (bytes: number) => void,
+  ): Promise<string> {
     const key = `${itemId}/${file.ino}`;
     let entry = this.originals.get(key);
     if (!entry) {
@@ -121,7 +126,13 @@ export class AudiobookshelfSource implements ContentSource {
             signal,
           );
           const to = createWriteStream(join(made, 'original'));
-          await pipeline(Readable.fromWeb(res.body as ReadableStream), to, { signal });
+          const counted = new Transform({
+            transform(chunk: Buffer, _, done) {
+              onBytes?.(chunk.length);
+              done(null, chunk);
+            },
+          });
+          await pipeline(Readable.fromWeb(res.body as ReadableStream), counted, to, { signal });
           const { size } = await stat(join(made, 'original'));
           if (file.metadata.size && size !== file.metadata.size)
             throw new NetError('bad-response', 'The download was cut short');
@@ -157,7 +168,9 @@ export class AudiobookshelfSource implements ContentSource {
 
   async fetchAudio(trackId: string, req: AudioRequest, signal?: AbortSignal): Promise<Response> {
     const { itemId, file, cut } = await this.part(trackId);
-    const path = await this.original(itemId, file, signal);
+    // A book is one huge file, fetched before any chapter of it can be answered.
+    req.onBytes?.(0);
+    const path = await this.original(itemId, file, signal, req.onBytes);
     const mp3 =
       req.transcode || cut
         ? await this.deps.converter.toMp3(path, { bitrate: req.bitrate, signal, cut })

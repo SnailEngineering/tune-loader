@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
 import { COVER, claimedCard, fakePick, fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import { NetError } from '../net/errors';
+import type { ContentSource } from '../sources/contentSource';
 import { contentOf, pickState } from './picks';
 import { recover, runSync } from './engine';
 
@@ -24,6 +25,7 @@ vi.mock('node:fs/promises', async (orig) => {
 const ALBUMS = { alb: [1, 2, 3].map((n) => fakeTrack('alb', n)) };
 const PATHS = [1, 2, 3].map((n) => `Music/Band/alb/0${n} - Song ${n}.mp3`);
 const THEIRS = 'someone else wrote this';
+const TONE = readFileSync(join(import.meta.dirname, '../../../test/fixtures/music/tone.mp3'));
 
 const bases: string[] = [];
 afterEach(async () => {
@@ -661,5 +663,77 @@ describe('taking things off', () => {
     expect(result).toMatchObject({ status: 'too-big', removed: 2 });
     expect(PATHS.map((p) => existsSync(c.at(p)))).toEqual([false, true, false]);
     expect(result.manifest.files.map((f) => f.ownedBy)).toEqual([['folder:s:Playlist:new']]);
+  });
+});
+
+describe('progress', () => {
+  const tracks = [1, 2, 3].map((n) => fakeTrack('alb', n));
+  async function watched(fetch?: ContentSource['fetchAudio']) {
+    const source = fakeSource({ alb: tracks });
+    if (fetch) source.fetchAudio = fetch;
+    const c = await card(source);
+    const seen: { fraction?: number; fetchedBytes?: number; filesDone: number }[] = [];
+    const run = async (manifest: CardManifest) => {
+      seen.length = 0;
+      return runSync(manifest, { ...c.deps, onProgress: (p) => seen.push({ ...p }) });
+    };
+    return { ...c, seen, run };
+  }
+  const rising = (seen: { fraction?: number }[]) => {
+    const all = seen.flatMap((p) => (p.fraction === undefined ? [] : [p.fraction]));
+    expect(all).toEqual(all.toSorted((a, b) => a - b));
+    return all;
+  };
+
+  it('counts fetching and copying, and ends at 1', async () => {
+    const c = await watched();
+    await c.run(c.picking(fakePick('MusicAlbum', 'alb')));
+    const all = rising(c.seen);
+    expect(all.at(-1)).toBe(1);
+    // Fetched, with nothing on the card yet, is already some of the way.
+    expect(c.seen.find((p) => (p.fraction ?? 0) > 0)).toMatchObject({ filesDone: 0 });
+  });
+
+  it('makes sense when songs only come off', async () => {
+    const c = await watched();
+    const loaded = await c.run(c.picking(fakePick('MusicAlbum', 'alb')));
+    await c.run({
+      ...loaded.manifest,
+      selections: loaded.manifest.selections.map((s) => ({ ...s, remove: true })),
+    });
+    expect(rising(c.seen).at(-1)).toBe(1);
+  });
+
+  it('counts songs that fail, and stays short of the end when the server goes', async () => {
+    const c = await watched(async (id) => {
+      if (id === tracks[0]!.id) throw new NetError('forbidden', 'no');
+      throw new NetError('unreachable', 'gone');
+    });
+    const result = await c.run(c.picking(fakePick('MusicAlbum', 'alb')));
+    expect(result.status).toBe('server-lost');
+    expect(rising(c.seen).at(-1)).toBeLessThan(1);
+  });
+
+  it('says how much of a big download has arrived, a few times a second at most', async () => {
+    const c = await watched(async () => {
+      const chunk = new Uint8Array(TONE.subarray(0, 100));
+      const rest = new Uint8Array(TONE.subarray(100));
+      let n = 0;
+      return new Response(
+        new ReadableStream({
+          pull: (out) => {
+            out.enqueue(n ? rest : chunk);
+            if (n++) out.close();
+          },
+        }),
+      );
+    });
+    await c.run(c.picking(fakePick('MusicAlbum', 'alb')));
+    const told = c.seen.filter(
+      (p, i) => p.fetchedBytes && p.fetchedBytes !== c.seen[i - 1]?.fetchedBytes,
+    );
+    // Six chunks arrive at once: only the first is worth saying.
+    expect(told.map((p) => p.fetchedBytes)).toEqual([100]);
+    expect(c.seen.at(-1)!.fetchedBytes).toBeUndefined();
   });
 });

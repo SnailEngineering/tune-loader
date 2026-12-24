@@ -47,6 +47,13 @@ export interface SyncProgress {
   phase: SyncPhase;
   filesDone: number;
   filesTotal: number;
+  /**
+   * How far the load is, 0 to 1. A song to add is two steps (fetched, then on the card), one to
+   * remove is one. Unset until there is a plan.
+   */
+  fraction?: number;
+  /** While fetching: how much of this album has arrived. */
+  fetchedBytes?: number;
   bytesDone: number;
   bytesTotal: number;
   current?: { title: string; album: string };
@@ -507,6 +514,16 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     bytesTotal: 0,
   };
   const emit = (p: Partial<SyncProgress> = {}) => deps.onProgress?.(Object.assign(progress, p));
+  let steps = 0;
+  let allSteps = 0;
+  const step = () => {
+    progress.fraction = allSteps ? ++steps / allSteps : 1;
+  };
+  /** A song has been dealt with: on the card, or not going to be. */
+  const songDone = (p: Partial<SyncProgress> = {}) => {
+    step();
+    emit({ ...p, filesDone: progress.filesDone + 1 });
+  };
   const failed: FailedTrack[] = [];
   let added = 0;
   let removed = 0;
@@ -547,7 +564,10 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       !waiting(manifest, sources) &&
       manifest.selections.every((s) => s.content) &&
       (await allThere(mount, manifest.files));
-    if (tookOff && !expanded && settled) return await done('done');
+    if (tookOff && !expanded && settled) {
+      emit({ fraction: 1 });
+      return await done('done');
+    }
 
     if (!expanded && !noAnswer) {
       try {
@@ -616,8 +636,10 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
 
     // ---- Deletes first, to free space ----
     await deps.guard?.();
+    allSteps = planned.deletes.length + 2 * planned.adds.length;
     emit({
       phase: 'removing',
+      fraction: allSteps ? 0 : 1,
       filesTotal: planned.deletes.length + planned.adds.length,
       filesDone: 0,
       bytesTotal: planned.bytesToAdd,
@@ -633,7 +655,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
         await removeIfEmpty(dirname(abs), topFolder(mount, f.path));
         tookOne();
       }
-      emit({ filesDone: ++progress.filesDone });
+      songDone();
     }
     const keepByItem = new Map(planned.keeps.map((k) => [k.itemId, k]));
     manifest = await cards.save(mount, {
@@ -663,14 +685,34 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       signal?.throwIfAborted();
       await deps.guard?.();
       const stagingDir = join(deps.stagingRoot, jobId, String(n));
+      let fetched = 0;
+      let told = 0;
       emit({
         phase: 'downloading',
         current: { title: album[0]!.track.name, album: album[0]!.track.album },
+        fetchedBytes: undefined,
       });
       const { staged, ...stagedAlbum } = await stageAlbum(
         sourceOf(sources, album[0]!.track)!,
         album,
-        { dir: stagingDir, preset, signal, delay: deps.retryDelay, findCover: deps.findCover },
+        {
+          dir: stagingDir,
+          preset,
+          signal,
+          delay: deps.retryDelay,
+          findCover: deps.findCover,
+          onTrackStaged: () => {
+            step();
+            emit();
+          },
+          onBytes: (bytes) => {
+            fetched += bytes;
+            // A few times a second is plenty for a number on screen.
+            if (Date.now() - told < 250) return;
+            told = Date.now();
+            emit({ fetchedBytes: fetched });
+          },
+        },
       );
       lost = stagedAlbum.lost;
       try {
@@ -685,16 +727,20 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
               reason: s.error ?? 'download failed',
               code: s.code,
             });
-            emit({ filesDone: ++progress.filesDone });
+            songDone();
             continue;
           }
-          emit({ phase: 'copying', current: { title: track.name, album: track.album } });
+          emit({
+            phase: 'copying',
+            current: { title: track.name, album: track.album },
+            fetchedBytes: undefined,
+          });
           const dest = cardPath(mount, s.add.path);
           await assertInside(roots, dest);
           const inTheWayOfIt = () => {
             const reason = 'a file is in the way';
             failed.push({ title: track.name, album: track.album, reason, code: 'in-the-way' });
-            emit({ filesDone: ++progress.filesDone });
+            songDone();
           };
           if (!s.add.readd && (await exists(dest))) {
             inTheWayOfIt();
@@ -769,17 +815,14 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           });
           added++;
           have.add(track.id);
-          emit({
-            filesDone: ++progress.filesDone,
-            bytesDone: progress.bytesDone + s.add.estimatedBytes,
-          });
+          songDone({ bytesDone: progress.bytesDone + s.add.estimatedBytes });
         }
       } finally {
         await rm(stagingDir, { recursive: true, force: true });
       }
     }
 
-    emit({ phase: 'finishing', current: undefined });
+    emit({ phase: 'finishing', current: undefined, fetchedBytes: undefined });
     await deps.guard?.();
     let playlistFiles = manifest.playlists;
     let playlistsWritten = false;

@@ -69,4 +69,9 @@ export interface AudioRequest {
   transcode: boolean;
   /** Target bitrate for transcodes, bits/s. */
   bitrate?: number;
+  /**
+   * For a source that downloads before it answers: what has arrived since the last call. Calling
+   * it at all says that the response's own bytes are not to be counted again.
+   */
+  onBytes?: (bytes: number) => void;
 }

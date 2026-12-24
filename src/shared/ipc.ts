@@ -396,6 +396,10 @@ export interface SyncProgressView {
   filesDone: number;
   filesTotal: number;
   current?: { title: string; album: string };
+  /** How far along the whole load is, 0 to 1, once it knows what there is to do. */
+  fraction?: number;
+  /** While fetching: how much of this album has arrived. */
+  fetchedBytes?: number;
 }
 
 /** A song a load couldn't get onto the card, and why if that is known. */

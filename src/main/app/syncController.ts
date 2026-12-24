@@ -17,6 +17,7 @@ import type { SourceKind } from '@shared/schemas/common';
 import { selectionKey, type CardManifest, type ManifestSelection } from '@shared/schemas/manifest';
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
+import { onward } from './progress';
 import { unlessAborted } from '../net/idle';
 import type { ContentSource } from '../sources/contentSource';
 import { neededBytes, overBy, pendingBytes, selectionBytes } from '../sync/budget';
@@ -85,6 +86,8 @@ const STAYED_RETRIES = 3;
 export class SyncController {
   private running: { volumeId: string; abort: AbortController } | null = null;
   private progress: SyncProgressView | null = null;
+  /** How far the load waiting for its card had got. */
+  private reached: SyncProgressView | null = null;
   private lost: { cardId: string; name: string } | null = null;
   private emptyResumes = 0;
   private done: Promise<void> = Promise.resolve();
@@ -472,7 +475,10 @@ export class SyncController {
     const resumed = !!card.cardId && this.lost?.cardId === card.cardId;
     if (!resumed) this.emptyResumes = 0;
     this.lost = null;
-    this.progress = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
+    const nothing: SyncProgressView = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
+    const reached = (resumed && this.reached) || nothing;
+    this.reached = null;
+    this.progress = { ...reached, phase: 'preparing', current: undefined, fetchedBytes: undefined };
     const { log } = this.deps;
     // Telling someone how it goes must never be what stops a load.
     const push = (event: SyncEvent) => {
@@ -508,6 +514,8 @@ export class SyncController {
           try {
             const manifest = await this.manifest(card);
             const before = takenOff;
+            // What was shown when this go began: it counts on from there.
+            const from = this.progress!;
             result = await runSync(manifest, {
               source,
               books,
@@ -523,12 +531,14 @@ export class SyncController {
               onRemoved: (n) => (takenOff = before + n),
               copyDelayMs: this.deps.copyDelayMs,
               onProgress: (p) => {
-                this.progress = {
+                this.progress = onward(from, this.progress!, {
                   phase: p.phase,
                   filesDone: p.filesDone,
                   filesTotal: p.filesTotal,
                   current: p.current,
-                };
+                  fraction: p.fraction,
+                  fetchedBytes: p.fetchedBytes,
+                });
                 push({ type: 'progress', progress: this.progress });
               },
             });
@@ -593,6 +603,7 @@ export class SyncController {
           } else if (gone && this.emptyResumes < EMPTY_RESUMES) {
             outcome = { status: 'card-lost' };
             if (card.cardId) this.lost = { cardId: card.cardId, name: card.owner?.name ?? '' };
+            this.reached = this.progress;
           } else {
             this.emptyResumes = 0;
             outcome = { status: 'card-failing' };

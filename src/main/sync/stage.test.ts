@@ -139,3 +139,31 @@ describe('a song whose stated length is wrong', () => {
     expect(Object.values(tries)).toEqual([4]);
   });
 });
+
+describe('how much has arrived', () => {
+  const counted = async (s: ContentSource, adds: PlannedAdd[]) => {
+    let total = 0;
+    await stageAlbum(s, adds, {
+      dir: join(base, `job-${++job}`),
+      preset: PRESETS['innioasis-y2']!,
+      onBytes: (n) => (total += n),
+    });
+    return total;
+  };
+
+  it('is counted from the answers', async () => {
+    const { s } = source(() => new Response(new Uint8Array(mp3)));
+    expect(await counted(s, [add(1), add(2)])).toBe(2 * mp3.length);
+  });
+
+  it('is not counted twice when the source counts its own download', async () => {
+    const s: ContentSource = {
+      ...source(() => new Response()).s,
+      fetchAudio: async (_, req) => {
+        req.onBytes!(5000);
+        return new Response(new Uint8Array(mp3));
+      },
+    };
+    expect(await counted(s, [add(1), add(2)])).toBe(10_000);
+  });
+});

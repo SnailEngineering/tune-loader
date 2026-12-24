@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CardView, SyncOutcome } from '@shared/ipc';
+import type { CardView, SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { selectionKey } from '@shared/schemas/manifest';
 import { fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import { CardStore, CardSwappedError } from '../cards/cardStore';
@@ -263,5 +263,61 @@ describe('a card nudged loose and back', () => {
       if (++failures === 2) c.sync.cancel();
     });
     expect(await c.load()).toMatchObject({ status: 'cancelled', added: 2 });
+  });
+});
+
+describe('progress of a load that carries on', () => {
+  /** A load of 4 songs where the card errors after the second, once. */
+  async function broken(gone: boolean) {
+    let ended: () => void = () => undefined;
+    const seen: SyncProgressView[] = [];
+    const s = await setUp({
+      cardGone: async () => gone,
+      push: (e) => (e.type === 'progress' ? seen.push({ ...e.progress }) : ended()),
+    });
+    await s.tap('a');
+    const save = s.cards.save.bind(s.cards);
+    let left = 1;
+    vi.spyOn(s.cards, 'save').mockImplementation(async (at, m) => {
+      if (m.files.length === 3 && left-- > 0)
+        throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      return save(at, m);
+    });
+    const tracks = [1, 2, 3, 4].map((n) => fakeTrack('a', n));
+    const load = () => {
+      const over = new Promise<void>((resolve) => (ended = resolve));
+      s.sync.start(s.card, fakeSource({ a: tracks }));
+      return over;
+    };
+    return { ...s, load, seen };
+  }
+
+  const onlyForward = (seen: SyncProgressView[]) => {
+    for (const [i, p] of seen.slice(1).entries()) {
+      expect(p.filesDone).toBeGreaterThanOrEqual(seen[i]!.filesDone);
+      expect(p.fraction ?? 0).toBeGreaterThanOrEqual(seen[i]!.fraction ?? 0);
+    }
+    expect(seen.at(-1)).toMatchObject({ filesDone: 4, filesTotal: 4, fraction: 1 });
+  };
+
+  it('never goes backwards after a nudge', async () => {
+    const c = await broken(false);
+    await c.load();
+    onlyForward(c.seen);
+  });
+
+  it('carries on from the same place when the card comes back', async () => {
+    const c = await broken(true);
+    await c.load();
+    const before = c.seen.at(-1)!;
+    expect(before.filesDone).toBeGreaterThan(0);
+    const load = c.load();
+    expect(c.sync.status().progress).toMatchObject({
+      phase: 'preparing',
+      filesDone: before.filesDone,
+      fraction: before.fraction,
+    });
+    await load;
+    onlyForward(c.seen);
   });
 });

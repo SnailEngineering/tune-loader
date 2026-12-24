@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SyncOutcome } from '@shared/ipc';
+import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 
 vi.stubGlobal('window', { api: {} });
-const { couldNotCopy, failedReason, lastLoadSummary } = await import('./loadText');
+const { couldNotCopy, failedReason, lastLoadSummary, progressLines } = await import('./loadText');
 
 const failed = (n: number) =>
   ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight']
@@ -46,5 +46,26 @@ describe('lastLoadSummary', () => {
     expect(failedReason('convert-failed')).toBe("couldn't be converted");
     expect(failedReason('server-error')).toBe("the download didn't work");
     expect(failedReason(undefined)).toBe("the download didn't work");
+  });
+});
+
+describe('progressLines', () => {
+  const at = (over: Partial<SyncProgressView>) =>
+    progressLines({ phase: 'copying', filesDone: 3, filesTotal: 12, ...over });
+
+  it('counts songs', () => {
+    expect(at({})).toEqual(['3 of 12 songs']);
+    expect(at({ filesDone: 0, filesTotal: 1 })).toEqual(['0 of 1 song']);
+    expect(at({ filesTotal: 0 })).toEqual([]);
+  });
+
+  it('says which song is being fetched, and how much of a big one has arrived', () => {
+    const fetching = { phase: 'downloading' } as const;
+    expect(at(fetching)).toEqual(['3 of 12 songs', 'Getting song 4 ready']);
+    expect(at({ ...fetching, fetchedBytes: 20e6 })[1]).toBe('Getting song 4 ready');
+    expect(at({ ...fetching, fetchedBytes: 120e6 })[1]).toBe(
+      'Getting song 4 ready · 120 MB so far',
+    );
+    expect(at({ ...fetching, filesDone: 12 })).toEqual(['12 of 12 songs']);
   });
 });

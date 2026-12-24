@@ -45,7 +45,7 @@ async function startLoading(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
   // Wait until a song after the first is being written. Any of them will do: one exact count is
   // on screen too briefly to count on.
-  await expect(page.getByText(/^[123] of 4$/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^[123] of 4 songs$/)).toBeVisible({ timeout: 60_000 });
 }
 
 const slow = { TUNE_LOADER_TEST_COPY_DELAY_MS: '1500' };

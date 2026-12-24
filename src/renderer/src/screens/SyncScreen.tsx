@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { kidMessage } from '../api';
 import { CardIcon, NoteIcon } from '../components/icons';
-import { couldNotCopy } from '../loadText';
+import { couldNotCopy, progressLines } from '../loadText';
 import { count, size } from '../words';
 
 const PHASE: Record<SyncProgressView['phase'], string> = {
@@ -20,10 +20,8 @@ export function SyncProgress({
   progress: SyncProgressView | null;
   onCancel: () => void;
 }) {
-  const pct =
-    progress && progress.filesTotal
-      ? Math.round((progress.filesDone / progress.filesTotal) * 100)
-      : 0;
+  const pct = Math.round((progress?.fraction ?? 0) * 100);
+  const [stopping, setStopping] = useState(false);
   return (
     <main className="panel panel--center syncscreen">
       <div className="hero" aria-hidden>
@@ -40,11 +38,12 @@ export function SyncProgress({
       >
         <div className="progress__bar" style={{ width: `${pct}%` }} />
       </div>
-      {progress && progress.filesTotal > 0 && (
-        <p className="muted">
-          {progress.filesDone} of {progress.filesTotal}
-        </p>
-      )}
+      {progress &&
+        progressLines(progress).map((line) => (
+          <p key={line} className="muted">
+            {line}
+          </p>
+        ))}
       {progress?.current && (
         <p>
           <NoteIcon /> <strong>{progress.current.title}</strong>{' '}
@@ -52,8 +51,15 @@ export function SyncProgress({
         </p>
       )}
       <p className="muted">Don't take the card out yet!</p>
-      <button className="button button--ghost" onClick={onCancel}>
-        Stop
+      <button
+        className="button button--ghost"
+        disabled={stopping}
+        onClick={() => {
+          setStopping(true);
+          onCancel();
+        }}
+      >
+        {stopping ? 'Stopping…' : 'Stop'}
       </button>
     </main>
   );

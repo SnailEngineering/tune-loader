@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { MusicBrainzIds } from '@shared/schemas/common';
 import type { ContentSource } from '../sources/contentSource';
 import { NetError, toNetError } from '../net/errors';
+import { readAll } from '../net/body';
 import { unlessAborted } from '../net/idle';
 import { mp3Duration } from './mp3';
 import type { PlannedAdd } from './planner';
@@ -32,6 +33,8 @@ export interface StageOptions {
   delay?: (attempt: number) => Promise<void>;
   onTrackStaged?: (t: StagedTrack) => void;
   findCover?: FindCover;
+  /** Song bytes as they arrive. */
+  onBytes?: (bytes: number) => void;
 }
 
 const MAX_ART_BYTES = 150 * 1024;
@@ -39,12 +42,15 @@ const DURATION_TOLERANCE_S = 2;
 
 class Truncated extends Error {}
 
-async function readBody(res: Response, signal?: AbortSignal): Promise<Buffer> {
-  const bytes = await res.arrayBuffer().catch((err: unknown) => {
+async function readBody(
+  res: Response,
+  signal?: AbortSignal,
+  onBytes?: (bytes: number) => void,
+): Promise<Buffer> {
+  const buf = await readAll(res, onBytes).catch((err: unknown) => {
     // A connection that drops half way is a network error, worth another try.
     throw signal?.aborted ? err : toNetError(err);
   });
-  const buf = Buffer.from(bytes);
   signal?.throwIfAborted();
   return buf;
 }
@@ -120,15 +126,23 @@ async function stageOne(
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt) await unlessAborted(delay(attempt), opts.signal);
     opts.signal?.throwIfAborted();
+    // A source that counts its own download does so before it answers.
+    let counted = false;
+    const onBytes =
+      opts.onBytes &&
+      ((bytes: number) => {
+        counted = true;
+        opts.onBytes!(bytes);
+      });
     try {
       let body = await unlessAborted(
         source
           .fetchAudio(
             track.id,
-            { transcode: output.transcode, bitrate: output.bitrate },
+            { transcode: output.transcode, bitrate: output.bitrate, onBytes },
             opts.signal,
           )
-          .then((res) => readBody(res, opts.signal)),
+          .then((res) => readBody(res, opts.signal, counted ? undefined : opts.onBytes)),
         opts.signal,
       );
       if (output.codec === 'mp3') {

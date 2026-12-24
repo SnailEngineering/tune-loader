@@ -44,7 +44,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await load.click();
     // Any song of the first three will do: one exact count is on screen too briefly to count on.
-    await expect(page.getByText(/^[123] of 4$/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^[123] of 4 songs$/)).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Stop' }).click();
     await expect(page.getByRole('heading', { name: 'Stopped' })).toBeVisible();
     await page.getByRole('button', { name: 'OK' }).click();

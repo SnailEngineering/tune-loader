@@ -9,6 +9,7 @@ import type {
   Track,
 } from '@shared/library';
 import type { AudioConverter } from '../convert/ffmpeg';
+import { readAll } from '../net/body';
 import { NetError } from '../net/errors';
 import { fetchJson, okResponse, type FetchLike } from '../net/fetch';
 import { idleFetch } from '../net/idle';
@@ -299,7 +300,8 @@ export class PlexSource implements ContentSource {
     // `download=1` makes the server apply this account's download permission.
     const res = await this.get(this.url(part.path, { download: 1 }), 'download', signal);
     if (!req.transcode) return res;
-    const original = Buffer.from(await res.arrayBuffer());
+    req.onBytes?.(0);
+    const original = await readAll(res, req.onBytes);
     if (part.size && original.length !== part.size)
       throw new NetError('bad-response', 'The download was cut short');
     await mkdir(this.deps.tempRoot, { recursive: true });

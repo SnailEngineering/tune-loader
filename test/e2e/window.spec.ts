@@ -85,7 +85,7 @@ for (const answer of ['stay', 'quit'] as const) {
       await page.getByRole('button', { name: 'Put on my card' }).click();
       await page.getByRole('button', { name: '← Back' }).click();
       await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
-      await expect(page.getByText(/^[123] of 4$/)).toBeVisible();
+      await expect(page.getByText(/^[123] of 4 songs$/)).toBeVisible();
 
       const gone = app.waitForEvent('close');
       await app.evaluate(({ app }) => app.quit());
