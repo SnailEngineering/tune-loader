@@ -80,7 +80,7 @@ test('the header, the menus and the last rows stay on a small screen', async () 
       header.getByTitle(new RegExp(NAME)),
       load,
       page.getByRole('button', { name: 'Take my card out' }),
-      page.getByRole('button', { name: 'My card', exact: true }),
+      ...(await page.locator('.tab').all()),
     ])
       await inWindow(control);
     expect(await sideways(page)).toBe(0);
