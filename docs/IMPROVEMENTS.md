@@ -8,7 +8,7 @@ Findings from a full review of the app, and where each one stands.
 | ID  | Finding                                                          | Status |
 | --- | ---------------------------------------------------------------- | ------ |
 | R1  | A drive holding the music library could be claimed as a card     | done   |
-| R7  | A card with a newer or damaged list was treated as new           | to do  |
+| R7  | A card with a newer or damaged list was treated as new           | done   |
 | R10 | Long names split albums across folders and could overwrite songs | to do  |
 | R30 | A full computer disk could fail a good load                      | to do  |
 

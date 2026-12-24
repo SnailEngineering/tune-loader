@@ -103,3 +103,24 @@ test('a card whose list was wiped is offered back, or taken as new', async () =>
     await close();
   }
 });
+
+test('a damaged list with no copy can be set up again by a grown-up', async () => {
+  const { page, card, list, userData, close } = await loadedCard();
+  try {
+    // No copy on this computer, as if the card came from another one.
+    rmSync(join(userData, 'cards'), { recursive: true });
+    rewrite(list, () => '{ broken');
+    const music = files(join(card, 'Music'));
+    await expect(page.getByText('set this card up again')).toBeVisible();
+    await page.getByRole('button', { name: 'Grown-ups' }).click();
+    await page.getByRole('button', { name: 'Set up as a new card' }).click();
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await expect(page.getByText('Set this up as a new card for Ava?')).toBeVisible();
+    await page.getByRole('button', { name: 'Yes, set it up' }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: "Ava's card" })).toBeVisible();
+    expect(JSON.parse(readFileSync(list, 'utf8'))).toMatchObject({ owner: { name: 'Ava' } });
+    expect(files(join(card, 'Music'))).toEqual(music);
+  } finally {
+    await close();
+  }
+});

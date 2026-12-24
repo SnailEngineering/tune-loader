@@ -701,40 +701,37 @@ export class AppServices {
     return null;
   }
 
-  async claimCard(volumeId: string, profileId: string): Promise<CardView> {
-    const { card, mount } = this.usableCard(volumeId);
-    if (card.cardId) fail('invalid-input', 'This card already belongs to someone');
+  /** Who a new list would be for, and how it is laid out. */
+  private newList(profileId: string) {
     const settings = this.deps.settings.get();
     const profile = settings.profiles.find((p) => p.id === profileId);
     if (!profile) fail('no-profile', 'Unknown profile');
     const { account } = profile;
     if (!account) fail('unauthorized', 'This kid needs to sign in again');
     const config = this.sourceConfig(account.sourceId);
+    return [
+      {
+        profileId: profile.id,
+        name: profile.name,
+        avatar: profile.avatar,
+        color: profile.color,
+        account: { source: account.kind, serverId: config.id, userId: account.userId },
+      },
+      { source: config.kind, id: config.id, name: config.name },
+      { preset: settings.player.preset, musicRoot: 'Music', asciiOnly: false, sanitizerVersion: 1 },
+    ] as const;
+  }
+
+  async claimCard(volumeId: string, profileId: string): Promise<CardView> {
+    const { card, mount } = this.usableCard(volumeId);
+    if (card.cardId) fail('invalid-input', 'This card already belongs to someone');
+    const list = this.newList(profileId);
     await this.writable(volumeId);
     const { watcher, cards } = this.devices();
     const volume = watcher.volume(volumeId);
     if (!volume) fail('not-found', 'That card is not inserted any more');
-    await cards
-      .claim(
-        mount,
-        volume,
-        {
-          profileId: profile.id,
-          name: profile.name,
-          avatar: profile.avatar,
-          color: profile.color,
-          account: { source: account.kind, serverId: config.id, userId: account.userId },
-        },
-        { source: config.kind, id: config.id, name: config.name },
-        {
-          preset: settings.player.preset,
-          musicRoot: 'Music',
-          asciiOnly: false,
-          sanitizerVersion: 1,
-        },
-      )
-      .catch(this.listRefused);
-    this.deps.log?.('info', `Card ${volumeId} claimed for profile ${profile.id}`);
+    await cards.claim(mount, volume, ...list).catch(this.listRefused);
+    this.deps.log?.('info', `Card ${volumeId} claimed for profile ${profileId}`);
     const updated = (await watcher.poll()).find((c) => c.volumeId === volumeId);
     if (!updated?.cardId) fail('internal', 'Claimed the card but could not read it back');
     await this.selectCard(volumeId);
@@ -782,6 +779,16 @@ export class AppServices {
     const restored = await cards.restore(mount, volume).catch(this.listRefused);
     if (!restored) fail('not-found', 'There is no copy of this card on this computer');
     this.deps.log?.('info', `Card ${volumeId}: list restored from this computer's copy`);
+    await this.useCard(volumeId);
+    return null;
+  }
+
+  async startCardOver(volumeId: string, profileId: string): Promise<null> {
+    this.grownUp();
+    const list = this.newList(profileId);
+    const { mount, volume, cards } = await this.listless(volumeId);
+    await cards.startOver(mount, volume, ...list).catch(this.listRefused);
+    this.deps.log?.('info', `Card ${volumeId} set up again for profile ${profileId}`);
     await this.useCard(volumeId);
     return null;
   }

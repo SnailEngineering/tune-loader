@@ -101,6 +101,7 @@ export function App() {
       <GrownUpsGate onCancel={() => setScreen('auto')}>
         <GrownUps
           state={state}
+          cards={cards}
           onChanged={() => reload('grown-ups')}
           onAddKid={() => setScreen('add-kid')}
           onSource={(source) => {

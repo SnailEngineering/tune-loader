@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { AppState, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
+import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
+import { CardTools } from './CardTools';
 import { KidBooks } from './KidBooks';
 import { PinSettings } from './PinPad';
 
@@ -12,12 +13,14 @@ const THEMES = [
 
 export function GrownUps({
   state,
+  cards,
   onChanged,
   onAddKid,
   onSource,
   onDone,
 }: {
   state: AppState;
+  cards: CardView[];
   onChanged: () => void;
   onAddKid: () => void;
   onSource: (source?: SourceView) => void;
@@ -112,6 +115,7 @@ export function GrownUps({
       <button className="button button--ghost" onClick={() => onSource()}>
         Add music or audiobooks
       </button>
+      <CardTools cards={cards} profiles={state.profiles} />
       <h2>Light or dark</h2>
       <div className="row" role="group" aria-label="Light or dark">
         {THEMES.map(([theme, label]) => (

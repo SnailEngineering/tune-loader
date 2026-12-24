@@ -246,6 +246,8 @@ export interface TuneLoaderApi {
   claimCard(volumeId: string, profileId: string): Promise<Result<CardView>>;
   /** Put a card's list back from this computer's copy. */
   restoreCard(volumeId: string): Promise<Result<null>>;
+  /** Grown-ups: make a card with a damaged list new again for `profileId`. Its music stays. */
+  startCardOver(volumeId: string, profileId: string): Promise<Result<null>>;
   ejectCard(volumeId: string): Promise<Result<null>>;
   /** Mount a card the computer didn't open by itself (Linux without automount). */
   openCard(volumeId: string): Promise<Result<null>>;
@@ -405,6 +407,7 @@ export const IpcChannels = {
   selectCard: 'cards:select',
   claimCard: 'cards:claim',
   restoreCard: 'cards:restore',
+  startCardOver: 'cards:start-over',
   ejectCard: 'cards:eject',
   openCard: 'cards:open',
   cardContents: 'card:contents',

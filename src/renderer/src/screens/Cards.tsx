@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
 
-const PROBLEM_TEXT: Record<CardProblem, string> = {
+export const PROBLEM_TEXT: Record<CardProblem, string> = {
   'unsupported-fs':
     'This card uses a format the player may not read. A grown-up can format it as FAT32 or exFAT.',
   'read-only':
@@ -54,7 +54,7 @@ export function InsertCard({
 }
 
 /** What the picker calls a card. */
-function cardName(c: CardView): string {
+export function cardName(c: CardView): string {
   const name = c.owner?.name ?? c.restorable?.name;
   if (name) return `${name}'s card`;
   return c.problems.includes('damaged-list') || c.problems.includes('newer-list')

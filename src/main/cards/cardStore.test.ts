@@ -392,3 +392,34 @@ describe('restoring a list from this computer', () => {
     }
   });
 });
+
+describe('setting a damaged card up again', () => {
+  it('puts the old list files by, then claims', async () => {
+    const { store, m } = await claimed();
+    await lists('{ broken', '{ also broken');
+    const next = await store.startOver(mount, volume('U'), owner, server, layout);
+    expect(next.cardId).not.toBe(m.cardId);
+    const aside = (name: string) => readFile(join(mount, '.offline-syncer', name), 'utf8');
+    expect(await aside('manifest.damaged.json')).toBe('{ broken');
+    expect(await aside('manifest.damaged.bak.json')).toBe('{ also broken');
+    expect((await store.inspect(mount)).state).toBe('ok');
+  });
+
+  it('is only for a damaged list', async () => {
+    const { store, good } = await claimed();
+    const refused = () =>
+      expect(store.startOver(mount, volume('U'), owner, server, layout)).rejects.toThrow(
+        CardListError,
+      );
+    for (const main of [good, good.replace('"schema": 2', '"schema": 3'), null]) {
+      await lists(main);
+      const before = await bytes();
+      await refused();
+      expect(await bytes()).toEqual(before);
+    }
+    await lists('{ broken', good);
+    await chmod(manifestPath(mount), 0o000);
+    await refused();
+    await chmod(manifestPath(mount), 0o644);
+  });
+});

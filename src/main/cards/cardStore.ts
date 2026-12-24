@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, lstat, mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import type { SourceKind } from '@shared/schemas/common';
 import type { CardView } from '@shared/ipc';
@@ -49,7 +49,7 @@ export type Inspection =
 
 /** The card's list is one we must not write over. */
 export class CardListError extends Error {
-  constructor(readonly state: Exclude<Inspection['state'], 'none'>) {
+  constructor(readonly state: Inspection['state']) {
     super(`the card's list is ${state}`);
     this.name = 'CardListError';
   }
@@ -239,6 +239,21 @@ export class CardStore {
     await this.prepareCard(mount);
     await this.write(mount, manifest);
     return manifest;
+  }
+
+  /** A damaged card with no copy to restore: a grown-up makes it new again (music stays). */
+  async startOver(
+    mount: string,
+    volume: VolumeInfo,
+    owner: CardOwner,
+    server: { source: SourceKind; id: string; name: string },
+    layout: Manifest['layout'],
+  ): Promise<Manifest> {
+    const { state } = await this.inspect(mount);
+    if (state !== 'damaged') throw new CardListError(state);
+    await this.setAside(mount);
+    for (const [from] of ASIDE) await rm(from(manifestPath(mount)), { force: true });
+    return this.claim(mount, volume, owner, server, layout);
   }
 
   /** Copy the unusable list files before writing over them. */

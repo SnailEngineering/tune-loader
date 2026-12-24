@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -137,6 +146,33 @@ describe('a drive with the music library on it', () => {
     expect(listed.problems).toEqual(['holds-music']);
     expect(m.services.state().activeCardVolumeId).toBeNull();
     await expect(m.services.selectCard(listed.volumeId)).rejects.toMatchObject(protectedError);
+  });
+
+  it('cannot have its list restored or set up again', async () => {
+    const m = await make();
+    const volumeId = idOf(m, drive);
+    await m.services.claimCard(volumeId, m.profileId);
+    const dir = join(drive, '.offline-syncer');
+    for (const name of ['manifest.json', 'manifest.json.bak'])
+      writeFileSync(join(dir, name), '{ broken');
+    await m.watcher.poll();
+    const contents = () => readdirSync(dir).map((n) => [n, readFileSync(join(dir, n), 'utf8')]);
+    const before = contents();
+    const tries = async () => {
+      await expect(m.services.restoreCard(volumeId)).rejects.toMatchObject(protectedError);
+      await expect(m.services.startCardOver(volumeId, m.profileId)).rejects.toMatchObject(
+        protectedError,
+      );
+      expect(contents()).toEqual(before);
+    };
+    await sneakSource(m, join(drive, 'Family'));
+    m.watcher.pollAfresh = async () => m.watcher.cards();
+    await tries(); // the card list still says damaged
+    await m.watcher.poll();
+    expect(m.services.cards().find((c) => c.volumeId === volumeId)!.problems).toEqual([
+      'holds-music',
+    ]);
+    await tries();
   });
 
   it('cannot be added as a source while it is being loaded', async () => {
