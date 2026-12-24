@@ -270,7 +270,7 @@ async function start(): Promise<void> {
   );
   const sync = new SyncController({
     cards: cardStore,
-    cardGone: (volumeId) => cardGone(watcher, volumeId),
+    cardGone: (volumeId, mountPoint) => cardGone(watcher, volumeId, mountPoint),
     keepAwake: () => {
       const id = powerSaveBlocker.start('prevent-app-suspension');
       return () => powerSaveBlocker.stop(id);

@@ -29,10 +29,11 @@ describe('cardGone', () => {
     ['a card that stays', [mount, mount, mount], false, 3],
     ['a card pulled out', [null], true, 1],
     ['a card the system is slow to drop', [mount, null], true, 2],
+    ['a card that came back somewhere else', [tmpdir()], true, 1],
     ['a mount folder that has gone', [join(mount, 'no')], true, 1],
   ])('%s', async (_l, looks, gone, polls) => {
     const w = watcher(looks);
-    expect(await cardGone(w, 'v', w.wait)).toBe(gone);
+    expect(await cardGone(w, 'v', mount, w.wait)).toBe(gone);
     expect(w.seen.polls).toBe(polls);
     expect(w.seen.waited).toEqual(new Array(polls - 1).fill(1500));
   });

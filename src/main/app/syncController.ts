@@ -19,7 +19,7 @@ import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/other
 import { unlessAborted } from '../net/idle';
 import type { ContentSource } from '../sources/contentSource';
 import { neededBytes, overBy, pendingBytes, selectionBytes } from '../sync/budget';
-import { CardLostError, runSync } from '../sync/engine';
+import { CardLostError, runSync, type SyncResult } from '../sync/engine';
 import { checkedPick, contentOf, pickState } from '../sync/picks';
 import { preset } from '../sync/presets';
 import type { FindCover } from '../sync/stage';
@@ -71,13 +71,15 @@ export interface SyncControllerDeps {
   /** Dev/test only: slow each card write down so tests can pull the card mid-file. */
   copyDelayMs?: number;
   /** After a card error: whether the card has gone, as opposed to failing where it is. */
-  cardGone?: (volumeId: string) => Promise<boolean>;
+  cardGone?: (volumeId: string, mountPoint: string) => Promise<boolean>;
   /** Keep the computer from sleeping; the returned function lets it again. */
   keepAwake?: () => () => void;
 }
 
 /** Resumes in a row that copy nothing before a card that comes and goes is called failing. */
 const EMPTY_RESUMES = 3;
+/** Goes one load has at a card that errors but is still there: a nudged card is back at once. */
+const STAYED_RETRIES = 3;
 
 export class SyncController {
   private running: { volumeId: string; abort: AbortController } | null = null;
@@ -429,55 +431,84 @@ export class SyncController {
       // Kept out here: a load that ends in an error still says what it took off.
       let otherRemoved = 0;
       let takenOff = 0;
+      // A load may go round again, so these add up.
+      let added = 0;
+      let retries = 0;
+      // Set when the card errored: whether it has gone.
+      let gone = false;
       try {
         letSleep = this.deps.keepAwake?.();
         await this.edits;
         await guard?.();
         otherRemoved = await this.removeOther(card, await this.manifest(card));
-        const manifest = await this.manifest(card);
-        const result = await runSync(manifest, {
-          source,
-          books,
-          cards: this.deps.cards,
-          mount: card.mountPoint,
-          stagingRoot: this.deps.stagingRoot,
-          preset: preset(manifest.layout.preset),
-          bitrate: player.bitrate,
-          signal: abort.signal,
-          guard,
-          log: (level, message) => log(level, `sync: ${message}`),
-          findCover: this.deps.findCover,
-          onRemoved: (n) => (takenOff = n),
-          copyDelayMs: this.deps.copyDelayMs,
-          onProgress: (p) => {
-            this.progress = {
-              phase: p.phase,
-              filesDone: p.filesDone,
-              filesTotal: p.filesTotal,
-              current: p.current,
-            };
-            push({ type: 'progress', progress: this.progress });
-          },
-        });
+        let result: SyncResult;
+        for (;;) {
+          try {
+            const manifest = await this.manifest(card);
+            const before = takenOff;
+            result = await runSync(manifest, {
+              source,
+              books,
+              cards: this.deps.cards,
+              mount: card.mountPoint,
+              stagingRoot: this.deps.stagingRoot,
+              preset: preset(manifest.layout.preset),
+              bitrate: player.bitrate,
+              signal: abort.signal,
+              guard,
+              log: (level, message) => log(level, `sync: ${message}`),
+              findCover: this.deps.findCover,
+              onRemoved: (n) => (takenOff = before + n),
+              copyDelayMs: this.deps.copyDelayMs,
+              onProgress: (p) => {
+                this.progress = {
+                  phase: p.phase,
+                  filesDone: p.filesDone,
+                  filesTotal: p.filesTotal,
+                  current: p.current,
+                };
+                push({ type: 'progress', progress: this.progress });
+              },
+            });
+            break;
+          } catch (err) {
+            if (!(err instanceof CardLostError)) throw err;
+            // Another card in its place is certainly gone.
+            gone =
+              err.cause instanceof CardSwappedError ||
+              (await unlessAborted(
+                this.deps.cardGone?.(card.volumeId, card.mountPoint) ?? Promise.resolve(true),
+                abort.signal,
+              ).catch(() => true));
+            added += err.added;
+            if (err.added) this.emptyResumes = 0;
+            // Still there: it may only have been nudged. Carry on, and once more for as long as
+            // that gets songs across.
+            const again = !retries || err.added > 0;
+            if (gone || abort.signal.aborted || !again || retries === STAYED_RETRIES) throw err;
+            retries++;
+            log('warn', `${err.message}; the card is still there, carrying on`);
+          }
+        }
         outcome =
           result.status === 'too-big'
             ? {
                 status: 'too-big',
                 shortByBytes: result.shortBy,
-                removed: result.removed + otherRemoved,
+                removed: takenOff + otherRemoved,
               }
             : result.status === 'server-lost'
               ? {
                   status: result.status,
-                  added: result.added,
-                  removed: result.removed + otherRemoved,
+                  added: added + result.added,
+                  removed: takenOff + otherRemoved,
                   failed: [],
                   error: this.deps.toError(result.error),
                 }
               : {
                   status: result.status,
-                  added: result.added,
-                  removed: result.removed + otherRemoved,
+                  added: added + result.added,
+                  removed: takenOff + otherRemoved,
                   failed: result.failed.map(({ title, album }) => ({ title, album })),
                 };
         if (result.status === 'server-lost')
@@ -491,17 +522,9 @@ export class SyncController {
       } catch (err) {
         if (err instanceof CardLostError || err instanceof CardSwappedError) {
           log('warn', err.message);
-          // Another card in its place is certainly gone.
-          const swapped = err instanceof CardSwappedError || err.cause instanceof CardSwappedError;
-          const gone = swapped
-            ? true
-            : await unlessAborted(
-                this.deps.cardGone?.(card.volumeId) ?? Promise.resolve(true),
-                abort.signal,
-              ).catch(() => true);
-          const added = err instanceof CardLostError ? err.added : 0;
-          if (added) this.emptyResumes = 0;
-          else if (resumed) this.emptyResumes++;
+          // Only a load's own errors have been looked into: any other card error means gone.
+          if (err instanceof CardSwappedError) gone = true;
+          else if (!added && resumed) this.emptyResumes++;
           if (abort.signal.aborted) {
             const removed = takenOff + otherRemoved;
             outcome = { status: 'cancelled', added, removed, failed: [] };

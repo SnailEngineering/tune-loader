@@ -131,13 +131,13 @@ describe('a card that errors during a load', () => {
     return { ...s, load, save };
   }
 
-  it('says the card is failing, once, when the card is still there', async () => {
+  it('tries a card that is still there once more, then says it is failing', async () => {
     const cardGone = vi.fn(async () => false);
     const c = await broken({ cardGone });
     expect(await c.load()).toEqual({ status: 'card-failing' });
     expect(c.sync.waitingFor()).toBeNull();
-    expect(cardGone).toHaveBeenCalledWith('v');
-    expect(c.save).toHaveBeenCalledTimes(1);
+    expect(cardGone).toHaveBeenCalledWith('v', mount);
+    expect(c.save).toHaveBeenCalledTimes(2);
   });
 
   it('waits for a card that has gone, and gives up on one that keeps going', async () => {
@@ -202,5 +202,65 @@ describe('staying awake', () => {
     await stopped;
     expect([keepAwake.mock.calls.length, release.mock.calls.length]).toEqual([1, 1]);
     expect(sync.isRunning()).toBe(false);
+  });
+});
+
+describe('a card nudged loose and back', () => {
+  /** A load of `songs` songs where writing down the songs in `breaks` fails, once each. */
+  async function loose(songs: number, breaks: number[], then?: () => void) {
+    let ended: (o: SyncOutcome) => void = () => undefined;
+    const statuses: string[] = [];
+    const s = await setUp({
+      cardGone: async () => false,
+      push: (e) => {
+        if (e.type !== 'finished') return;
+        statuses.push(e.outcome.status);
+        ended(e.outcome);
+      },
+    });
+    await s.tap('a');
+    const save = s.cards.save.bind(s.cards);
+    const left = [...breaks];
+    vi.spyOn(s.cards, 'save').mockImplementation(async (at, m) => {
+      if (m.files.length === left[0]) {
+        left.shift();
+        then?.();
+        throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      }
+      return save(at, m);
+    });
+    const tracks = Array.from({ length: songs }, (_, n) => fakeTrack('a', n + 1));
+    const load = async () => {
+      const outcome = new Promise<SyncOutcome>((resolve) => (ended = resolve));
+      s.sync.start(s.card, fakeSource({ a: tracks }));
+      return outcome;
+    };
+    return { ...s, load, statuses, left };
+  }
+
+  it('carries on by itself, and nobody is told the card is failing', async () => {
+    const c = await loose(3, [2]);
+    expect(await c.load()).toMatchObject({ status: 'done', added: 3 });
+    expect(c.statuses).toEqual(['done']);
+  });
+
+  it('gets another go each time songs were added', async () => {
+    const c = await loose(4, [2, 3]);
+    expect(await c.load()).toMatchObject({ status: 'done', added: 4 });
+  });
+
+  it('does not go round for ever', async () => {
+    const c = await loose(8, [2, 3, 4, 5, 6, 7]);
+    expect(await c.load()).toEqual({ status: 'card-failing' });
+    // The load and three more goes.
+    expect(c.left).toEqual([6, 7]);
+  });
+
+  it('can be stopped during the next go', async () => {
+    let failures = 0;
+    const c: Awaited<ReturnType<typeof loose>> = await loose(4, [2, 3], () => {
+      if (++failures === 2) c.sync.cancel();
+    });
+    expect(await c.load()).toMatchObject({ status: 'cancelled', added: 2 });
   });
 });
