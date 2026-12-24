@@ -59,8 +59,8 @@ This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and
 - Sign-ins renew themselves. A kid who doesn't open the app for about 30 days has to be signed in
   again.
 - A book becomes **one MP3 per chapter**. A single big file (`.m4b`) is cut at its chapter marks; MP3
-  books that already are several files are copied as they are; more than an hour without a chapter
-  mark is split into pieces of about 30 minutes. Conversions are 128 kbps, which is plenty for speech.
+  books are otherwise copied as they are, even a single long file without chapters; other formats
+  without a chapter mark for more than an hour are split into pieces of about 30 minutes. Conversions are 128 kbps, which is plenty for speech.
 - The place a kid stopped at lives on the player and is not sent back to Audiobookshelf.
 - Tested with Audiobookshelf 3.0.1 (`npm run dev:audiobookshelf`).
 
