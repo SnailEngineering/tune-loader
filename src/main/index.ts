@@ -9,12 +9,15 @@ import {
   nativeImage,
   nativeTheme,
   net,
+  powerMonitor,
+  powerSaveBlocker,
   protocol,
   session,
   shell,
 } from 'electron';
 import { PushChannels } from '@shared/ipc';
 import { cardGone } from './app/cardGone';
+import { quitGuard } from './app/quitGuard';
 import { AppServices, imagesDir, toAppError } from './app/services';
 import { ParentLock } from './app/parentLock';
 import { runSmokeTest } from './app/smokeTest';
@@ -145,6 +148,26 @@ function createMainWindow(): BrowserWindow {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let onNewWindow: (win: BrowserWindow) => void = () => {};
+
+/** Dev/test only: answers the question about quitting during a load. */
+const testAnswer = app.isPackaged ? undefined : process.env['TUNE_LOADER_TEST_QUIT_ANSWER'];
+
+async function askToStop(): Promise<boolean> {
+  if (testAnswer) return testAnswer === 'quit';
+  const opts: Electron.MessageBoxOptions = {
+    type: 'question',
+    message: 'Music is still loading',
+    detail: 'Songs that are already on the card stay there. You can finish later.',
+    buttons: ['Keep loading', 'Stop and quit'],
+    defaultId: 0,
+    cancelId: 0,
+  };
+  const { response } = await (mainWindow
+    ? dialog.showMessageBox(mainWindow, opts)
+    : dialog.showMessageBox(opts));
+  return response === 1;
+}
 
 /** Bring the window forward, making one if there is none (on a Mac it can be closed). */
 function openWindow(): BrowserWindow {
@@ -157,6 +180,7 @@ function openWindow(): BrowserWindow {
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
+  onNewWindow(win);
   return (mainWindow = win);
 }
 
@@ -244,6 +268,32 @@ async function start(): Promise<void> {
       resourcesPath: app.isPackaged ? process.resourcesPath : undefined,
     }),
   );
+  const sync = new SyncController({
+    cards: cardStore,
+    cardGone: (volumeId) => cardGone(watcher, volumeId),
+    keepAwake: () => {
+      const id = powerSaveBlocker.start('prevent-app-suspension');
+      return () => powerSaveBlocker.stop(id);
+    },
+    stagingRoot,
+    push: (event) => send(PushChannels.sync, event),
+    log: (level, message) => log[level](message),
+    player: () => settings.get().player,
+    toError: toAppError,
+    findCover: (mb, px, quality, signal) => covers.find(mb, px, quality, signal),
+    copyDelayMs: app.isPackaged
+      ? undefined
+      : Number(process.env['TUNE_LOADER_TEST_COPY_DELAY_MS']) || undefined,
+  });
+  const guard = quitGuard({
+    loading: () => sync.isRunning(),
+    ask: askToStop,
+    stop: () => {
+      sync.cancel();
+      return sync.stopped();
+    },
+    quit: () => app.quit(),
+  });
   services = new AppServices({
     parent: new ParentLock(
       () => settings.get().pin,
@@ -280,19 +330,7 @@ async function start(): Promise<void> {
     appVersion: app.getVersion(),
     log: (level, message) => log[level](message),
     devices: { watcher, provider, cards: cardStore, music },
-    sync: new SyncController({
-      cards: cardStore,
-      cardGone: (volumeId) => cardGone(watcher, volumeId),
-      stagingRoot,
-      push: (event) => send(PushChannels.sync, event),
-      log: (level, message) => log[level](message),
-      player: () => settings.get().player,
-      toError: toAppError,
-      findCover: (mb, px, quality, signal) => covers.find(mb, px, quality, signal),
-      copyDelayMs: app.isPackaged
-        ? undefined
-        : Number(process.env['TUNE_LOADER_TEST_COPY_DELAY_MS']) || undefined,
-    }),
+    sync,
   });
   log.info(`device provider: ${provider.name}${allowVirtual ? ' (disk images allowed)' : ''}`);
 
@@ -352,6 +390,16 @@ async function start(): Promise<void> {
     logMain: (level, message) => log[level](message),
     services,
   });
+  // Tests quit without being asked, unless one is about the question.
+  if (!hidden || testAnswer) {
+    onNewWindow = (win) => {
+      // Closing the window quits, except on a Mac, where the load goes on without it.
+      win.on('close', (e) => {
+        if (process.platform !== 'darwin' && guard.hold()) e.preventDefault();
+      });
+      win.on('session-end', () => guard.shutdown());
+    };
+  }
   const win = openWindow();
   if (smokeTest) {
     void runSmokeTest({
@@ -366,7 +414,9 @@ async function start(): Promise<void> {
   }
   watcher.start();
   if (checkUpdates) updates.start();
-  app.on('before-quit', () => {
+  powerMonitor.on('shutdown', () => guard.shutdown());
+  app.on('before-quit', (e) => {
+    if ((!hidden || testAnswer) && guard.hold()) return e.preventDefault();
     watcher.stop();
     updates.stop();
   });

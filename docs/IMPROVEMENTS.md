@@ -32,7 +32,7 @@ Findings from a full review of the app, and where each one stands.
 | R6  | An unusable drive blocked the whole app                      | to do  |
 | R8  | A silent server left loading stuck                           | done   |
 | R12 | A failing card was retried without end                       | done   |
-| R28 | Sleep or closing the window could interrupt a load           | to do  |
+| R28 | Sleep or closing the window could interrupt a load           | done   |
 | R36 | Dead ends when a card can't be read or a kid isn't signed in | to do  |
 
 ## Grown-ups
@@ -71,6 +71,9 @@ Findings from a full review of the app, and where each one stands.
 
 ## Deferred: needs real hardware
 
+- **R28: the question about quitting during a load still needs a try on Windows and Linux.** There,
+  start a load and close the window, then choose each button. Also shut the computer down and log
+  out during a load: neither should wait on the question.
 - **R24: ejecting may switch off a USB card reader on Linux.** Eject also powers off the whole USB
   device. Test on a Raspberry Pi: eject a card, then put another in the same reader without
   unplugging it. If the second card isn't noticed, only unmount for readers. Repeat with a built-in slot.

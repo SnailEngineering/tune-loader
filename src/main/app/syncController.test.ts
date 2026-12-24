@@ -176,3 +176,31 @@ it('finishes a load when nobody can be told how it is going', async () => {
     outcome: expect.objectContaining({ status: 'done', added: 1 }),
   });
 });
+
+describe('staying awake', () => {
+  it.each(['done', 'error', 'cancelled', 'card-failing'])('ends with a load: %s', async (end) => {
+    let ended: (o: SyncOutcome) => void = () => undefined;
+    const release = vi.fn();
+    const keepAwake = vi.fn(() => release);
+    const { sync, card, tap, cards } = await setUp({
+      keepAwake,
+      cardGone: async () => false,
+      push: (e) => {
+        if (e.type === 'finished') ended(e.outcome);
+      },
+    });
+    await tap('a');
+    const source = fakeSource({ a: [fakeTrack('a', 1)] });
+    if (end === 'error') source.albumTracks = () => Promise.reject(new Error('a bug'));
+    if (end === 'card-failing')
+      vi.spyOn(cards, 'save').mockRejectedValue(Object.assign(new Error(), { code: 'EIO' }));
+    const outcome = new Promise<SyncOutcome>((resolve) => (ended = resolve));
+    sync.start(card, source);
+    const stopped = sync.stopped();
+    if (end === 'cancelled') sync.cancel();
+    expect((await outcome).status).toBe(end);
+    await stopped;
+    expect([keepAwake.mock.calls.length, release.mock.calls.length]).toEqual([1, 1]);
+    expect(sync.isRunning()).toBe(false);
+  });
+});

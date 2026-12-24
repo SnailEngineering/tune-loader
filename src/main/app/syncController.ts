@@ -72,6 +72,8 @@ export interface SyncControllerDeps {
   copyDelayMs?: number;
   /** After a card error: whether the card has gone, as opposed to failing where it is. */
   cardGone?: (volumeId: string) => Promise<boolean>;
+  /** Keep the computer from sleeping; the returned function lets it again. */
+  keepAwake?: () => () => void;
 }
 
 /** Resumes in a row that copy nothing before a card that comes and goes is called failing. */
@@ -82,6 +84,7 @@ export class SyncController {
   private progress: SyncProgressView | null = null;
   private lost: { cardId: string; name: string } | null = null;
   private emptyResumes = 0;
+  private done: Promise<void> = Promise.resolve();
   private lostListeners: (() => void)[] = [];
   /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
   private otherScans = new Map<string, OtherScan>();
@@ -108,6 +111,11 @@ export class SyncController {
 
   onLost(listener: () => void): void {
     this.lostListeners.push(listener);
+  }
+
+  /** Resolves when no load is running. */
+  stopped(): Promise<void> {
+    return this.done;
   }
 
   isRunning(volumeId?: string): boolean {
@@ -415,12 +423,14 @@ export class SyncController {
     // own process (PLAN Phase 3: measured ~1–6 ms of CPU per track on an M-series Mac).
     const lag = monitorEventLoopDelay({ resolution: 20 });
     lag.enable();
-    void (async () => {
+    this.done = (async () => {
       let outcome: SyncOutcome;
+      let letSleep: (() => void) | undefined;
       // Kept out here: a load that ends in an error still says what it took off.
       let otherRemoved = 0;
       let takenOff = 0;
       try {
+        letSleep = this.deps.keepAwake?.();
         await this.edits;
         await guard?.();
         otherRemoved = await this.removeOther(card, await this.manifest(card));
@@ -514,6 +524,7 @@ export class SyncController {
           };
         }
       } finally {
+        letSleep?.();
         this.running = null;
         this.progress = null;
       }

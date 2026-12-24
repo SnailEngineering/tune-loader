@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -66,3 +66,41 @@ test('closing the window leaves a load running, and opening it shows how it goes
     await close();
   }
 });
+
+for (const answer of ['stay', 'quit'] as const) {
+  test(`quitting during a load asks first: ${answer}`, async () => {
+    test.setTimeout(120_000);
+    const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+    const card = join(userData, 'fake-card');
+    const { app, page, close } = await launch({
+      userData,
+      fakeCards: [card],
+      env: { TUNE_LOADER_TEST_COPY_DELAY_MS: '1500', TUNE_LOADER_TEST_QUIT_ANSWER: answer },
+    });
+    try {
+      await setUpKids(page, creds!);
+      mkdirSync(card);
+      await page.getByRole('button', { name: /Ava/ }).click();
+      await page.getByRole('button', { name: /Happy Songs/ }).click();
+      await page.getByRole('button', { name: '➕ Put on my card' }).click();
+      await page.getByRole('button', { name: '← Back' }).click();
+      await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
+      await expect(page.getByText(/^[123] of 4$/)).toBeVisible();
+
+      const gone = app.waitForEvent('close');
+      await app.evaluate(({ app }) => app.quit());
+      if (answer === 'stay') {
+        await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({
+          timeout: 60_000,
+        });
+      } else {
+        await gone;
+        const list = readFileSync(join(card, '.offline-syncer', 'manifest.json'), 'utf8');
+        // Tidied up before going: nothing left half written.
+        expect((JSON.parse(list) as { inProgress: unknown }).inProgress).toBeNull();
+      }
+    } finally {
+      await close().catch(() => undefined);
+    }
+  });
+}
