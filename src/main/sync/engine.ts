@@ -161,6 +161,8 @@ interface Expanded {
   playlists: DesiredPlaylist[];
   pinned: Set<string>;
   unavailable: Set<string>;
+  /** Per playlist pick, songs hidden from this kid that are still at the source. */
+  held: Map<string, Set<string>>;
 }
 
 async function expand(
@@ -172,6 +174,7 @@ async function expand(
   const playlists: DesiredPlaylist[] = [];
   const pinned = new Set<string>();
   const unavailable = new Set<string>();
+  const held = new Map<string, Set<string>>();
   for (const sel of manifest.selections) {
     if (sel.remove) continue; // taken off the card: its files get deleted
     const key = selectionKey(sel);
@@ -191,6 +194,13 @@ async function expand(
         const t = found.tracks.find((x) => x.id === sel.id);
         if (!t) throw new NetError('not-found', 'track not found');
         tracks = [t];
+      }
+      if (sel.type === 'Playlist') {
+        const hidden = await unlessAborted(
+          source.hiddenInPlaylist?.(sel.id) ?? Promise.resolve([]),
+          signal,
+        );
+        if (hidden.length) held.set(key, new Set(hidden));
       }
       if (sel.type === 'MusicAlbum' && tracks.length === 0)
         throw new NetError('not-found', 'album is empty');
@@ -212,7 +222,7 @@ async function expand(
       throw err; // offline or server trouble: don't sync on a partial picture
     }
   }
-  return { desired, playlists, pinned, unavailable };
+  return { desired, playlists, pinned, unavailable, held };
 }
 
 async function removeIfEmpty(dir: string, stopAt: string): Promise<void> {
@@ -552,7 +562,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
         return await done('done');
       return { status: 'server-lost', added, removed, failed: [], error, manifest };
     }
-    const { desired, playlists, pinned, unavailable } = expanded;
+    const { desired, playlists, pinned, unavailable, held } = expanded;
     const stamp = now();
     manifest = {
       ...manifest,
@@ -578,6 +588,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       maxTranscode: deps.source.maxTranscodeBitrate,
       cluster: Number(fsInfo.bsize) || 32768,
       pinned,
+      held,
     });
     // What each pick should end up with, and what it has so far.
     const wanted = new Map(desired.map((d) => [d.key, d.tracks.map((t) => t.id)]));
@@ -769,7 +780,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     let playlistFiles = manifest.playlists;
     let playlistsWritten = false;
     try {
-      playlistFiles = await writePlaylists(manifest, playlists, mount, preset, pinned);
+      const appendOnly = new Set(held.keys());
+      playlistFiles = await writePlaylists(manifest, playlists, mount, preset, pinned, appendOnly);
       playlistsWritten = true;
     } catch (err) {
       if (codeOf(err) !== 'ENOSPC') throw err;

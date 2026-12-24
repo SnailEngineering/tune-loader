@@ -45,10 +45,37 @@ async function othersIn(root: string, listed: Set<string>): Promise<string[]> {
   return names.filter((n) => !listed.has(spelled(n)));
 }
 
+const HEADER = '#EXTM3U';
+
+/**
+ * A playlist file that only grows: lines for songs still on the card stay as they are, and new
+ * songs go at the end. Unchanged if there is nothing new.
+ */
+function appendM3u(
+  old: string,
+  entries: Parameters<typeof renderM3u>[0],
+  onCard: Set<string>,
+): string {
+  const kept: string[] = [];
+  const listed = new Set<string>();
+  let info = '';
+  for (const line of old.split(/\r?\n/)) {
+    if (line.startsWith('#EXTINF')) info = line;
+    else if (line.startsWith('../') && onCard.has(line.slice(3))) {
+      kept.push(info, line);
+      listed.add(line.slice(3));
+    }
+  }
+  const added = renderM3u(entries.filter((e) => !listed.has(e.path)));
+  return [HEADER, ...kept.filter(Boolean), ...added.split('\r\n').slice(1)].join('\r\n');
+}
+
 /**
  * Write wanted playlists and remove ones we wrote before that aren't wanted any more. One whose
  * pick is `pinned` (still picked, but its source can't be asked for it) stays as it is. A new one
- * never takes the name of a file that isn't ours, unless that file already says the same.
+ * never takes the name of a file that isn't ours, unless that file already says the same. One in
+ * `appendOnly` has songs on the card that the source no longer lists for this kid: those stay in
+ * its file.
  */
 export async function writePlaylists(
   manifest: CardManifest,
@@ -56,6 +83,7 @@ export async function writePlaylists(
   mount: string,
   preset: PlayerPreset,
   pinned: Set<string> = new Set(),
+  appendOnly: Set<string> = new Set(),
 ): Promise<CardManifest['playlists']> {
   const root = cardPath(mount, PLAYLIST_DIR);
   const ext = preset.playlists === 'm3u8' ? 'm3u8' : 'm3u';
@@ -76,7 +104,7 @@ export async function writePlaylists(
         artist: t.artists.join(', ') || t.albumArtist,
         title: t.name,
       }));
-    const text = renderM3u(entries);
+    let text = renderM3u(entries);
     let fileName = previous.get(`${pl.serverId}:${pl.id}`)?.split('/').pop();
     if (!fileName) {
       const differing = new Set(taken);
@@ -98,6 +126,22 @@ export async function writePlaylists(
     const abs = cardPath(mount, rel);
     await assertInside([root], abs);
     await mkdir(dirname(abs), { recursive: true });
+    const record = { source: pl.source, serverId: pl.serverId, id: pl.id, path: rel };
+    const key = selectionKey({ ...pl, type: 'Playlist' });
+    const holdsMore = () =>
+      manifest.files.some(
+        (f) => f.ownedBy.includes(key) && !pl.tracks.some((t) => t.id === f.itemId),
+      );
+    if (appendOnly.has(key) && holdsMore()) {
+      const old = await readFile(abs, 'utf8').catch(() => null);
+      if (old !== null) {
+        text = appendM3u(old, entries, new Set(manifest.files.map((f) => f.path)));
+        if (text === old) {
+          result.push(record);
+          continue;
+        }
+      }
+    }
     const fh = await open(abs, 'w');
     try {
       await fh.writeFile(text, 'utf8');
@@ -105,7 +149,7 @@ export async function writePlaylists(
     } finally {
       await fh.close();
     }
-    result.push({ source: pl.source, serverId: pl.serverId, id: pl.id, path: rel });
+    result.push(record);
   }
 
   for (const p of manifest.playlists)

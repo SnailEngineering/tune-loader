@@ -59,6 +59,8 @@ export interface PlanInput {
    * fetch failed). Their files are kept untouched instead of being deleted.
    */
   pinned?: Set<string>;
+  /** Selection key → songs it holds on to without listing them: kept, never fetched. */
+  held?: Map<string, Set<string>>;
 }
 
 export function plan(input: PlanInput): SyncPlan {
@@ -85,7 +87,7 @@ export function plan(input: PlanInput): SyncPlan {
   for (const f of input.manifestFiles) {
     const onCard = input.card.get(f.path);
     const w = wanted.get(f.itemId);
-    const pins = f.ownedBy.filter((k) => pinned.has(k));
+    const pins = f.ownedBy.filter((k) => pinned.has(k) || input.held?.get(k)?.has(f.itemId));
     if (!w && pins.length) {
       if (onCard === undefined) forgets.push(f);
       else keeps.push({ ...f, ownedBy: pins });

@@ -156,6 +156,21 @@ export class FolderSource implements ContentSource {
     return (await this.m3uTracks(rel, c)).filter((t) => !seen.has(t.id) && !!seen.add(t.id));
   }
 
+  async hiddenInPlaylist(playlistId: string): Promise<string[]> {
+    const { index, sourceId, folders } = this.deps;
+    if (!folders.length) return [];
+    // All of it, not just this kid's folders: a song that has really gone is another matter.
+    await index.scan([]);
+    const all = buildCatalog(sourceId, index.contents, []);
+    const mine = this.view();
+    const own = (await this.deps.playlists.list()).find((p) => p.id === playlistId);
+    if (own) return own.trackIds.filter((id) => all.tracks.has(id) && !mine.tracks.has(id));
+    const rel = this.m3uFiles().find((r) => this.m3uId(r) === playlistId);
+    if (!rel) return [];
+    const paths = await readM3u(index.abs(rel), rel, index.root).catch(() => []);
+    return paths.flatMap((p) => (mine.byPath.has(p) ? [] : (all.byPath.get(p)?.id ?? [])));
+  }
+
   async playlistEntries(playlistId: string): Promise<PlaylistEntry[]> {
     const tracks = await this.playlistTracks(playlistId, await this.ready());
     return tracks.map((track) => ({ entryId: track.id, track }));

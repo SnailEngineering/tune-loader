@@ -416,3 +416,86 @@ describe.skipIf(!(await converter.available()))('FfmpegConverter', () => {
     await expect(none.toMp3('/x', {})).rejects.toMatchObject({ code: 'no-converter' });
   });
 });
+
+describe('a kid whose folders are cut down', () => {
+  const y2 = PRESETS['innioasis-y2']!;
+  it('keeps every song on the card, playlists included', async () => {
+    library();
+    const card = join(base, 'CARD');
+    mkdirSync(card);
+    const store = new CardStore(join(base, 'backups'), '0.0.1');
+    const claimed = await store.claim(
+      card,
+      { id: 'v', fsType: 'vfat', sizeBytes: 32e9 } as VolumeInfo,
+      { profileId: 'p', name: 'Ava', avatar: 'fox', color: '#FF7A00' },
+      { source: 'folder', id: 'folder-1', name: 'music' },
+      { preset: 'innioasis-y2', musicRoot: 'Music', asciiOnly: false, sanitizerVersion: 1 },
+    );
+    const everything = open();
+    const tracks = [...(await everything.search('o')).tracks];
+    const ole = tracks.find((t) => t.name === 'Olé')!.id;
+    const one = tracks.find((t) => t.name === 'One')!.id;
+    const two = (await everything.search('two')).tracks[0]!.id;
+    const list = await everything.createPlaylist('Mine', [one, ole, two]);
+    let manifest = await store.save(card, {
+      ...claimed,
+      selections: [
+        {
+          source: 'folder',
+          serverId: 'folder-1',
+          type: 'Playlist',
+          id: list,
+          name: 'Mine',
+          addedAt: '2026-12-23T00:00:00Z',
+        },
+      ],
+    });
+    const load = async (source: FolderSource) => {
+      const result = await runSync((await store.read(card))!.manifest, {
+        source,
+        cards: store,
+        mount: card,
+        stagingRoot: join(base, 'staging'),
+        preset: y2,
+        bitrate: 320_000,
+        retryDelay: async () => {},
+      });
+      if (result.status !== 'too-big') manifest = result.manifest;
+      return result;
+    };
+    await load(everything);
+    const files = () => manifest.files.map((f) => f.path).sort();
+    const before = files();
+    const m3u = readFileSync(join(card, 'Playlists/Mine.m3u'), 'utf8');
+    expect(before).toHaveLength(3);
+
+    const kids = open(['Kids']);
+    expect(await load(kids)).toMatchObject({ status: 'done', removed: 0, added: 0 });
+    expect(files()).toEqual(before);
+    for (const f of before) expect(existsSync(join(card, f))).toBe(true);
+    expect(readFileSync(join(card, 'Playlists/Mine.m3u'), 'utf8')).toBe(m3u);
+
+    // A song the kid can see and takes out of the playlist still comes off.
+    await kids.removeFromPlaylist(list, [two]);
+    expect(await load(kids)).toMatchObject({ status: 'done', removed: 1 });
+    const left = readFileSync(join(card, 'Playlists/Mine.m3u'), 'utf8');
+    expect(left).toContain('Olé');
+    expect(left).not.toContain('a.mp3');
+    expect(left).not.toContain(' - Two');
+    expect(files()).toHaveLength(2);
+  });
+
+  it('still takes off a song that has really gone from the folder', async () => {
+    library();
+    const s = open(['Kids']);
+    const everything = open();
+    const ids = (await everything.search('o')).tracks.map((t) => t.id);
+    const list = await s.createPlaylist('Mine', ids);
+    const hidden = await s.hiddenInPlaylist(list);
+    expect(hidden.length).toBeGreaterThan(0);
+    rmSync(join(root, 'Grown'), { recursive: true });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    expect(await open(['Kids']).hiddenInPlaylist(list)).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});

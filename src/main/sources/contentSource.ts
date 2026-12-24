@@ -27,6 +27,11 @@ export interface ContentSource {
   albumTracks(albumId: string): Promise<Track[]>;
   listPlaylists(): Promise<PlaylistSummary[]>;
   playlistEntries(playlistId: string): Promise<PlaylistEntry[]>;
+  /**
+   * Songs that are in a playlist but hidden from this kid, though still at the source. They stay
+   * on a card that has them: hiding music never deletes it.
+   */
+  hiddenInPlaylist?(playlistId: string): Promise<string[]>;
   search(term: string): Promise<SearchResults>;
   /** Fetch cover art bytes at roughly `size` px (never upscaled by the server on 12.x). */
   fetchCover(
