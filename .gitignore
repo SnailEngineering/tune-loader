@@ -32,3 +32,4 @@ coverage/
 
 # Local dev data (Jellyfin fixture server, etc.)
 .dev/
+.cache/

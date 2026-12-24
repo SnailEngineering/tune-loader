@@ -18,6 +18,9 @@ mac:
     - target: dmg
       arch: [universal]
   category: public.app-category.music
+  extraResources: # scripts/fetch-ffmpeg.mjs mac
+    - from: .cache/ffmpeg/mac-${arch}
+      to: ffmpeg
   identity: null # unsigned: right-click > Open the first time (INSTALL.md)
 
 linux:
@@ -29,20 +32,22 @@ linux:
   category: AudioVideo
   icon: resources/icons
   executableName: tune-loader
-  synopsis: Load music from Jellyfin onto kids' MP3 player cards
-  description: Kid-friendly app for picking music from a Jellyfin server and loading it onto microSD cards for offline MP3 players.
+  synopsis: Load music onto kids' MP3 player cards
+  description: Kid-friendly app for picking music from Jellyfin, Plex or a folder and loading it onto microSD cards for offline MP3 players.
   maintainer: Tune Loader <tune-loader@localhost>
   desktop:
     entry:
       Name: Tune Loader
       Comment: Load music onto MP3 player cards
-      Keywords: music;mp3;sd;card;jellyfin;
+      Keywords: music;mp3;sd;card;jellyfin;plex;
 
 deb:
   packageName: tune-loader
   artifactName: tune-loader_${version}_${arch}.${ext}
   # udisks2 mounts and ejects cards; lsblk comes from util-linux.
+  # ffmpeg converts songs from Plex and folders.
   depends:
+    - ffmpeg
     - udisks2
     - util-linux
     - libnss3
@@ -53,6 +58,9 @@ deb:
     - xdg-utils
 
 win:
+  extraResources: # scripts/fetch-ffmpeg.mjs win
+    - from: .cache/ffmpeg/win-${arch}
+      to: ffmpeg
   target:
     - target: nsis
       arch: [x64]

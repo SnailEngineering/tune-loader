@@ -29,6 +29,7 @@ steps:
     image: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
     depends_on: [check]
     commands:
+      - node scripts/fetch-ffmpeg.mjs win
       - npx electron-builder --win --publish never -c.directories.output=release/win
 
   - name: upload
