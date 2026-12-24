@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { HIDDEN } from './helpers';
 
 const electronPath = createRequire(import.meta.url)('electron') as unknown as string;
 
@@ -11,7 +12,12 @@ function smoke(env: Record<string, string> = {}) {
   const userData = mkdtempSync(join(tmpdir(), 'tl-smoke-'));
   try {
     return spawnSync(electronPath, ['.', '--smoke-test'], {
-      env: { ...process.env, TUNE_LOADER_USER_DATA: userData, ...env },
+      env: {
+        ...process.env,
+        TUNE_LOADER_USER_DATA: userData,
+        TUNE_LOADER_TEST_HIDDEN: HIDDEN,
+        ...env,
+      },
       encoding: 'utf8',
       timeout: 90_000,
     });

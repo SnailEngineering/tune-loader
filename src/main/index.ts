@@ -44,6 +44,10 @@ const smokeTest = process.argv.includes('--smoke-test');
 const userDataOverride = process.env['TUNE_LOADER_USER_DATA'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
 
+// Tests run without a window on screen, a Dock icon or taking the keyboard away from anyone.
+const hidden = process.env['TUNE_LOADER_TEST_HIDDEN'] === '1';
+if (hidden && process.platform === 'darwin') app.setActivationPolicy('prohibited');
+
 // Cover art is served by main so server tokens never reach the renderer (PLAN §3.1).
 protocol.registerSchemesAsPrivileged([
   { scheme: 'jfimg', privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -116,10 +120,11 @@ function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       webSecurity: true,
       spellcheck: false,
+      backgroundThrottling: !hidden,
     },
   });
   hardenWindow(win, devServerUrl);
-  win.once('ready-to-show', () => win.show());
+  if (!hidden) win.once('ready-to-show', () => win.show());
 
   if (devServerUrl) {
     void win.loadURL(devServerUrl);

@@ -15,6 +15,9 @@ export interface Launched {
   close: () => Promise<void>;
 }
 
+/** Keeps the app off the screen while testing; TUNE_LOADER_TEST_HIDDEN=0 shows it. */
+export const HIDDEN = process.env['TUNE_LOADER_TEST_HIDDEN'] ?? '1';
+
 /** Launch the built app with a throwaway userData dir and optional fake card dirs. */
 export async function launch(
   opts: {
@@ -34,6 +37,7 @@ export async function launch(
     ...(process.env as Record<string, string>),
     ELECTRON_RENDERER_URL: '',
     TUNE_LOADER_USER_DATA: userData,
+    TUNE_LOADER_TEST_HIDDEN: HIDDEN,
   };
   if (opts.realDevices) {
     delete env['OFFLINE_SYNCER_FAKE_DEVICES'];
