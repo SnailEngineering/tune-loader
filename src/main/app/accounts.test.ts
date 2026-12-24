@@ -2,10 +2,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { CardView } from '@shared/ipc';
 import type { FetchLike } from '../net/fetch';
 import { SecretStore, plaintextCipher } from '../storage/secretStore';
 import { SettingsStore } from '../storage/settingsStore';
-import { AppServices } from './services';
+import { AppServices, type ServicesDeps } from './services';
 import { ParentLock } from './parentLock';
 import type { SyncController } from './syncController';
 
@@ -56,11 +57,16 @@ describe('signing a kid in again', () => {
   let services: AppServices;
   let ava: string;
   let logged: string[];
+  let running: boolean;
+  /** The card in the machine, once a test puts one in. */
+  let inserted: CardView[];
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'sign-in-'));
     server = fakeJellyfin();
     logged = [];
+    running = false;
+    inserted = [];
     settings = new SettingsStore(join(dir, 'settings.json'));
     await settings.load();
     secrets = new SecretStore(join(dir, 'secrets.json'), plaintextCipher);
@@ -86,6 +92,24 @@ describe('signing a kid in again', () => {
       deviceName: 'test',
       appVersion: '0.0.1',
       log: (_level, message) => logged.push(message),
+      // Just enough of a card and a load to have one running.
+      devices: {
+        watcher: {
+          cards: () => inserted,
+          volume: () => inserted[0],
+          allVolumes: () => [],
+          pollAfresh: async () => inserted,
+        },
+        music: { fresh: async () => 'no' },
+      } as unknown as NonNullable<ServicesDeps['devices']>,
+      sync: {
+        status: () => ({ running, progress: null, waitingFor: null }),
+        start: () => void (running = true),
+        waitingFor: () => null,
+        lastLoad: () => null,
+        onLost: () => undefined,
+        onFinished: () => undefined,
+      } as unknown as SyncController,
     });
     const source = await services.connectSource({ kind: 'jellyfin', url: 'https://jelly.home' });
     const add = async (name: string, password: string) =>
@@ -153,6 +177,23 @@ describe('signing a kid in again', () => {
     const before = await stored();
     await expect(signIn('Ava', 'nope')).rejects.toMatchObject({ code: 'unauthorized' });
     expect(await stored()).toEqual(before);
+  });
+
+  it('waits while a card is loading for that kid, and only for them', async () => {
+    const ben = services.state().profiles.find((p) => p.name === 'Ben')!.id;
+    inserted = [{ volumeId: 'v', cardId: 'c', localProfileId: ava, problems: [] } as never];
+    await services.selectCard('v');
+    await services.startSync();
+    const before = await stored();
+    await expect(signIn('Ava', 'ava-pass')).rejects.toMatchObject({
+      appError: { code: 'card-busy' },
+    });
+    expect(server.state.signIns).toEqual([]);
+    expect(await stored()).toEqual(before);
+    // Another kid's sign-in has nothing to do with this load.
+    await signIn('Ben', 'ben-pass', ben);
+    running = false;
+    await signIn('Ava', 'ava-pass');
   });
 
   it('needs the PIN, before anything is sent', async () => {
