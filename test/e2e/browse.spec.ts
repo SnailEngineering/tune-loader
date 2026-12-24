@@ -30,7 +30,12 @@ test('browse-only: covers, album page, search, switching kids', async () => {
     await page.getByRole('button', { name: /Search/ }).click();
     await page.getByLabel('Search').fill('lion');
     await expect(page.getByRole('heading', { name: 'Albums' })).toBeVisible();
-    await expect(page.getByText('🎤 Lion Pride')).toBeVisible();
+    await page.getByRole('button', { name: /^Lion Pride/ }).click();
+    await expect(page.getByRole('heading', { name: 'Lion Pride' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /The Lion Story/ })).toBeVisible();
+    await page.getByRole('button', { name: '← Back' }).click();
+    await expect(page.getByLabel('Search')).toHaveValue('lion');
+    await expect(page.getByRole('heading', { name: 'Artists' })).toBeVisible();
 
     await page.getByRole('button', { name: /Ava's music/ }).click();
     await page.getByRole('button', { name: /Ben/ }).click();

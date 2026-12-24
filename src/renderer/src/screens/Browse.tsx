@@ -6,7 +6,13 @@ import type {
   OtherStuffView,
   ProfileView,
 } from '@shared/ipc';
-import type { AlbumSummary, PlaylistEntry, SearchResults, Track } from '@shared/library';
+import type {
+  AlbumSummary,
+  ArtistSummary,
+  PlaylistEntry,
+  SearchResults,
+  Track,
+} from '@shared/library';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
 import { CardProvider, useCard } from '../cardContext';
@@ -194,6 +200,10 @@ function ViewBody({
   onLibraryChanged: () => void;
 }) {
   const openAlbum = (album: AlbumSummary) => setView({ kind: 'album', album, from: view });
+  const openArtist = (a: ArtistSummary) =>
+    setView({ kind: 'artist', artistId: a.id, artistName: a.name, from: view });
+  // Kept here so Back from an album or artist returns to the same search.
+  const [term, setTerm] = useState('');
   switch (view.kind) {
     case 'album':
       return (
@@ -242,22 +252,7 @@ function ViewBody({
             />
           );
         case 'artists':
-          return (
-            <div className="grid">
-              {library.artists.map((a) => (
-                <button
-                  key={a.id}
-                  className="tile"
-                  onClick={() =>
-                    setView({ kind: 'artist', artistId: a.id, artistName: a.name, from: view })
-                  }
-                >
-                  <Cover id={a.id} tag={a.imageTag} label={a.name} />
-                  <span className="tile__title">{a.name}</span>
-                </button>
-              ))}
-            </div>
-          );
+          return <ArtistGrid artists={library.artists} onOpen={openArtist} />;
         case 'playlists':
           return (
             <PlaylistsTab
@@ -298,7 +293,14 @@ function ViewBody({
           );
         case 'search':
           return (
-            <SearchView onOpen={openAlbum} library={library} onLibraryChanged={onLibraryChanged} />
+            <SearchView
+              term={term}
+              setTerm={setTerm}
+              onOpen={openAlbum}
+              onOpenArtist={openArtist}
+              library={library}
+              onLibraryChanged={onLibraryChanged}
+            />
           );
         case 'mycard':
           return <MyCard library={library} />;
@@ -344,6 +346,25 @@ function AlbumGrid({
           <Cover id={a.id} tag={a.imageTag} label={a.name} />
           <span className="tile__title">{a.name}</span>
           <span className="tile__sub">{a.albumArtist}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ArtistGrid({
+  artists,
+  onOpen,
+}: {
+  artists: ArtistSummary[];
+  onOpen: (a: ArtistSummary) => void;
+}) {
+  return (
+    <div className="grid">
+      {artists.map((a) => (
+        <button key={a.id} className="tile" onClick={() => onOpen(a)}>
+          <Cover id={a.id} tag={a.imageTag} label={a.name} />
+          <span className="tile__title">{a.name}</span>
         </button>
       ))}
     </div>
@@ -495,15 +516,20 @@ function PlaylistPage({
 }
 
 function SearchView({
+  term,
+  setTerm,
   onOpen,
+  onOpenArtist,
   library,
   onLibraryChanged,
 }: {
+  term: string;
+  setTerm: (term: string) => void;
   onOpen: (a: AlbumSummary) => void;
+  onOpenArtist: (a: ArtistSummary) => void;
   library: LibraryView;
   onLibraryChanged: () => void;
 }) {
-  const [term, setTerm] = useState('');
   const [found, setFound] = useState<{
     q: string;
     results: SearchResults | null;
@@ -567,11 +593,7 @@ function SearchView({
       {results && results.artists.length > 0 && (
         <>
           <h3>Artists</h3>
-          <ul className="plainlist">
-            {results.artists.map((a) => (
-              <li key={a.id}>🎤 {a.name}</li>
-            ))}
-          </ul>
+          <ArtistGrid artists={results.artists} onOpen={onOpenArtist} />
         </>
       )}
       {results && results.tracks.length > 0 && (
