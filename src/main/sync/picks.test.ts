@@ -65,3 +65,21 @@ describe('checkedPick', () => {
     expect(pickState(checkedPick(changed, ['1', '2'], new Set(['1', '2'])), 2)).toBeNull();
   });
 });
+
+describe('checkedPick, for a pick never completely loaded', () => {
+  const unfinished = { ...pick, content: contentOf(['1', '2', '3']), failedSongs: 1 };
+  const check = (over: Partial<ManifestSelection>, owned: string[]) => {
+    const next = checkedPick({ ...unfinished, ...over }, ['1', '2'], new Set(owned));
+    return pickState(next, owned.length);
+  };
+
+  it('counts it as loaded once the song it lacked has gone from the source', () => {
+    expect(check({}, ['1', '2'])).toBeNull();
+    expect(check({}, ['1'])).toBe('finish');
+  });
+
+  it('still asks for a load when there is something to write or remove', () => {
+    expect(check({ type: 'Playlist' }, ['1', '2'])).toBe('update');
+    expect(check({}, ['1', '2', '3'])).toBe('update');
+  });
+});

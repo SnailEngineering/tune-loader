@@ -13,7 +13,7 @@ import type {
   SearchResults,
   Track,
 } from '@shared/library';
-import { loadLabel, pickLine } from '../pickText';
+import { finishHint, loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
 import { CardProvider, useCard } from '../cardContext';
@@ -677,9 +677,7 @@ function PutOnCard({
         </button>
       )}
       {status === 'adding' && <span className="muted">Press Load my card to copy it.</span>}
-      {pending === 'finish' && (
-        <span className="muted">Some songs aren't on your card yet. Press Finish loading.</span>
-      )}
+      {pending === 'finish' && <span className="muted">{finishHint(card.contents)}</span>}
       {pending === 'update' && (
         <span className="muted">This changed. Load your card to update it.</span>
       )}

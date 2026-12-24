@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardContentsView, CardSelectionView } from '@shared/ipc';
-import { loadLabel, pickLine } from './pickText';
+import { finishHint, loadLabel, pickLine } from './pickText';
 
 const pick = (over: Partial<CardSelectionView>): CardSelectionView => ({
   key: 'jellyfin:s:MusicAlbum:a',
@@ -28,7 +28,7 @@ describe('pickLine', () => {
     [{ pending: 'update' }, 'Changed · Load to update'],
     [{ pending: 'finish', filesOnCard: 2, songs: 4 }, '2 of 4 songs · Not finished'],
     [{ pending: 'finish', songs: 4, failedSongs: 1 }, "3 of 4 songs · 1 couldn't be copied"],
-    [{ pending: 'finish', filesOnCard: 5, songs: 4 }, '4 of 4 songs · Not finished'],
+    [{ pending: 'finish', filesOnCard: 5, songs: 4 }, '4 songs · Not finished'],
   ] as const)('%o', (over, line) => {
     expect(pickLine(pick(over))).toBe(line);
   });
@@ -44,5 +44,13 @@ describe('loadLabel', () => {
   it('is gone when there is nothing to do', () => {
     expect(loadLabel(card([pick({})]))).toBeNull();
     expect(loadLabel(card([], { interrupted: true }))).toBe('🚀 Finish loading');
+  });
+});
+
+describe('finishHint', () => {
+  it('names the button that is there', () => {
+    const finish = pick({ pending: 'finish' });
+    expect(finishHint(card([finish]))).toContain('Press Finish loading.');
+    expect(finishHint(card([finish, pick({ pending: 'add' })]))).toContain('Press Load my card.');
   });
 });

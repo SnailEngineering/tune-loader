@@ -269,6 +269,23 @@ describe('how much of a pick is on the card', () => {
     const first = await done(c, c.pick);
     expect(states(first.manifest)).toEqual([['alb', 'finish', 1]]);
     expect(first.manifest.selections[0]!.estimatedBytes).toBeGreaterThan(0);
+    // A load stopped before its end doesn't forget what the last whole one found.
+    const abort = new AbortController();
+    abort.abort();
+    const stopped = await runSync(first.manifest, {
+      ...c.deps,
+      signal: abort.signal,
+      onProgress: undefined,
+    });
+    expect(stopped.status).toBe('cancelled');
+    const again = new AbortController();
+    const half = await runSync(first.manifest, {
+      ...c.deps,
+      signal: again.signal,
+      onProgress: (p) => p.phase === 'downloading' && again.abort(),
+    });
+    expect(half.status).toBe('cancelled');
+    expect(states(await onCard(c))).toEqual([['alb', 'finish', 1]]);
     source.fetchAudio = fetch;
     const second = await done(c, first.manifest);
     expect(states(second.manifest)).toEqual([['alb', null, undefined]]);

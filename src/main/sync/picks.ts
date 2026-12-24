@@ -50,12 +50,12 @@ export function startedPick(
     ...s,
     content,
     loaded: still ? s.loaded : undefined,
-    failedSongs: undefined,
+    failedSongs: !still && s.content?.hash === content.hash ? s.failedSongs : undefined,
     estimatedBytes: still ? undefined : todo.bytes,
   };
 }
 
-/** As a load ends. `failed` is only counted for a load that ran to its end. */
+/** As a load ends. Failed songs are only counted by a load that ran to its end. */
 export function finishedPick(
   s: ManifestSelection,
   trackIds: string[],
@@ -68,7 +68,7 @@ export function finishedPick(
   return {
     ...s,
     loaded: done ? s.content?.hash : undefined,
-    failedSongs: end.complete && todo.songs ? todo.songs : undefined,
+    failedSongs: done ? undefined : end.complete ? todo.songs || undefined : s.failedSongs,
     estimatedBytes: done ? undefined : todo.bytes,
   };
 }
@@ -85,11 +85,11 @@ export function checkedPick(
   const content = contentOf(trackIds);
   if (s.content?.hash === content.hash) return s;
   let loaded = s.loaded;
-  // A card an older version loaded: what it has says whether this pick is all there.
-  if (!s.content && owned.size) {
-    const all = distinct(trackIds).every((id) => owned.has(id));
-    const extras = owned.size > content.songs;
-    loaded = !all ? undefined : extras ? 'before' : content.hash;
+  // Never noted as loaded, by us or by an older version: what is on the card says if it is now.
+  if (!loaded && owned.size && distinct(trackIds).every((id) => owned.has(id))) {
+    // There may still be songs to take off, or a playlist file that we never finished writing.
+    const toWrite = owned.size > content.songs || (!!s.content && s.type === 'Playlist');
+    loaded = toWrite ? 'before' : content.hash;
   }
   return { ...s, content, loaded, failedSongs: undefined };
 }
