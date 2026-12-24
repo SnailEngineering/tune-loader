@@ -115,7 +115,7 @@ export class JellyfinServer {
   async publicInfo(): Promise<PublicServerInfo> {
     const info = await call(() => getSystemApi(this.api()).getPublicSystemInfo());
     const version = info.Version ?? '0';
-    if (!info.Id) throw new NetError('bad-response', 'Server did not report an ID');
+    if (!info.Id) throw new NetError('not-found', 'That is not a Jellyfin server');
     if (!isSupportedJellyfin(version)) {
       throw new NetError(
         'server-too-old',

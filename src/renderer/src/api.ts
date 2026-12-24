@@ -6,6 +6,7 @@ export const api = window.api;
 const PARENT_TEXT: Record<ErrorCode, string> = {
   unreachable:
     "Can't reach that server. Check the address and that this computer is on the home network.",
+  'not-https': "That server didn't answer with https.",
   'tls-untrusted':
     "This computer doesn't trust the server's certificate. Add your home CA to this computer's trust store.",
   timeout: 'The server took too long to answer. Try again.',
@@ -39,6 +40,7 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
 /** Kid-facing text: short, no jargon (PLAN §4.1, Q11). */
 const KID_TEXT: Partial<Record<ErrorCode, string>> = {
   unreachable: "Can't reach the music computer right now.",
+  'not-https': "Can't reach the music computer right now.",
   timeout: 'The music computer is slow. Try again!',
   unauthorized: 'Ask a grown-up to sign you in again.',
   'read-only': "This playlist can't be changed.",

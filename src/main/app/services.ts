@@ -1159,7 +1159,7 @@ export class AppServices {
       const net = toNetError(err);
       if (
         source.kind === 'plex' &&
-        ['unreachable', 'timeout', 'tls-untrusted'].includes(net.code) &&
+        ['unreachable', 'timeout', 'tls-untrusted', 'not-https'].includes(net.code) &&
         (await this.relocatePlex(source.serverId))
       ) {
         const snapshot = await this.session(profileId)

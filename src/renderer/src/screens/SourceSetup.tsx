@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { ConnectSourceInput, PlexSignInStatus, SourceView } from '@shared/ipc';
+import type { ConnectSourceInput, ErrorCode, PlexSignInStatus, SourceView } from '@shared/ipc';
+import { httpInstead } from '../address';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 
 type Kind = SourceView['kind'];
@@ -65,13 +66,16 @@ export function SourceSetup({
 function useConnect(kind: Kind, onDone: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState<ErrorCode | null>(null);
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
+    setCode(null);
     try {
       await work();
     } catch (err) {
       setError(why(err, kind));
+      if (isAppError(err)) setCode(err.code);
     } finally {
       setBusy(false);
     }
@@ -81,7 +85,7 @@ function useConnect(kind: Kind, onDone: () => void) {
       await unwrap(api.connectSource(input));
       onDone();
     });
-  return { busy, error, setError, run, connect };
+  return { busy, error, code, setError, run, connect };
 }
 
 function ErrorText({ children }: { children: ReactNode }) {
@@ -102,11 +106,20 @@ function Server({
 }: FormProps & { kind: 'jellyfin' | 'audiobookshelf' }) {
   const name = SOURCE_NAMES[kind];
   const [url, setUrl] = useState(source?.location ?? '');
-  const { busy, error, connect } = useConnect(kind, onDone);
+  /** The address the last try was for: what it said is only about that one. */
+  const [tried, setTried] = useState('');
+  const { busy, error, code, connect } = useConnect(kind, onDone);
+  const send = (address: string) => {
+    setTried(address);
+    void connect(
+      kind === 'jellyfin' ? { kind, url: address } : { kind, url: address, sourceId: source?.id },
+    );
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void connect(kind === 'jellyfin' ? { kind, url } : { kind, url, sourceId: source?.id });
+    send(url);
   };
+  const http = url === tried ? httpInstead(url, code) : null;
   return (
     <main className="panel">
       <h1>{name}</h1>
@@ -124,6 +137,24 @@ function Server({
           />
         </label>
         <ErrorText>{error}</ErrorText>
+        {http && (
+          <div className="row">
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={() => {
+                setUrl(http);
+                send(http);
+              }}
+            >
+              Try http:// instead
+            </button>
+            <span className="muted">
+              http:// isn't encrypted: others on your network could see passwords. Fine for most
+              home networks.
+            </span>
+          </div>
+        )}
         <div className="row">
           {onBack && (
             <button type="button" className="button button--ghost" onClick={onBack}>

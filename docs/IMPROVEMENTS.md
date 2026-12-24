@@ -41,7 +41,7 @@ Findings from a full review of the app, and where each one stands.
 | --- | ------------------------------------------------------------ | ------ |
 | R11 | No way to sign a Jellyfin or Plex kid in again               | done   |
 | R14 | Remove buttons acted without asking                          | done   |
-| R18 | Misleading error for an address without `http://`            | to do  |
+| R18 | Misleading error for an address without `http://`            | done   |
 | R21 | No way to change whose card it is                            | to do  |
 | R22 | A kid's name, picture, color and folders couldn't be changed | to do  |
 | R33 | Failures didn't name the songs, and the log was hard to find | to do  |

@@ -6,6 +6,7 @@ import { isAxiosError } from 'axios';
  */
 export type NetErrorCode =
   | 'unreachable'
+  | 'not-https'
   | 'tls-untrusted'
   | 'timeout'
   | 'unauthorized'
@@ -34,6 +35,13 @@ export class NetError extends Error {
   }
 }
 
+/** What an https request to a plain-http server fails with. Checked before the TLS patterns. */
+const NOT_HTTPS_PATTERNS = [
+  /ERR_SSL_PROTOCOL_ERROR/,
+  /EPROTO/,
+  /wrong[ _]version[ _]number/i,
+  /packet[ _]length[ _]too[ _]long/i,
+];
 const TLS_PATTERNS = [
   /CERT_/i,
   /SELF_SIGNED/i,
@@ -91,6 +99,11 @@ export function toNetError(err: unknown): NetError {
   const chain = describeChain(err);
   if (/timeout|ETIMEDOUT|ECONNABORTED|ERR_TIMED_OUT/i.test(chain)) {
     return new NetError('timeout', 'The server took too long to answer', undefined, { cause: err });
+  }
+  if (NOT_HTTPS_PATTERNS.some((p) => p.test(chain))) {
+    return new NetError('not-https', "The server didn't answer with https", undefined, {
+      cause: err,
+    });
   }
   if (TLS_PATTERNS.some((p) => p.test(chain))) {
     return new NetError('tls-untrusted', "Can't verify this server's certificate", undefined, {

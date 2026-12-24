@@ -26,6 +26,7 @@ export type LogLevel = (typeof LogLevels)[number];
 /** Mirrors main's NetError codes plus app-level ones; the UI maps each to friendly text. */
 export type ErrorCode =
   | 'unreachable'
+  | 'not-https'
   | 'tls-untrusted'
   | 'timeout'
   | 'unauthorized'

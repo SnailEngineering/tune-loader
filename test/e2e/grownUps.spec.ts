@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { launch } from './helpers';
@@ -53,5 +55,35 @@ test('removing a kid, a music folder or the PIN asks first', async () => {
     await expect(page.getByRole('heading', { name: 'Add a kid' })).toBeVisible();
   } finally {
     await close();
+  }
+});
+
+test('an address without http:// is tried with https, and http only when asked', async () => {
+  // A plain-http server that says it is Jellyfin, and counts what reaches it.
+  const asked: string[] = [];
+  const server = createServer((req, res) => {
+    asked.push(req.url!);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ Id: 'e2e-server', ServerName: 'Den', Version: '12.0.0' }));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const address = `localhost:${(server.address() as AddressInfo).port}`;
+  const { page, close } = await launch();
+  try {
+    await page.getByRole('button', { name: /Jellyfin/ }).click();
+    const field = page.getByLabel('Jellyfin address');
+    await field.fill(address);
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect(page.getByRole('alert')).toHaveText("That server didn't answer with https.");
+    await expect(page.getByText("http:// isn't encrypted")).toBeVisible();
+    expect(asked).toEqual([]);
+
+    await page.getByRole('button', { name: 'Try http:// instead' }).click();
+    await expect(page.getByRole('heading', { name: 'Add a kid' })).toBeVisible();
+    expect(asked).toContain('/System/Info/Public');
+  } finally {
+    await close();
+    server.closeAllConnections();
+    server.close();
   }
 });
