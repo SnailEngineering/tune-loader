@@ -88,6 +88,22 @@ test('a damaged list is brought back from this computer', async () => {
   }
 });
 
+test('a grown-up can bring back a damaged list too', async () => {
+  const { page, card, list, close } = await loadedCard();
+  try {
+    const damaged = rewrite(list, (t) => t.slice(0, t.length / 2));
+    await expect(page.getByRole('heading', { name: "Is this Ava's card?" })).toBeVisible();
+    await page.getByRole('button', { name: 'Grown-ups' }).click();
+    await expect(page.getByRole('button', { name: 'Set up as a new card' })).toBeVisible();
+    await page.getByRole('button', { name: "Bring back Ava's list" }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: "Ava's card" })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Set up as a new card' })).toHaveCount(0);
+    expect(readFileSync(join(card, '.offline-syncer/manifest.damaged.json'), 'utf8')).toBe(damaged);
+  } finally {
+    await close();
+  }
+});
+
 test('a card whose list was wiped is offered back, or taken as new', async () => {
   const { page, card, close } = await loadedCard();
   try {

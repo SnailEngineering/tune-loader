@@ -128,6 +128,25 @@ describe('CardStore', () => {
       { source: 'jellyfin', id: 's1', name: 'Home' },
       layout,
     );
+    // A copy with no songs is no longer offered to a card without a list, so give it one.
+    await mkdir(join(mount, 'Music'), { recursive: true });
+    await writeFile(join(mount, 'Music/a.mp3'), 'song');
+    await store.save(mount, {
+      ...m,
+      files: [
+        {
+          path: 'Music/a.mp3',
+          source: 'jellyfin',
+          serverId: 's1',
+          itemId: 't1',
+          ownedBy: ['jellyfin:s1:MusicAlbum:a'],
+          size: 4,
+          origin: { container: 'flac' },
+          output: { codec: 'mp3', transcoded: true },
+          writtenAt: m.updatedAt,
+        },
+      ],
+    });
     await rm(join(mount, '.offline-syncer'), { recursive: true });
     expect(await store.read(mount)).toBeNull();
     expect((await store.findBackupFor(mount, volume('UUID-9')))?.cardId).toBe(m.cardId);
@@ -379,6 +398,23 @@ describe('restoring a list from this computer', () => {
     await rm(join(mount, 'Music'), { recursive: true });
     await rm(join(mount, '.offline-syncer'), { recursive: true });
     expect(await store.findBackupFor(mount, volume('U'))).toBeNull();
+    expect(await store.restore(mount, volume('U'))).toBeNull();
+    expect((await store.inspect(mount)).state).toBe('none');
+  });
+
+  it('offers a copy with no songs only to the damaged card it belongs to', async () => {
+    const { store, m } = await claimed();
+    expect(m.files).toEqual([]);
+    const offered = async () => store.restorable(mount, volume('U'), await store.inspect(mount));
+
+    await lists('{ broken', '{ also broken');
+    // The card ID can't be read from this damage, so only the volume says it may be this card.
+    expect(await offered()).toBeNull();
+    await lists(`{"cardId": "${m.cardId}", broken`, '{ also broken');
+    expect(await offered()).toMatchObject({ name: m.owner.name, songs: 0 });
+
+    await rm(join(mount, '.offline-syncer'), { recursive: true });
+    expect(await offered()).toBeNull();
     expect(await store.restore(mount, volume('U'))).toBeNull();
     expect((await store.inspect(mount)).state).toBe('none');
   });

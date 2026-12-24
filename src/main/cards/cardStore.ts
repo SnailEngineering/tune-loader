@@ -176,7 +176,8 @@ export class CardStore {
         const st = await lstat(cardPath(mount, f.path)).catch(() => null);
         if (st?.isFile() && st.size === f.size) found++;
       }
-      if (manifest.files.length && !found) continue;
+      // A copy of a list with no songs proves nothing but its ID: offer it to that card only.
+      if (!found && (manifest.files.length || manifest.cardId !== cardId)) continue;
       const better =
         !best ||
         found > best.found ||

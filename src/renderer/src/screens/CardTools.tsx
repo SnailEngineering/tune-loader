@@ -25,11 +25,11 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
   const [error, setError] = useState<string | null>(null);
   const damaged = card.problems.includes('damaged-list');
 
-  const setUp = async (kid: ProfileView) => {
+  const run = async (action: () => Parameters<typeof unwrap>[0]) => {
     setBusy(true);
     setError(null);
     try {
-      await unwrap(api.startCardOver(card.volumeId, kid.id));
+      await unwrap(action());
     } catch (err) {
       setError(isAppError(err) ? parentMessage(err) : String(err));
     }
@@ -47,8 +47,17 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
           {PROBLEM_TEXT[p]}
         </span>
       ))}
+      {damaged && card.restorable && step === 'idle' && (
+        <button
+          className="button"
+          disabled={busy}
+          onClick={() => void run(() => api.restoreCard(card.volumeId))}
+        >
+          {`Bring back ${card.restorable.name}'s list`}
+        </button>
+      )}
       {damaged && step === 'idle' && (
-        <button className="button button--ghost" onClick={() => setStep('who')}>
+        <button className="button button--ghost" disabled={busy} onClick={() => setStep('who')}>
           Set up as a new card
         </button>
       )}
@@ -76,7 +85,11 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
             Set this up as a new card for {step.name}? The music on it stays, but shows under “Other
             stuff”.
           </span>
-          <button className="button" disabled={busy} onClick={() => void setUp(step)}>
+          <button
+            className="button"
+            disabled={busy}
+            onClick={() => void run(() => api.startCardOver(card.volumeId, step.id))}
+          >
             Yes, set it up
           </button>
           <button className="button button--ghost" disabled={busy} onClick={() => setStep('idle')}>

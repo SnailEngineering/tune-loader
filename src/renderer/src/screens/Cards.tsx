@@ -124,9 +124,11 @@ function RestoreOffer({ card, onRestore }: { card: CardView; onRestore: () => Pr
       <div className="hero" aria-hidden>
         {AVATARS[avatar] ?? '🙂'}
       </div>
-      <p>
-        Tune Loader remembers {songs} {songs === 1 ? 'song' : 'songs'} on it.
-      </p>
+      {songs > 0 && (
+        <p>
+          Tune Loader remembers {songs} {songs === 1 ? 'song' : 'songs'} on it.
+        </p>
+      )}
       <button
         className="button button--go"
         disabled={busy}
