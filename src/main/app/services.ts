@@ -167,6 +167,7 @@ export class AppServices {
   private plexSignIn: { id: number; startedAt: number } | null = null;
 
   constructor(private readonly deps: ServicesDeps) {
+    if (deps.sync) deps.sync.inUse = (s) => this.kidUses(s.serverId);
     // The cached card list may still show the card that just failed: look again first.
     deps.sync?.onLost(() => {
       const watcher = this.deps.devices?.watcher;
@@ -176,6 +177,12 @@ export class AppServices {
           () => undefined,
         );
     });
+  }
+
+  /** Whether the active kid's music or audiobooks still come from this source. */
+  private kidUses(sourceId: string): boolean {
+    const kid = this.deps.settings.get().profiles.find((p) => p.id === this.activeProfileId);
+    return !kid || [kid.account?.sourceId, kid.books?.sourceId].includes(sourceId);
   }
 
   private jellyfin(url: string): JellyfinServer {

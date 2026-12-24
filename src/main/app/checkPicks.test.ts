@@ -123,7 +123,13 @@ async function make() {
     }));
     for (const file of [list, `${list}.bak`]) writeFileSync(file, JSON.stringify(old));
   };
-  return { services, album, load, picks, check, putAlbum, forget };
+  /** The kid moves to other music, or back. */
+  const moveKid = (sourceId: string) =>
+    settings.update((s) => {
+      const account = s.profiles[0]!.account!;
+      s.profiles[0]!.account = { ...account, sourceId };
+    });
+  return { services, album, load, picks, check, putAlbum, forget, moveKid, source };
 }
 
 describe('checking picks against their source', () => {
@@ -180,5 +186,32 @@ describe('checking picks against their source', () => {
       return tracks(id);
     });
     await expect(m.services.checkPicks()).resolves.toBeNull();
+  });
+});
+
+describe('a pick from music the kid no longer uses', () => {
+  it('does not ask for a load, until the kid takes it off or goes back', async () => {
+    const m = await make();
+    await m.putAlbum();
+    const view = async () => {
+      const { selections, pendingChanges, pendingAddBytes } = await m.services.cardContents();
+      const [s] = selections;
+      return [s!.pending, s!.unused ?? false, pendingChanges, pendingAddBytes > 0];
+    };
+    expect(await view()).toEqual(['add', false, 1, true]);
+    song(base, 'other/x.mp3', { title: 'X' });
+    const other = await m.services.connectSource({ kind: 'folder', path: join(base, 'other') });
+    const list = () => readFileSync(join(card, '.offline-syncer/manifest.json'), 'utf8');
+    const before = list();
+    await m.moveKid(other.id);
+    expect(await view()).toEqual([null, true, 0, false]);
+    expect(list()).toBe(before);
+    await m.moveKid(m.source.id);
+    expect(await view()).toEqual(['add', false, 1, true]);
+    await m.load();
+    await m.moveKid(other.id);
+    const [s] = (await m.services.cardContents()).selections;
+    await m.services.setSelection({ type: 'MusicAlbum', id: s!.id, name: s!.name, on: false });
+    expect(await view()).toEqual(['remove', true, 1, false]);
   });
 });

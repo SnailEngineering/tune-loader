@@ -20,6 +20,12 @@ export function finishHint(c: CardContentsView): string {
 /** The line under a pick's name on "My card". */
 export function pickLine(s: CardSelectionView): string {
   const unit = s.key.startsWith('audiobookshelf:') ? 'parts' : 'songs';
+  // All the songs can be there with the load still to end: a count of them would look wrong.
+  const count =
+    s.songs !== undefined && s.filesOnCard < s.songs
+      ? `${s.filesOnCard} of ${s.songs} ${unit}`
+      : `${s.songs ?? s.filesOnCard} ${unit}`;
+  if (s.unused && s.pending !== 'remove') return `${count} · from music you don't use any more`;
   switch (s.pending) {
     case 'add':
       return 'Waiting to load';
@@ -27,16 +33,10 @@ export function pickLine(s: CardSelectionView): string {
       return 'Coming off';
     case 'update':
       return 'Changed · Load to update';
-    case 'finish': {
-      // All the songs can be there with the load still to end: a count would look wrong.
-      const count =
-        s.songs !== undefined && s.filesOnCard < s.songs
-          ? `${s.filesOnCard} of ${s.songs} ${unit}`
-          : `${s.songs ?? s.filesOnCard} ${unit}`;
+    case 'finish':
       return s.failedSongs
         ? `${count} · ${s.failedSongs} couldn't be copied`
         : `${count} · Not finished`;
-    }
     default:
       return `${s.filesOnCard} ${unit}`;
   }

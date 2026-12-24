@@ -294,6 +294,8 @@ export interface CardSelectionView {
   pending: 'add' | 'finish' | 'update' | 'remove' | null;
   /** Songs it holds, when known. */
   songs?: number;
+  /** It comes from music this kid doesn't use any more: no load can change it. */
+  unused?: boolean;
   /** Songs the last load couldn't copy. */
   failedSongs?: number;
   /** The kid's account can't see it any more; its songs stay until a grown-up decides. */

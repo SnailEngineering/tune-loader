@@ -80,6 +80,8 @@ export class SyncController {
   private otherScans = new Map<string, OtherScan>();
   /** Picks change the manifest one at a time: two quick taps must not undo each other. */
   private edits: Promise<unknown> = Promise.resolve();
+  /** Whether a load for the active kid can reach a pick's source. Set by the app. */
+  inUse: (s: ManifestSelection) => boolean = () => true;
 
   constructor(private readonly deps: SyncControllerDeps) {}
 
@@ -148,7 +150,7 @@ export class SyncController {
       maxTranscode: source.maxTranscodeBitrate,
       cluster: space.cluster,
     });
-    const pending = pendingBytes(manifest);
+    const pending = pendingBytes(manifest, this.inUse);
     const over = overBy(
       { adding: pending.adding + bytes, freeing: pending.freeing },
       { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
@@ -166,20 +168,24 @@ export class SyncController {
       const key = selectionKey(s);
       const filesOnCard = counts.get(key) ?? 0;
       const unavailable = !!s.unavailableSince;
+      // No load can reach other music, except to take it off.
+      const unused = !this.inUse(s);
+      const state = pickState(s, filesOnCard);
       return {
         key,
         type: s.type,
         id: s.id,
         name: s.name,
         filesOnCard,
-        pending: pickState(s, filesOnCard),
+        pending: unused && state !== 'remove' ? null : state,
+        unused,
         songs: s.content?.songs,
         failedSongs: s.failedSongs,
         unavailable,
       };
     });
     const space = await this.space(card);
-    const pending = pendingBytes(manifest);
+    const pending = pendingBytes(manifest, this.inUse);
     const removeOther = manifest.removeOther ?? [];
     const otherScan = this.otherScans.get(manifest.cardId);
     const otherFreeing = (otherScan?.items ?? [])
