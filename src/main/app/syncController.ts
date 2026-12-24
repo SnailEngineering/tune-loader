@@ -17,7 +17,7 @@ import { selectionKey, type CardManifest, type ManifestSelection } from '@shared
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
 import type { ContentSource } from '../sources/contentSource';
-import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
+import { neededBytes, overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
 import { checkedPick, contentOf, pickState } from '../sync/picks';
 import { preset } from '../sync/presets';
@@ -150,9 +150,9 @@ export class SyncController {
       maxTranscode: source.maxTranscodeBitrate,
       cluster: space.cluster,
     });
-    const pending = pendingBytes(manifest, this.inUse);
+    const { freeing } = pendingBytes(manifest, this.inUse);
     const over = overBy(
-      { adding: pending.adding + bytes, freeing: pending.freeing },
+      { adding: neededBytes(manifest, { type: input.type, bytes }, this.inUse), freeing },
       { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
     );
     if (over > 0) throw new CardFullError(over);

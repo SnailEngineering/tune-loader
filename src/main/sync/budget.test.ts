@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
-import { overBy, pendingBytes, selectionBytes } from './budget';
+import { neededBytes, overBy, pendingBytes, selectionBytes } from './budget';
 import { PRESETS } from './presets';
 
 const MB = 1024 * 1024;
@@ -71,6 +71,29 @@ describe('pendingBytes', () => {
       ],
     });
     expect(pendingBytes(m)).toEqual({ adding: 100 * MB, freeing: 8 * MB });
+  });
+});
+
+describe('neededBytes', () => {
+  const list = (id: string, mb: number) =>
+    sel(id, { type: 'Playlist' as const, estimatedBytes: mb * MB });
+  const m = manifest({
+    selections: [
+      sel('a', { estimatedBytes: 30 * MB }),
+      sel('b', { estimatedBytes: 20 * MB }),
+      list('p', 40),
+      list('q', 35),
+    ],
+  });
+
+  it('counts only what is certain: albums never share songs, playlists may', () => {
+    expect(neededBytes(m, { type: 'MusicAlbum', bytes: 5 * MB })).toBe(55 * MB);
+    expect(neededBytes(m, { type: 'Playlist', bytes: 5 * MB })).toBe(50 * MB);
+    expect(neededBytes(m, { type: 'Playlist', bytes: 90 * MB })).toBe(90 * MB);
+  });
+
+  it('leaves out picks no load can reach', () => {
+    expect(neededBytes(m, { type: 'MusicAlbum', bytes: 5 * MB }, () => false)).toBe(5 * MB);
   });
 });
 

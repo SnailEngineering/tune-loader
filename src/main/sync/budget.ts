@@ -49,6 +49,31 @@ export function pendingBytes(
   return { adding, freeing };
 }
 
+/**
+ * The least that loading a new pick on top of the waiting ones can take. The list doesn't say
+ * which songs a waiting pick wants: albums never share any, but a playlist may share all of them.
+ * Refusing a pick wrongly is worse than letting one through, as a load checks the room again.
+ */
+export function neededBytes(
+  manifest: CardManifest,
+  add: { type: ManifestSelection['type']; bytes: number },
+  inUse: (s: ManifestSelection) => boolean = () => true,
+): number {
+  const owned = new Set(manifest.files.flatMap((f) => f.ownedBy));
+  let albums = 0;
+  let largest = 0;
+  const count = (type: ManifestSelection['type'], bytes: number) => {
+    if (type === 'MusicAlbum') albums += bytes;
+    else largest = Math.max(largest, bytes);
+  };
+  for (const s of manifest.selections) {
+    const state = pickState(s, owned.has(selectionKey(s)) ? 1 : 0);
+    if (state && state !== 'remove' && inUse(s)) count(s.type, s.estimatedBytes ?? 0);
+  }
+  count(add.type, add.bytes);
+  return Math.max(albums, largest);
+}
+
 /** How far over the card a pending set of changes would be (0 = fits). */
 export function overBy(
   pending: { adding: number; freeing: number },

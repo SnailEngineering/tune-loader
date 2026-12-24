@@ -572,6 +572,12 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           };
           manifest = await cards.save(mount, {
             ...manifest,
+            // What its picks still need, in case the load ends before it can work that out.
+            selections: manifest.selections.map((x) =>
+              x.estimatedBytes && s.add.ownedBy.includes(selectionKey(x))
+                ? { ...x, estimatedBytes: Math.max(0, x.estimatedBytes - s.add.estimatedBytes) }
+                : x,
+            ),
             files: [...manifest.files.filter((f) => f.path !== entry.path), entry],
             inProgress:
               pending.length > 1

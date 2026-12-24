@@ -388,3 +388,38 @@ describe('a book', () => {
     for (const s of result.manifest.selections) expect(pickState(s, 1)).toBeNull();
   });
 });
+
+describe('room still needed', () => {
+  const left = async (c: Awaited<ReturnType<typeof card>>) =>
+    (await c.store.read(c.mount))!.manifest.selections.map((s) => s.estimatedBytes);
+  const whole = async () => {
+    const c = await card();
+    let first: number | undefined;
+    c.onSave(async (m) => {
+      first ??= m.selections[0]!.estimatedBytes;
+    });
+    await runSync(c.pick, c.deps);
+    return first!;
+  };
+
+  it('goes down with each song, so a stopped load leaves only the rest', async () => {
+    const all = await whole();
+    const c = await card();
+    const abort = new AbortController();
+    c.onSave(async (m) => {
+      if (m.files.length === 2) abort.abort();
+    });
+    await runSync(c.pick, { ...c.deps, signal: abort.signal });
+    expect(await left(c)).toEqual([all / 3]);
+  });
+
+  it('is right after the app dies too', async () => {
+    const all = await whole();
+    const c = await card();
+    c.onSave(async (m) => {
+      if (m.files.length === 1) throw new Error('the app died');
+    });
+    await expect(runSync(c.pick, c.deps)).rejects.toThrow('the app died');
+    expect(await left(c)).toEqual([(all / 3) * 2]);
+  });
+});
