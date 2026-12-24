@@ -19,7 +19,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
   const { page, close } = await launch({
     userData,
     fakeCards: [card],
-    env: { TUNE_LOADER_TEST_COPY_DELAY_MS: '700' },
+    env: { TUNE_LOADER_TEST_COPY_DELAY_MS: '1000' },
   });
   const load = page.getByRole('button', { name: /Load my card|Finish loading/ });
   const loadAll = async () => {
@@ -43,13 +43,14 @@ test('a load stopped half way, then a playlist that grows', async () => {
     await page.locator('.tile', { hasText: 'Alb' }).click();
     await page.getByRole('button', { name: '➕ Put on my card' }).click();
     await load.click();
-    await expect(page.getByText('2 of 4', { exact: true })).toBeVisible({ timeout: 30_000 });
+    // Any song of the first three will do: one exact count is on screen too briefly to count on.
+    await expect(page.getByText(/^[123] of 4$/)).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Stop' }).click();
     await expect(page.getByRole('heading', { name: 'Stopped' })).toBeVisible();
     await page.getByRole('button', { name: 'OK' }).click();
 
     await tab('My card');
-    await expect(row('Alb')).toContainText(/[23] of 4 songs · Not finished/);
+    await expect(row('Alb')).toContainText(/[123] of 4 songs · Not finished/);
     await expect(load.first()).toHaveText('🚀 Finish loading');
     await tab('Albums');
     const tile = page.locator('.tile', { hasText: 'Alb' });
@@ -66,6 +67,8 @@ test('a load stopped half way, then a playlist that grows', async () => {
     await page.getByRole('button', { name: '➕ New playlist' }).click();
     await page.getByLabel('Playlist name').fill('Mix');
     await page.getByRole('button', { name: 'Make it!' }).click();
+    // Making it ends on its page: leave before then and we get taken back there.
+    await expect(page.getByRole('heading', { name: '📜 Mix' })).toBeVisible();
     const addSong = async (n: number) => {
       await tab('Albums');
       await page.locator('.tile', { hasText: 'Alb' }).click();
