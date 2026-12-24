@@ -591,4 +591,59 @@ describe('taking things off', () => {
     );
     expect(result).toMatchObject({ status: 'too-big', removed: 2 });
   });
+
+  /** An album on the card, then taken off with a new playlist of one of its songs waiting. */
+  async function moved() {
+    const source = fakeSource(albums, { new: [albums.alb[1]!] });
+    const c = await card(source);
+    const first = await runSync(c.picking(fakePick('MusicAlbum', 'alb')), c.deps);
+    const asked: string[] = [];
+    const fetch = source.fetchAudio.bind(source);
+    source.fetchAudio = async (id, ...rest) => {
+      asked.push(id);
+      return fetch(id, ...rest);
+    };
+    const m = first.manifest;
+    const to = (...more: ReturnType<typeof fakePick>[]) => ({
+      ...m,
+      selections: [...m.selections.map((s) => ({ ...s, remove: true })), ...more],
+    });
+    const next = to({ ...fakePick('Playlist', 'new'), name: 'Mix' });
+    return { ...c, source, asked, to, next };
+  }
+
+  it('keeps a song that moves to a waiting pick, without fetching it again', async () => {
+    const c = await moved();
+    const before = await stat(c.at(PATHS[1]!));
+    const result = await runSync(c.next, c.deps);
+    expect(result).toMatchObject({ status: 'done', added: 0, removed: 2 });
+    expect(c.asked).toEqual([]);
+    expect((await stat(c.at(PATHS[1]!))).ino).toBe(before.ino);
+    expect(result.manifest.files.map((f) => [f.itemId, f.ownedBy])).toEqual([
+      ['alb-2', ['folder:s:Playlist:new']],
+    ]);
+    expect(await c.read(M3U)).toContain('02 - Song 2.mp3');
+  });
+
+  it('takes the song too when the server cannot say what is waiting', async () => {
+    const c = await moved();
+    c.source.playlistEntries = async () => {
+      throw new NetError('unreachable', 'gone');
+    };
+    const result = await runSync(c.next, c.deps);
+    expect(result).toMatchObject({ status: 'server-lost', removed: 3 });
+    expect(PATHS.map((p) => existsSync(c.at(p)))).toEqual([false, false, false]);
+  });
+
+  it('keeps it when the waiting picks turn out not to fit', async () => {
+    const c = await moved();
+    const huge = { ...fakeTrack('huge', 1), file: { container: 'mp3', sizeBytes: 2 ** 50 } };
+    c.source.albumTracks = async () => [huge];
+    const next = { ...c.next };
+    next.selections = [...next.selections, fakePick('MusicAlbum', 'huge')];
+    const result = await runSync(next, c.deps);
+    expect(result).toMatchObject({ status: 'too-big', removed: 2 });
+    expect(PATHS.map((p) => existsSync(c.at(p)))).toEqual([false, true, false]);
+    expect(result.manifest.files.map((f) => f.ownedBy)).toEqual([['folder:s:Playlist:new']]);
+  });
 });

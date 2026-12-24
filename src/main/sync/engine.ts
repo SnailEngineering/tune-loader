@@ -405,20 +405,24 @@ export async function addFolderArt(
 
 /**
  * Take off what the kid took off, from the card's own list alone, so that it works with the server
- * away. A song another pick has stays, and so does a file that isn't the size we wrote.
+ * away. A song another pick has stays, and so does a file that isn't the size we wrote. `wanted`
+ * is what waiting picks turned out to hold, when the server could say: those songs move to them.
  */
 async function takeOff(
   manifest: CardManifest,
   deps: SyncDeps,
   roots: string[],
   onRemoved: () => void,
+  wanted: DesiredSelection[],
 ): Promise<CardManifest> {
   const { mount } = deps;
   const off = new Set(manifest.selections.filter((s) => s.remove).map(selectionKey));
   if (!off.size) return manifest;
   const files: ManifestFile[] = [];
   for (const f of manifest.files) {
-    const owners = f.ownedBy.filter((key) => !off.has(key));
+    let owners = f.ownedBy.filter((key) => !off.has(key));
+    if (!owners.length && f.ownedBy.length)
+      owners = wanted.filter((d) => d.tracks.some((t) => t.id === f.itemId)).map((d) => d.key);
     if (owners.length || !f.ownedBy.length) {
       files.push({ ...f, ownedBy: owners });
       continue;
@@ -489,12 +493,26 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     await deps.guard?.();
     let manifest = await recover(start, deps);
     const tookOff = manifest.selections.some((s) => s.remove);
+    const ask = () => expand(manifest, sources, signal);
+    // A waiting pick may want a song that is being taken off: ask what it holds first, or the
+    // song would only be fetched again.
+    let expanded: Expanded | undefined;
+    let noAnswer: NetError | undefined;
+    const staying = { ...manifest, selections: manifest.selections.filter((s) => !s.remove) };
+    if (tookOff && waiting(staying, sources)) {
+      try {
+        expanded = await ask();
+      } catch (err) {
+        if (signal?.aborted || !(err instanceof NetError)) throw err;
+        noAnswer = err;
+      }
+    }
     if (tookOff) emit({ phase: 'removing' });
     const tookOne = () => {
       removed++;
       deps.onRemoved?.(removed);
     };
-    manifest = await takeOff(manifest, deps, roots, tookOne);
+    manifest = await takeOff(manifest, deps, roots, tookOne, expanded?.desired ?? []);
     const done = async (status: 'done') => {
       await cleanAppleDouble(mount, manifest).catch((err) =>
         deps.log?.('warn', `AppleDouble cleanup failed: ${String(err)}`),
@@ -506,18 +524,23 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       !waiting(manifest, sources) &&
       manifest.selections.every((s) => s.content) &&
       (await allThere(mount, manifest.files));
-    if (tookOff && settled) return await done('done');
+    if (tookOff && !expanded && settled) return await done('done');
 
-    let expanded: Expanded;
-    try {
-      expanded = await expand(manifest, sources, signal);
-    } catch (err) {
+    if (!expanded && !noAnswer) {
+      try {
+        expanded = await ask();
+      } catch (err) {
+        if (signal?.aborted || !(err instanceof NetError)) throw err;
+        noAnswer = err;
+      }
+    }
+    if (!expanded) {
       // The server can't say what the picks hold, so nothing about them changes.
-      if (signal?.aborted || !(err instanceof NetError)) throw err;
-      deps.log?.('warn', `server unavailable: ${err.code} ${err.message}`);
+      const error = noAnswer!;
+      deps.log?.('warn', `server unavailable: ${error.code} ${error.message}`);
       if (!waiting(manifest, sources) && (await allThere(mount, manifest.files)))
         return await done('done');
-      return { status: 'server-lost', added, removed, failed: [], error: err, manifest };
+      return { status: 'server-lost', added, removed, failed: [], error, manifest };
     }
     const { desired, playlists, pinned, unavailable } = expanded;
     const stamp = now();
