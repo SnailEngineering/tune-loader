@@ -24,7 +24,9 @@ function expectCleanCard(card: string): void {
   expect(manifest.inProgress).toBeNull();
   const onCard = walk(join(card, 'Music')).map((p) => relative(card, p).split('\\').join('/'));
   const paths = manifest.files.map((f) => f.path).sort();
-  expect(onCard.sort()).toEqual(paths);
+  const art = (manifest.artwork ?? []).map((f) => f.path);
+  expect(art).toHaveLength(1);
+  expect(onCard.sort()).toEqual([...paths, ...art].sort());
   expect(new Set(paths).size).toBe(paths.length);
   for (const f of manifest.files) expect(statSync(join(card, f.path)).size).toBe(f.size);
   expect(paths.length).toBeGreaterThan(1);

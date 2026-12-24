@@ -9,13 +9,17 @@ import type {
 } from '@shared/library';
 
 /**
- * A place music (or later, audiobooks) comes from, seen through one kid's account
+ * A place music comes from, seen through one kid's account
  * (PLAN Q9, Phase 1 "ContentSource interface"). Library cache, planner and downloader depend
- * only on this, never on Jellyfin types.
+ * only on this, never on Jellyfin or Plex types.
  */
 export interface ContentSource {
   readonly kind: SourceKind;
   readonly serverId: string;
+  /** Highest MP3 bitrate its conversions really reach (Jellyfin caps this), bits/s. */
+  readonly maxTranscodeBitrate?: number;
+  /** False when `durationMs` may be a guess, so it can't be used to spot cut-off files. */
+  readonly exactDurations?: boolean;
 
   listArtists(): Promise<ArtistSummary[]>;
   listAlbums(): Promise<AlbumSummary[]>;
@@ -30,8 +34,19 @@ export interface ContentSource {
     size: number,
     opts?: { jpeg?: boolean; quality?: number; signal?: AbortSignal },
   ): Promise<Response>;
-  /** The track's audio: the original file, or a server transcode to MP3 (PLAN §5.3). */
+  /** The track's audio: the original file, or converted to MP3 (PLAN §5.3). */
   fetchAudio(trackId: string, req: AudioRequest, signal?: AbortSignal): Promise<Response>;
+  /** The original file for in-app preview, honouring a Range header (seeking). */
+  fetchPreview(trackId: string, range?: string, signal?: AbortSignal): Promise<Response>;
+
+  // Playlist editing. Fails with NetError('read-only') for playlists the kid can't change.
+  createPlaylist(name: string, trackIds?: string[]): Promise<string>;
+  renamePlaylist(playlistId: string, name: string): Promise<void>;
+  deletePlaylist(playlistId: string): Promise<void>;
+  /** Append tracks, skipping ones already there. Returns the ids actually added. */
+  addToPlaylist(playlistId: string, trackIds: string[]): Promise<string[]>;
+  removeFromPlaylist(playlistId: string, entryIds: string[]): Promise<void>;
+  movePlaylistEntry(playlistId: string, entryId: string, newIndex: number): Promise<void>;
 }
 
 export interface AudioRequest {

@@ -11,6 +11,7 @@ import type {
   SyncProgressView,
   SyncStatusView,
 } from '@shared/ipc';
+import type { SourceKind } from '@shared/schemas/common';
 import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import type { CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
@@ -18,6 +19,7 @@ import type { ContentSource } from '../sources/contentSource';
 import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
 import { preset } from '../sync/presets';
+import type { FindCover } from '../sync/stage';
 
 /**
  * Card contents and the one running sync (PLAN Phase 3). Owns all manifest writes while a sync
@@ -53,6 +55,7 @@ export interface SyncControllerDeps {
   push: (event: SyncEvent) => void;
   log: (level: 'info' | 'warn' | 'error', message: string) => void;
   player: () => { preset: string; bitrate: number };
+  findCover?: FindCover;
   toError: (err: unknown) => Extract<SyncOutcome, { status: 'error' }>['error'];
   /** Dev/test only: slow each card write down so tests can pull the card mid-file. */
   copyDelayMs?: number;
@@ -122,6 +125,7 @@ export class SyncController {
     const bytes = selectionBytes(tracks, manifest, {
       preset: preset(manifest.layout.preset),
       bitrate: player.bitrate,
+      maxTranscode: source.maxTranscodeBitrate,
       cluster: space.cluster,
     });
     const pending = pendingBytes(manifest);
@@ -173,15 +177,19 @@ export class SyncController {
 
   async setSelection(
     card: CardView,
-    serverId: string,
+    from: { source: SourceKind; serverId: string },
     input: SelectionInput,
     source?: ContentSource,
   ): Promise<CardContentsView> {
     if (this.isRunning(card.volumeId)) throw new SyncBusyError();
     const manifest = await this.manifest(card);
-    const key = selectionKey({ source: 'jellyfin', serverId, type: input.type, id: input.id });
+    const wanted = selectionKey({ ...from, type: input.type, id: input.id });
+    // Things from a source the kid used before can still be taken off (or kept).
+    const existing =
+      manifest.selections.find((s) => selectionKey(s) === wanted) ??
+      manifest.selections.find((s) => s.type === input.type && s.id === input.id);
+    const key = existing ? selectionKey(existing) : wanted;
     const owned = manifest.files.some((f) => f.ownedBy.includes(key));
-    const existing = manifest.selections.find((s) => selectionKey(s) === key);
     let selections = manifest.selections;
     if (input.on) {
       let estimatedBytes: number | undefined;
@@ -199,8 +207,7 @@ export class SyncController {
         : [
             ...selections,
             {
-              source: 'jellyfin',
-              serverId,
+              ...from,
               type: input.type,
               id: input.id,
               name: input.name.slice(0, 200),
@@ -288,6 +295,7 @@ export class SyncController {
           bitrate: player.bitrate,
           signal: abort.signal,
           log: (level, message) => log(level, `sync: ${message}`),
+          findCover: this.deps.findCover,
           copyDelayMs: this.deps.copyDelayMs,
           onProgress: (p) => {
             this.progress = {

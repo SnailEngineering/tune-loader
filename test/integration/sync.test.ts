@@ -50,7 +50,7 @@ suite('sync engine against the dev server (integration)', () => {
       mount,
       volume,
       { profileId: 'p1', name: 'Ben', avatar: 'owl', color: '#3366FF' },
-      { id: info.id, name: info.name },
+      { source: 'jellyfin', id: info.id, name: info.name },
       {
         preset: 'innioasis-y2',
         musicRoot: 'Music',
@@ -98,7 +98,8 @@ suite('sync engine against the dev server (integration)', () => {
     const files = [...(await scanCard(mount)).keys()].filter((p) => p.startsWith('Music/')).sort();
     expect(files).toContain('Music/Sunny Band/Happy Songs (2019)/01 - Good Morning Sun.mp3');
     expect(files.some((f) => f.startsWith('Music/Lion Pride/The Lion Story (1994)/'))).toBe(true);
-    expect(manifest.files).toHaveLength(files.length);
+    expect(manifest.files).toHaveLength(files.filter((f) => f.endsWith('.mp3')).length);
+    expect(files.filter((f) => f.endsWith('/folder.jpg'))).toHaveLength(2);
 
     const flac = manifest.files.find((f) => f.path.endsWith('01 - Good Morning Sun.mp3'))!;
     expect(flac.output).toMatchObject({ codec: 'mp3', transcoded: true, bitrate: 256_000 });

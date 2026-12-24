@@ -1,6 +1,7 @@
 import { mkdir, open, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Track } from '@shared/library';
+import type { SourceKind } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
 import { assertInside, cardPath } from '../devices/confine';
 import type { PlayerPreset } from './presets';
@@ -15,6 +16,7 @@ import { dedupe, sanitizeFilename } from './sanitize';
 export const PLAYLIST_DIR = 'Playlists';
 
 export interface DesiredPlaylist {
+  source: SourceKind;
   id: string;
   serverId: string;
   name: string;
@@ -77,7 +79,7 @@ export async function writePlaylists(
     } finally {
       await fh.close();
     }
-    result.push({ source: 'jellyfin', serverId: pl.serverId, id: pl.id, path: rel });
+    result.push({ source: pl.source, serverId: pl.serverId, id: pl.id, path: rel });
   }
 
   const now = new Set(result.map((p) => p.path));

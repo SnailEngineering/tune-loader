@@ -1,4 +1,4 @@
-import type { AppError, ErrorCode, Result } from '@shared/ipc';
+import type { AppError, ErrorCode, Result, SourceView } from '@shared/ipc';
 
 export const api = window.api;
 
@@ -10,12 +10,21 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
     "This computer doesn't trust the server's certificate. Add your home CA to this computer's trust store.",
   timeout: 'The server took too long to answer. Try again.',
   unauthorized: 'That username or password is not right.',
-  forbidden: "This account isn't allowed to do that. Check its permissions in Jellyfin.",
-  'not-found': "That address doesn't look like a Jellyfin server.",
+  forbidden: "This account isn't allowed to do that. Check its permissions on the server.",
+  'not-found': "Couldn't find that.",
   'server-too-old': 'This Jellyfin is too old. Please update the server to version 12 or newer.',
   'server-error': 'The server had a problem. Try again in a moment.',
   'bad-response': 'The server sent something unexpected.',
-  'no-server': 'Set up the server first.',
+  'no-server': 'Set up a music source first.',
+  'source-in-use': 'A kid still uses this music. Remove them first.',
+  'read-only': "That playlist can't be changed here.",
+  'convert-failed': "A song couldn't be converted to MP3.",
+  'no-converter': 'Converting songs needs ffmpeg, and it is not installed on this computer.',
+  'folder-missing':
+    "Can't open that folder. Check the path, and that the drive or network share is connected.",
+  'folder-is-card': 'That is a music card. Pick the folder your music library is in.',
+  'network-address':
+    'Connect to the network drive on this computer first (Finder, Files or Explorer), then pick its folder here.',
   'no-profile': 'Pick a kid first.',
   'invalid-input': 'Please check what you typed.',
   'card-busy': 'The card is still busy. Wait a moment and try again.',
@@ -29,12 +38,40 @@ const KID_TEXT: Partial<Record<ErrorCode, string>> = {
   unreachable: "Can't reach the music computer right now.",
   timeout: 'The music computer is slow. Try again!',
   unauthorized: 'Ask a grown-up to sign you in again.',
+  'read-only': "This playlist can't be changed.",
   'card-busy': 'Wait a sec… try again!',
   'card-full': "That won't fit on your card! Take something off first.",
 };
 
-export function parentMessage(e: AppError): string {
-  return PARENT_TEXT[e.code] ?? PARENT_TEXT.internal;
+/** The same error means different things for different sources. */
+const SOURCE_TEXT: Record<SourceView['kind'], Partial<Record<ErrorCode, string>>> = {
+  jellyfin: {
+    'not-found': "That address doesn't look like a Jellyfin server.",
+    forbidden: "This account isn't allowed to do that. Check its permissions in Jellyfin.",
+  },
+  plex: {
+    unreachable:
+      "Can't reach the Plex server. Check that it is on, and that this computer is online.",
+    unauthorized: "Plex didn't accept that. Check the PIN, or sign in to Plex again.",
+    forbidden: "That person can't use this Plex server. Share its music with them in Plex.",
+    'not-found': "Couldn't find that on your Plex account.",
+  },
+  folder: {
+    unreachable: "Can't open the music folder. Is the drive or network share connected?",
+    timeout: 'The drive took too long to answer. Try again.',
+    forbidden: "This computer won't let Tune Loader open that folder. Check its permissions.",
+    'invalid-input': 'Type the full path to the folder, or use Choose folder.',
+  },
+};
+
+export const SOURCE_NAMES: Record<SourceView['kind'], string> = {
+  jellyfin: 'Jellyfin',
+  plex: 'Plex',
+  folder: 'Folder',
+};
+
+export function parentMessage(e: AppError, kind?: SourceView['kind']): string {
+  return (kind && SOURCE_TEXT[kind][e.code]) ?? PARENT_TEXT[e.code] ?? PARENT_TEXT.internal;
 }
 
 export function kidMessage(e: AppError): string {

@@ -1,11 +1,14 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type {
+  AccountChoices,
   AccountWarning,
   AppError,
   AppState,
   CardContentsView,
   CardView,
+  ConnectSourceInput,
   OtherStuffView,
   ParentStatusView,
   PlaylistEdit,
@@ -13,13 +16,15 @@ import type {
   SelectionInput,
   LibraryView,
   NewKidInput,
+  PlexSignInStatus,
   ProfileView,
   Result,
-  ServerView,
+  SourceView,
 } from '@shared/ipc';
 import type { PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
+import type { KidAccount, KidProfile, MusicSource } from '@shared/schemas/settings';
 import type { CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
 import { ParentLockedError, type ParentLock } from './parentLock';
@@ -31,19 +36,23 @@ import {
 } from './syncController';
 import type { DeviceProvider } from '../devices/types';
 import { EjectError } from '../devices/types';
-import {
-  JellyfinServer,
-  normalizeServerUrl,
-  type FetchLike,
-  type JellyfinSource,
-} from '../jellyfin/client';
+import type { AudioConverter } from '../convert/ffmpeg';
+import { checkFolder, FolderIndex } from '../folder/index';
+import { PlaylistStore } from '../folder/playlists';
+import { FolderSource } from '../folder/source';
+import { JellyfinServer, normalizeServerUrl } from '../jellyfin/client';
+import type { CoverFinder, ImageEncoder } from '../library/coverFinder';
+import type { FetchLike } from '../net/fetch';
+import { PlexTv, type PlexServer } from '../plex/plexTv';
+import { PlexSource } from '../plex/source';
+import type { ContentSource } from '../sources/contentSource';
 import { LibraryCache } from '../library/libraryCache';
 import { NetError, toNetError } from '../net/errors';
 import type { SecretStore } from '../storage/secretStore';
 import type { SettingsStore } from '../storage/settingsStore';
 
 /**
- * Main-process application state: the configured server, kid profiles and one browsing
+ * Main-process application state: the music sources, kid profiles and one browsing
  * session (ContentSource + LibraryCache) per signed-in kid (PLAN Q2). Everything the IPC
  * layer exposes goes through here, so it can be tested without Electron.
  */
@@ -55,21 +64,36 @@ export interface ServicesDeps {
   secrets: SecretStore;
   fetch: FetchLike;
   cacheRoot: string;
+  /** Where kids' playlists for folder sources live (kept, unlike the cache). */
+  playlistRoot: string;
+  /** Converts songs for sources that only hand out originals (Plex, folders). */
+  converter: AudioConverter;
+  encodeImage: ImageEncoder;
+  /** Finds covers online for albums without one. */
+  covers?: CoverFinder;
+  pickFolder?: () => Promise<string | null>;
+  openExternal?: (url: string) => Promise<void>;
   deviceId: string;
   deviceName: string;
   appVersion: string;
   log?: (level: 'info' | 'warn' | 'error', message: string) => void;
-  /** Card detection; absent in tests that only exercise Jellyfin. */
+  /** Card detection; absent in tests that only exercise sources. */
   devices?: { watcher: DeviceWatcher; provider: DeviceProvider; cards: CardStore };
   sync?: SyncController;
 }
 
 interface Session {
-  source: JellyfinSource;
+  source: ContentSource;
   cache: LibraryCache;
 }
 
-const tokenKey = (profileId: string) => `jellyfin-token:${profileId}`;
+type SourceOf<K extends MusicSource['kind']> = Extract<MusicSource, { kind: K }>;
+
+const tokenKey = (kind: KidAccount['kind'], profileId: string) => `${kind}-token:${profileId}`;
+/** The grown-up's plex.tv sign-in: lists servers and Home users, never used to browse. */
+const PLEX_ACCOUNT = 'plex-account';
+/** Plex sign-in links stop working after a while. */
+const PLEX_SIGN_IN_MS = 10 * 60 * 1000;
 
 export function toAppError(err: unknown): AppError {
   if (err instanceof NetError) return { code: err.code, message: err.message };
@@ -98,11 +122,21 @@ export async function asResult<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
+const sourceView = (s: MusicSource): SourceView => ({
+  id: s.id,
+  kind: s.kind,
+  name: s.name,
+  location: s.kind === 'folder' ? s.path : s.url,
+  version: s.kind === 'folder' ? undefined : s.version,
+});
+
 export class AppServices {
   private sessions = new Map<string, Session>();
   private activeProfileId: string | null = null;
   private activeCardVolumeId: string | null = null;
   private resuming = false;
+  private readonly indexes = new Map<string, FolderIndex>();
+  private plexSignIn: { id: number; startedAt: number } | null = null;
 
   constructor(private readonly deps: ServicesDeps) {
     // The cached card list may still show the card that just failed: look again first.
@@ -116,11 +150,9 @@ export class AppServices {
     });
   }
 
-  private server(url?: string): JellyfinServer {
-    const serverUrl = url ?? this.deps.settings.get().server?.url;
-    if (!serverUrl) fail('no-server', 'No server configured yet');
+  private jellyfin(url: string): JellyfinServer {
     return new JellyfinServer({
-      serverUrl,
+      serverUrl: url,
       fetch: this.deps.fetch,
       deviceId: this.deps.deviceId,
       deviceName: this.deps.deviceName,
@@ -128,12 +160,36 @@ export class AppServices {
     });
   }
 
+  private get plexClient() {
+    return { clientId: this.deps.deviceId, appVersion: this.deps.appVersion };
+  }
+
+  private plexTv(): PlexTv {
+    return new PlexTv(this.deps.fetch, this.plexClient);
+  }
+
+  private sourceConfig(id: string): MusicSource {
+    const found = this.deps.settings.get().sources.find((x) => x.id === id);
+    if (!found) fail('no-server', 'That music source is not set up');
+    return found;
+  }
+
+  private folderIndex(config: SourceOf<'folder'>): FolderIndex {
+    const existing = this.indexes.get(config.id);
+    if (existing?.root === config.path) return existing;
+    const index = new FolderIndex(
+      config.path,
+      join(this.deps.cacheRoot, config.id, 'index.json'),
+      (level, message) => this.deps.log?.(level, message),
+    );
+    this.indexes.set(config.id, index);
+    return index;
+  }
+
   state(): AppState {
     const s = this.deps.settings.get();
     return {
-      server: s.server
-        ? { url: s.server.url, id: s.server.id, name: s.server.name, version: s.server.version }
-        : null,
+      sources: s.sources.map(sourceView),
       profiles: s.profiles.map((p) => this.profileView(p.id)!),
       activeProfileId: this.activeProfileId,
       activeCardVolumeId: this.activeCardVolumeId,
@@ -141,20 +197,28 @@ export class AppServices {
     };
   }
 
+  private signedIn(p: KidProfile): boolean {
+    if (!p.account) return false;
+    if (p.account.kind === 'folder') return true;
+    return this.deps.secrets.get(tokenKey(p.account.kind, p.id)) !== null;
+  }
+
   private profileView(profileId: string): ProfileView | null {
     const p = this.deps.settings.get().profiles.find((x) => x.id === profileId);
     if (!p) return null;
+    const { account } = p;
     return {
       id: p.id,
       name: p.name,
       avatar: p.avatar,
       color: p.color,
-      jellyfinUserName: p.jellyfin?.userName,
-      signedIn: !!p.jellyfin && this.deps.secrets.get(tokenKey(p.id)) !== null,
+      sourceId: account?.sourceId,
+      accountName:
+        account?.kind === 'folder' ? account.folders.join(', ') || undefined : account?.userName,
+      signedIn: this.signedIn(p),
     };
   }
 
-  /** Validate the address, check the server is Jellyfin 12+, and save it (PLAN Q1, Q3). */
   // ---- Grown-ups PIN ----
 
   parentStatus(): ParentStatusView {
@@ -185,65 +249,213 @@ export class AppServices {
     }
   }
 
-  async connectServer(rawUrl: string): Promise<ServerView> {
+  // ---- Music sources (docs/SOURCES.md) ----
+
+  /** Check a source works and save it. One with the same ID is updated, keeping its kids. */
+  async connectSource(input: ConnectSourceInput): Promise<SourceView> {
     this.grownUp();
-    let url: string;
-    try {
-      url = normalizeServerUrl(rawUrl);
-    } catch {
-      fail('invalid-input', 'That does not look like a web address');
-    }
-    const info = await this.server(url).publicInfo();
-    const previous = this.deps.settings.get().server;
+    const config = await this.checkSource(input);
     await this.deps.settings.update((s) => {
-      s.server = { url, id: info.id, name: info.name, version: info.version };
-      // A different server means every kid must sign in again.
-      if (previous && previous.id !== info.id)
-        s.profiles = s.profiles.map(({ jellyfin: _j, ...rest }) => rest);
+      const i = s.sources.findIndex((x) => x.id === config.id);
+      if (i >= 0) s.sources[i] = config;
+      else s.sources.push(config);
     });
-    if (previous && previous.id !== info.id) {
-      this.sessions.clear();
-      for (const key of this.deps.secrets.keys()) await this.deps.secrets.delete(key);
-    }
-    this.deps.log?.('info', `Connected to ${info.name} (Jellyfin ${info.version})`);
-    return { url, ...info };
+    this.dropSessions(config.id);
+    this.deps.log?.('info', `Connected ${config.kind} source ${config.id}`);
+    return sourceView(config);
   }
 
-  /** Sign a kid's own Jellyfin account in and create their profile (PLAN Q2). */
+  private async checkSource(input: ConnectSourceInput): Promise<MusicSource> {
+    switch (input.kind) {
+      case 'jellyfin': {
+        let url: string;
+        try {
+          url = normalizeServerUrl(input.url);
+        } catch {
+          fail('invalid-input', 'That does not look like a web address');
+        }
+        return { kind: 'jellyfin', url, ...(await this.jellyfin(url).publicInfo()) };
+      }
+      case 'plex': {
+        const server = (await this.plexServers()).find((x) => x.id === input.serverId);
+        if (!server) fail('not-found', 'That Plex server is not on this account');
+        const { url, version } = await this.plexTv().reach(server);
+        return { kind: 'plex', id: server.id, name: server.name, url, version };
+      }
+      case 'folder': {
+        const path = await checkFolder(input.path, homedir());
+        const { sources } = this.deps.settings.get();
+        const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+        if (input.sourceId) {
+          const old = sources.find((x) => x.id === input.sourceId && x.kind === 'folder');
+          if (!old) fail('no-server', 'That music folder is not set up');
+          return { kind: 'folder', id: old.id, name, path };
+        }
+        const same = sources.find((x) => x.kind === 'folder' && x.path === path);
+        return { kind: 'folder', id: same?.id ?? this.newFolderId(path, sources), name, path };
+      }
+    }
+  }
+
+  /** From the path, so re-adding a forgotten folder still matches what is on the kids' cards. */
+  private newFolderId(path: string, sources: MusicSource[]): string {
+    const hash = createHash('sha256').update(path.normalize('NFC')).digest('hex').slice(0, 16);
+    const id = `folder-${hash}`;
+    return sources.some((x) => x.id === id) ? `folder-${randomUUID()}` : id;
+  }
+
+  async removeSource(sourceId: string): Promise<null> {
+    this.grownUp();
+    const config = this.sourceConfig(sourceId);
+    if (this.deps.settings.get().profiles.some((p) => p.account?.sourceId === sourceId))
+      fail('source-in-use', 'A kid still uses this source');
+    const next = await this.deps.settings.update((s) => {
+      s.sources = s.sources.filter((x) => x.id !== sourceId);
+    });
+    this.indexes.delete(sourceId);
+    if (config.kind === 'plex' && !next.sources.some((x) => x.kind === 'plex'))
+      await this.deps.secrets.delete(PLEX_ACCOUNT);
+    return null;
+  }
+
+  private dropSessions(sourceId: string): void {
+    for (const p of this.deps.settings.get().profiles)
+      if (p.account?.sourceId === sourceId) this.sessions.delete(p.id);
+  }
+
+  async pickFolder(): Promise<string | null> {
+    this.grownUp();
+    return (await this.deps.pickFolder?.()) ?? null;
+  }
+
+  async startPlexSignIn(): Promise<null> {
+    this.grownUp();
+    const { id, url } = await this.plexTv().startPin();
+    this.plexSignIn = { id, startedAt: Date.now() };
+    await this.deps.openExternal?.(url);
+    return null;
+  }
+
+  async pollPlexSignIn(): Promise<PlexSignInStatus> {
+    this.grownUp();
+    if (this.plexSignIn) {
+      if (Date.now() - this.plexSignIn.startedAt > PLEX_SIGN_IN_MS) {
+        this.plexSignIn = null;
+        return { status: 'expired' };
+      }
+      const token = await this.plexTv().pinToken(this.plexSignIn.id);
+      if (!token) return { status: 'waiting' };
+      await this.deps.secrets.set(PLEX_ACCOUNT, token);
+      this.plexSignIn = null;
+    }
+    if (!this.deps.secrets.get(PLEX_ACCOUNT)) return { status: 'expired' };
+    const servers = await this.plexServers();
+    return { status: 'ready', servers: servers.map(({ id, name }) => ({ id, name })) };
+  }
+
+  private plexAccount(): string {
+    const token = this.deps.secrets.get(PLEX_ACCOUNT);
+    if (!token) fail('unauthorized', 'Sign in to Plex first');
+    return token;
+  }
+
+  private plexServers(token = this.plexAccount()): Promise<PlexServer[]> {
+    return this.plexTv().servers(token);
+  }
+
+  /** What a new kid can be on this source: a Plex Home user, or some of the folders. */
+  async accountChoices(sourceId: string): Promise<AccountChoices> {
+    this.grownUp();
+    const config = this.sourceConfig(sourceId);
+    return {
+      plexUsers: config.kind === 'plex' ? await this.plexTv().homeUsers(this.plexAccount()) : [],
+      folders: config.kind === 'folder' ? await this.folderIndex(config).topFolders() : [],
+    };
+  }
+
+  // ---- Kids ----
+
+  /** Check a kid's account on its source and create their profile (PLAN Q2). */
   async addKid(input: NewKidInput): Promise<{ profile: ProfileView; warnings: AccountWarning[] }> {
     this.grownUp();
     const name = input.name.trim();
     if (!name || name.length > 40) fail('invalid-input', 'Name must be 1 to 40 characters');
     if (!HexColor.safeParse(input.color).success) fail('invalid-input', 'Pick a color');
-    const serverId = this.deps.settings.get().server?.id;
-    if (!serverId) fail('no-server', 'Connect to the server first');
 
-    const server = this.server();
-    const user = await server.signInWithPassword(input.jellyfinUserName.trim(), input.password);
-    const policy = await server.forUser(serverId, user).policy();
-    const warnings: AccountWarning[] = [];
-    if (policy.isAdministrator) warnings.push({ code: 'is-admin' });
-    if (!policy.canDownload) warnings.push({ code: 'no-download' });
-    if (!policy.canTranscodeAudio) warnings.push({ code: 'no-transcode' });
-
+    const { account, token, warnings } = await this.checkAccount(name, input.account);
     const id = `p-${randomUUID()}`;
-    await this.deps.secrets.set(tokenKey(id), user.accessToken);
+    if (token) await this.deps.secrets.set(tokenKey(account.kind, id), token);
     await this.deps.settings.update((s) => {
-      s.profiles.push({
-        id,
-        name,
-        avatar: input.avatar,
-        color: input.color,
-        jellyfin: { userId: user.userId, userName: user.userName },
-      });
+      s.profiles.push({ id, name, avatar: input.avatar, color: input.color, account });
     });
-    this.deps.log?.('info', `Added kid profile ${id} for Jellyfin user ${user.userName}`);
+    this.deps.log?.('info', `Added kid profile ${id} on ${account.kind} source`);
+    // Read a folder's tags now, while the grown-up finishes, so the kid waits less.
+    if (account.kind === 'folder')
+      void this.session(id)
+        .cache.refresh()
+        .catch((err: unknown) => this.deps.log?.('warn', `first folder scan: ${String(err)}`));
     return { profile: this.profileView(id)!, warnings };
+  }
+
+  private async checkAccount(
+    kidName: string,
+    input: NewKidInput['account'],
+  ): Promise<{ account: KidAccount; token?: string; warnings: AccountWarning[] }> {
+    const config = this.sourceConfig(input.sourceId);
+    const sourceId = config.id;
+    const warnings: AccountWarning[] = [];
+    if (config.kind !== 'jellyfin' && !(await this.deps.converter.available()))
+      warnings.push({ code: 'no-converter' });
+
+    if (input.kind === 'jellyfin' && config.kind === 'jellyfin') {
+      const server = this.jellyfin(config.url);
+      const user = await server.signInWithPassword(input.userName.trim(), input.password);
+      const policy = await server.forUser(sourceId, user).policy();
+      if (policy.isAdministrator) warnings.push({ code: 'is-admin' });
+      if (!policy.canDownload) warnings.push({ code: 'no-download' });
+      if (!policy.canTranscodeAudio) warnings.push({ code: 'no-transcode' });
+      const { userId, userName } = user;
+      return {
+        account: { kind: 'jellyfin', sourceId, userId, userName },
+        token: user.accessToken,
+        warnings,
+      };
+    }
+    if (input.kind === 'plex' && config.kind === 'plex') {
+      const tv = this.plexTv();
+      const user = (await tv.homeUsers(this.plexAccount())).find((u) => u.id === input.userId);
+      if (!user) fail('not-found', 'That person is not in this Plex Home');
+      const kidToken = await tv.switchTo(this.plexAccount(), user.id, input.pin);
+      // The switch token only works at plex.tv; the server has its own token for each user.
+      const token = (await this.plexServers(kidToken)).find((x) => x.id === sourceId)?.accessToken;
+      if (!token) fail('forbidden', 'That person has no access to this Plex server');
+      if (user.isAdmin) warnings.push({ code: 'is-admin' });
+      if (!(await this.plexSource(config, token).canDownload()))
+        warnings.push({ code: 'no-download' });
+      return {
+        account: { kind: 'plex', sourceId, userId: user.id, userName: user.name },
+        token,
+        warnings,
+      };
+    }
+    if (input.kind === 'folder' && config.kind === 'folder') {
+      const known = await this.folderIndex(config).topFolders();
+      if (input.folders.some((f) => !known.includes(f)))
+        fail('invalid-input', 'One of those folders is not there any more');
+      const userId = kidName.normalize('NFC').toLowerCase();
+      return {
+        account: { kind: 'folder', sourceId, userId, folders: input.folders },
+        warnings,
+      };
+    }
+    return fail('invalid-input', 'That account is for another kind of source');
   }
 
   async removeKid(profileId: string): Promise<null> {
     this.grownUp();
-    await this.deps.secrets.delete(tokenKey(profileId));
+    for (const kind of ['jellyfin', 'plex'] as const)
+      if (this.deps.secrets.get(tokenKey(kind, profileId)) !== null)
+        await this.deps.secrets.delete(tokenKey(kind, profileId));
     await this.deps.settings.update((s) => {
       s.profiles = s.profiles.filter((p) => p.id !== profileId);
     });
@@ -261,16 +473,15 @@ export class AppServices {
 
   // ---- Cards (PLAN §3.4, §4.2) ----
 
-  /** Which local profile owns a card: same profile ID, else same Jellyfin account. */
+  /** Which local profile owns a card: same profile ID, else the same account. */
   matchProfile(owner: CardManifest['owner']): string | null {
     const profiles = this.deps.settings.get().profiles;
-    return (
-      profiles.find((p) => p.id === owner.profileId)?.id ??
-      (owner.jellyfinUserId
-        ? profiles.find((p) => p.jellyfin?.userId === owner.jellyfinUserId)?.id
-        : undefined) ??
-      null
-    );
+    const same = (p: KidProfile) =>
+      !!owner.account &&
+      p.account?.kind === owner.account.source &&
+      p.account.sourceId === owner.account.serverId &&
+      p.account.userId === owner.account.userId;
+    return (profiles.find((p) => p.id === owner.profileId) ?? profiles.find(same))?.id ?? null;
   }
 
   private devices() {
@@ -341,7 +552,9 @@ export class AppServices {
     const settings = this.deps.settings.get();
     const profile = settings.profiles.find((p) => p.id === profileId);
     if (!profile) fail('no-profile', 'Unknown profile');
-    if (!settings.server) fail('no-server', 'No server configured yet');
+    const { account } = profile;
+    if (!account) fail('unauthorized', 'This kid needs to sign in again');
+    const config = this.sourceConfig(account.sourceId);
     const { watcher, cards } = this.devices();
     const volume = watcher.volume(volumeId);
     if (!volume) fail('not-found', 'That card is not inserted any more');
@@ -353,9 +566,9 @@ export class AppServices {
         name: profile.name,
         avatar: profile.avatar,
         color: profile.color,
-        jellyfinUserId: profile.jellyfin?.userId,
+        account: { source: account.kind, serverId: config.id, userId: account.userId },
       },
-      { id: settings.server.id, name: settings.server.name },
+      { source: config.kind, id: config.id, name: config.name },
       { preset: settings.player.preset, musicRoot: 'Music', asciiOnly: false, sanitizerVersion: 1 },
     );
     this.deps.log?.('info', `Card ${volumeId} claimed for profile ${profile.id}`);
@@ -383,12 +596,11 @@ export class AppServices {
   }
 
   async setSelection(input: SelectionInput): Promise<CardContentsView> {
-    const server = this.deps.settings.get().server;
-    if (!server) fail('no-server', 'No server configured yet');
     try {
       const card = this.activeCard();
-      const source = input.on ? this.activeSession().source : undefined;
-      return await this.syncer().setSelection(card, server.id, input, source);
+      const { source } = this.activeSession();
+      const from = { source: source.kind, serverId: source.serverId };
+      return await this.syncer().setSelection(card, from, input, input.on ? source : undefined);
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       if (err instanceof CardFullError) fail('card-full', err.message);
@@ -467,22 +679,74 @@ export class AppServices {
   session(profileId: string): Session {
     const existing = this.sessions.get(profileId);
     if (existing) return existing;
-    const settings = this.deps.settings.get();
-    const profile = settings.profiles.find((p) => p.id === profileId);
+    const profile = this.deps.settings.get().profiles.find((p) => p.id === profileId);
     if (!profile) fail('no-profile', 'Unknown profile');
-    if (!settings.server) fail('no-server', 'No server configured yet');
-    const token = this.deps.secrets.get(tokenKey(profileId));
-    if (!profile.jellyfin || !token) fail('unauthorized', 'This kid needs to sign in again');
-    const source = this.server().forUser(settings.server.id, {
-      userId: profile.jellyfin.userId,
-      accessToken: token,
-    });
-    const session = {
-      source,
-      cache: new LibraryCache(this.deps.cacheRoot, source, profile.jellyfin.userId),
-    };
+    const source = this.openSource(profile);
+    // What a folder kid sees depends on their chosen folders, so their cache is their own.
+    const { account } = profile;
+    const viewer = account?.kind === 'folder' ? profile.id : account!.userId;
+    const session = { source, cache: new LibraryCache(this.deps.cacheRoot, source, viewer) };
     this.sessions.set(profileId, session);
     return session;
+  }
+
+  private openSource(profile: KidProfile): ContentSource {
+    const { account } = profile;
+    if (!account || !this.signedIn(profile))
+      fail('unauthorized', 'This kid needs to sign in again');
+    const config = this.sourceConfig(account.sourceId);
+    if (config.kind === 'folder' && account.kind === 'folder') {
+      const file = `${encodeURIComponent(account.userId)}.json`;
+      return new FolderSource({
+        sourceId: config.id,
+        index: this.folderIndex(config),
+        folders: account.folders,
+        playlists: new PlaylistStore(join(this.deps.playlistRoot, config.id, file)),
+        converter: this.deps.converter,
+        encodeImage: this.deps.encodeImage,
+        covers: this.deps.covers,
+      });
+    }
+    const token = this.deps.secrets.get(tokenKey(account.kind, profile.id))!;
+    if (config.kind === 'plex') return this.plexSource(config, token);
+    if (config.kind === 'jellyfin' && account.kind === 'jellyfin')
+      return this.jellyfin(config.url).forUser(config.id, {
+        userId: account.userId,
+        accessToken: token,
+      });
+    return fail('internal', 'Account and source do not match');
+  }
+
+  private plexSource(config: SourceOf<'plex'>, token: string): PlexSource {
+    return new PlexSource({
+      serverId: config.id,
+      url: config.url,
+      token,
+      client: this.plexClient,
+      fetch: this.deps.fetch,
+      converter: this.deps.converter,
+      tempRoot: join(this.deps.cacheRoot, 'converting'),
+    });
+  }
+
+  /** A Plex server's address can change. Ask plex.tv; true if there is a new one to try. */
+  private async relocatePlex(sourceId: string): Promise<boolean> {
+    const config = this.sourceConfig(sourceId);
+    if (config.kind !== 'plex' || !this.deps.secrets.get(PLEX_ACCOUNT)) return false;
+    try {
+      const server = (await this.plexServers()).find((x) => x.id === sourceId);
+      if (!server) return false;
+      const { url, version } = await this.plexTv().reach(server);
+      if (url === config.url) return false;
+      await this.deps.settings.update((s) => {
+        s.sources = s.sources.map((x) => (x.id === sourceId ? { ...config, url, version } : x));
+      });
+      this.dropSessions(sourceId);
+      this.deps.log?.('info', 'Plex server found at a new address');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   activeSession(): Session {
@@ -500,12 +764,22 @@ export class AppServices {
 
   /** Refresh from the server; on network failure fall back to the cache marked offline. */
   async refreshLibrary(): Promise<LibraryView> {
-    const { cache } = this.activeSession();
+    const { cache, source } = this.activeSession();
     const profileId = this.activeProfileId!;
     try {
       return { profileId, offline: false, ...(await cache.refresh()) };
     } catch (err) {
       const net = toNetError(err);
+      if (
+        source.kind === 'plex' &&
+        ['unreachable', 'timeout', 'tls-untrusted'].includes(net.code) &&
+        (await this.relocatePlex(source.serverId))
+      ) {
+        const snapshot = await this.session(profileId)
+          .cache.refresh()
+          .catch(() => null);
+        if (snapshot) return { profileId, offline: false, ...snapshot };
+      }
       const cached = await cache.loadCached();
       if (cached && ['unreachable', 'timeout', 'server-error'].includes(net.code)) {
         return { profileId, offline: true, ...cached };

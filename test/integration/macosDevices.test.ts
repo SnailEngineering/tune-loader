@@ -72,9 +72,9 @@ suite('MacDeviceProvider with a real FAT32 disk image (integration)', () => {
     expect(classifyVolume(vol!, ctx).reasons).toEqual(['virtual']);
     expect(classifyVolume(vol!, { ...ctx, allowVirtual: true }).eligible).toBe(true);
 
-    // Nothing on the internal disk is ever eligible.
+    // Nothing on the internal disk is ever eligible. (A real card may be plugged in: fine.)
     for (const v of await p.list()) {
-      if (!v.virtual)
+      if (!v.virtual && (!v.removable || v.hostsSystem))
         expect(classifyVolume(v, { ...ctx, allowVirtual: true }).eligible).toBe(false);
     }
 

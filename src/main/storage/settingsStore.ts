@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { defaultSettings, Settings } from '@shared/schemas/settings';
+import { defaultSettings, migrateSettings, Settings } from '@shared/schemas/settings';
 import { atomicWriteJson, readJsonWithFallback } from './atomicJson';
 
 /**
@@ -17,7 +17,7 @@ export class SettingsStore {
     settings: Settings;
     recoveredFrom: 'primary' | 'backup' | 'tmp' | 'defaults';
   }> {
-    const read = await readJsonWithFallback(this.path, (raw) => Settings.parse(raw));
+    const read = await readJsonWithFallback(this.path, migrateSettings);
     this.current = read?.value ?? defaultSettings();
     return { settings: this.get(), recoveredFrom: read?.from ?? 'defaults' };
   }

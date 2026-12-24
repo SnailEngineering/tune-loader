@@ -5,7 +5,7 @@ import { HexColor, IsoDate, MusicBrainzIds, SourceKind } from './common';
  * Card manifest, stored at `<card>/.offline-syncer/manifest.json` (PLAN §5.7).
  * Bump MANIFEST_SCHEMA and add a migration in `migrateManifest` for breaking changes.
  */
-export const MANIFEST_SCHEMA = 1 as const;
+export const MANIFEST_SCHEMA = 2 as const;
 
 export const SelectionType = z.enum(['MusicAlbum', 'Playlist', 'Audio']);
 export type SelectionType = z.infer<typeof SelectionType>;
@@ -25,8 +25,10 @@ export const ManifestOwner = z.object({
   name: z.string().min(1).max(40),
   avatar: z.string().min(1),
   color: HexColor,
-  /** The kid's own Jellyfin account (PLAN Q2). */
-  jellyfinUserId: z.string().min(1).optional(),
+  /** The kid's own account on their source, so another computer can recognise them (PLAN Q2). */
+  account: z
+    .object({ source: SourceKind, serverId: z.string().min(1), userId: z.string().min(1) })
+    .optional(),
 });
 
 export const ManifestSelection = z.object({
@@ -80,6 +82,12 @@ export const ManifestPlaylist = z.object({
   path: z.string().min(1),
 });
 
+/** A `folder.jpg` Tune Loader wrote into an album folder. */
+export const ManifestArtwork = z.object({
+  path: z.string().min(1),
+  size: z.number().int().nonnegative(),
+});
+
 export const InProgress = z
   .object({
     jobId: z.string().min(1),
@@ -113,16 +121,37 @@ export const CardManifest = z.object({
   selections: z.array(ManifestSelection),
   files: z.array(ManifestFile),
   playlists: z.array(ManifestPlaylist),
+  artwork: z.array(ManifestArtwork).optional(),
   inProgress: InProgress,
   /** "Other stuff" folders/files (card-relative paths) the kid picked to take off at the next load. */
   removeOther: z.array(z.string().min(1)).optional(),
 });
 export type CardManifest = z.infer<typeof CardManifest>;
 
+interface V1Manifest {
+  owner?: { jellyfinUserId?: string };
+  servers?: { id?: string }[];
+}
+
+/** Schema 1 only knew Jellyfin: `owner.jellyfinUserId` became `owner.account`. */
+function fromV1(raw: V1Manifest): unknown {
+  const { jellyfinUserId, ...owner } = raw.owner ?? {};
+  const serverId = raw.servers?.[0]?.id;
+  return {
+    ...raw,
+    schema: MANIFEST_SCHEMA,
+    owner:
+      jellyfinUserId && serverId
+        ? { ...owner, account: { source: 'jellyfin', serverId, userId: jellyfinUserId } }
+        : owner,
+  };
+}
+
 /** Parse any stored manifest, migrating older schemas forward. Throws on invalid data. */
 export function migrateManifest(raw: unknown): CardManifest {
   if (typeof raw !== 'object' || raw === null) throw new Error('manifest is not an object');
   const schema = (raw as { schema?: unknown }).schema;
   if (schema === MANIFEST_SCHEMA) return CardManifest.parse(raw);
+  if (schema === 1) return CardManifest.parse(fromV1(raw as V1Manifest));
   throw new Error(`unsupported manifest schema: ${String(schema)}`);
 }

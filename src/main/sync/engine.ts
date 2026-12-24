@@ -12,7 +12,7 @@ import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
 import type { PlayerPreset } from './presets';
 import { writePlaylists, type DesiredPlaylist } from './playlists';
-import { stageAlbum } from './stage';
+import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
 
 /**
  * The sync engine (PLAN §5.4–5.6). Plain module with injected dependencies so it can move into
@@ -53,6 +53,8 @@ export interface SyncDeps {
   now?: () => Date;
   onProgress?: (p: SyncProgress) => void;
   log?: (level: 'info' | 'warn', message: string) => void;
+  /** Covers for albums the source has none for. */
+  findCover?: FindCover;
   /** Dev/test only: pause inside each card write, after the file is created. */
   copyDelayMs?: number;
   /** For tests: retry backoff. */
@@ -133,7 +135,13 @@ async function expand(manifest: CardManifest, source: ContentSource): Promise<Ex
         throw new NetError('not-found', 'album is empty');
       desired.push({ key, tracks });
       if (sel.type === 'Playlist')
-        playlists.push({ id: sel.id, serverId: sel.serverId, name: sel.name, tracks });
+        playlists.push({
+          source: sel.source,
+          id: sel.id,
+          serverId: sel.serverId,
+          name: sel.name,
+          tracks,
+        });
     } catch (err) {
       if (err instanceof NetError && (err.code === 'not-found' || err.code === 'forbidden')) {
         pinned.add(key);
@@ -177,6 +185,7 @@ export async function cleanAppleDouble(mount: string, manifest: CardManifest): P
   for (const p of [
     ...manifest.files.map((f) => f.path),
     ...manifest.playlists.map((p) => p.path),
+    ...(manifest.artwork ?? []).map((a) => a.path),
   ]) {
     const parts = p.split('/');
     for (let i = 1; i <= parts.length; i++) ours.add(parts.slice(0, i).join('/'));
@@ -213,6 +222,77 @@ async function copyToCard(staged: string, dest: string, delayMs = 0): Promise<nu
     throw new Error(`size check failed for ${dest}: ${size} != ${data.length}`);
   await unlink(appleDouble(dest)).catch(() => undefined);
   return size;
+}
+
+const FOLDER_ART = 'folder.jpg';
+
+/**
+ * Put the cover in each album folder as `folder.jpg` when the preset wants it, for players that
+ * show it when browsing folders or can't read embedded art. Removes ours where the album is
+ * gone; never replaces a picture someone else put there.
+ */
+export async function writeFolderArt(
+  manifest: CardManifest,
+  deps: Pick<SyncDeps, 'source' | 'cards' | 'mount' | 'preset' | 'signal' | 'findCover'>,
+): Promise<CardManifest> {
+  const { mount, source, preset, signal } = deps;
+  const root = join(mount, manifest.layout.musicRoot);
+  const albums = new Map<string, ManifestFile>();
+  if (preset.folderJpg && preset.artPx)
+    for (const f of manifest.files) {
+      const dir = f.path.slice(0, f.path.lastIndexOf('/'));
+      if (!albums.has(dir)) albums.set(dir, f);
+    }
+  const sizeOf = async (rel: string) =>
+    (await stat(cardPath(mount, rel)).catch(() => null))?.size ?? null;
+
+  let current = manifest;
+  const save = async (artwork: { path: string; size: number }[]) => {
+    current = await deps.cards.save(mount, { ...current, artwork });
+  };
+  for (const art of manifest.artwork ?? []) {
+    const onCard = await sizeOf(art.path);
+    const dir = dirname(art.path);
+    if (albums.has(dir) && onCard === art.size) continue;
+    if (!albums.has(dir) && onCard === art.size) {
+      const abs = cardPath(mount, art.path);
+      await assertInside([root], abs);
+      await unlink(abs);
+      await unlink(appleDouble(abs)).catch(() => undefined);
+      await removeIfEmpty(dirname(abs), root);
+    }
+    await save((current.artwork ?? []).filter((a) => a.path !== art.path));
+  }
+
+  const have = new Set((current.artwork ?? []).map((a) => a.path));
+  for (const [dir, f] of albums) {
+    signal?.throwIfAborted();
+    const path = `${dir}/${FOLDER_ART}`;
+    if (have.has(path) || !f.albumId || f.source !== source.kind || f.serverId !== source.serverId)
+      continue;
+    if ((await sizeOf(path)) !== null) continue; // not ours: leave it
+    const jpeg = await fetchAlbumArt(source, f.albumId, preset.artPx, signal, async () =>
+      deps.findCover ? deps.findCover(f.musicBrainz, preset.artPx, 80, signal) : null,
+    );
+    if (!jpeg) continue;
+    const abs = cardPath(mount, path);
+    await assertInside([root], abs);
+    try {
+      const fh = await open(abs, 'wx');
+      try {
+        await fh.writeFile(jpeg);
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+    } catch (err) {
+      if (codeOf(err) === 'EEXIST') continue;
+      await unlink(abs).catch(() => undefined);
+      throw err;
+    }
+    await save([...(current.artwork ?? []), { path, size: jpeg.length }]);
+  }
+  return current;
 }
 
 export async function runSync(start: CardManifest, deps: SyncDeps): Promise<SyncResult> {
@@ -257,6 +337,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       asciiOnly: manifest.layout.asciiOnly,
       musicRoot: manifest.layout.musicRoot,
       bitrate: deps.bitrate,
+      maxTranscode: deps.source.maxTranscodeBitrate,
       cluster: Number(fsInfo.bsize) || 32768,
       pinned,
     });
@@ -323,6 +404,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
         preset,
         signal,
         delay: deps.retryDelay,
+        findCover: deps.findCover,
       });
       try {
         for (let i = 0; i < staged.length; i++) {
@@ -402,6 +484,14 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     } catch (err) {
       if (codeOf(err) !== 'ENOSPC') throw err;
       cardFull = true;
+    }
+    if (!cardFull) {
+      try {
+        manifest = await writeFolderArt(manifest, deps);
+      } catch (err) {
+        if (codeOf(err) !== 'ENOSPC') throw err;
+        cardFull = true;
+      }
     }
     await cleanAppleDouble(mount, { ...manifest, playlists: playlistFiles }).catch((err) =>
       deps.log?.('warn', `AppleDouble cleanup failed: ${String(err)}`),

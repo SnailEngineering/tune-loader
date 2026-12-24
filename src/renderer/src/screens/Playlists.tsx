@@ -7,7 +7,7 @@ import { PlayButton } from '../player';
 /**
  * The kid-friendly playlist maker (PLAN §4.2 step 5b): make a playlist, add songs from albums
  * and search, reorder with big ▲▼ buttons, take songs out, rename, undo. Edits go straight to
- * the kid's Jellyfin account; "Load my card" then copies the playlist like an album.
+ * the kid's account on the server (or app data for a folder); "Load my card" then copies the playlist like an album.
  */
 
 export const NAME_IDEAS = [
@@ -141,16 +141,18 @@ export function AddToPlaylist({
       )}
       {open === 'pick' && (
         <div className="popover" role="menu" aria-label="Pick a playlist">
-          {library.playlists.map((p) => (
-            <button
-              key={p.id}
-              role="menuitem"
-              className="popover__item"
-              onClick={() => void add(p.id, p.name)}
-            >
-              📜 {p.name}
-            </button>
-          ))}
+          {library.playlists
+            .filter((p) => !p.readOnly)
+            .map((p) => (
+              <button
+                key={p.id}
+                role="menuitem"
+                className="popover__item"
+                onClick={() => void add(p.id, p.name)}
+              >
+                📜 {p.name}
+              </button>
+            ))}
           <button role="menuitem" className="popover__item" onClick={() => setOpen('new')}>
             ➕ New playlist…
           </button>
@@ -178,6 +180,7 @@ export function PlaylistEditor({
   playlistId,
   name,
   entries,
+  readOnly = false,
   setEntries,
   onRenamed,
   onDeleted,
@@ -185,6 +188,8 @@ export function PlaylistEditor({
   playlistId: string;
   name: string;
   entries: PlaylistEntry[];
+  /** Show and play it, but offer no changes. */
+  readOnly?: boolean;
   setEntries: (e: PlaylistEntry[]) => void;
   onRenamed: (name: string) => void;
   onDeleted: () => void;
@@ -281,9 +286,14 @@ export function PlaylistEditor({
             </button>
           </form>
         ) : (
-          <button className="button button--ghost button--small" onClick={() => setRenaming(name)}>
-            ✏️ Rename
-          </button>
+          !readOnly && (
+            <button
+              className="button button--ghost button--small"
+              onClick={() => setRenaming(name)}
+            >
+              ✏️ Rename
+            </button>
+          )
         )}
         {undo && (
           <button
@@ -326,12 +336,14 @@ export function PlaylistEditor({
             </button>
           </>
         ) : (
-          <button
-            className="button button--ghost button--small"
-            onClick={() => setConfirmDelete(true)}
-          >
-            🗑️ Delete playlist
-          </button>
+          !readOnly && (
+            <button
+              className="button button--ghost button--small"
+              onClick={() => setConfirmDelete(true)}
+            >
+              🗑️ Delete playlist
+            </button>
+          )
         )}
       </div>
       {error && (
@@ -353,30 +365,34 @@ export function PlaylistEditor({
               <span className="track__time muted">{formatDuration(e.track.durationMs)}</span>
               <span className="track__tools">
                 <PlayButton track={e.track} />
-                <button
-                  className="iconbutton"
-                  aria-label={`Move ${e.track.name} up`}
-                  disabled={busy || i === 0}
-                  onClick={() => move(i, i - 1)}
-                >
-                  ▲
-                </button>
-                <button
-                  className="iconbutton"
-                  aria-label={`Move ${e.track.name} down`}
-                  disabled={busy || i === entries.length - 1}
-                  onClick={() => move(i, i + 1)}
-                >
-                  ▼
-                </button>
-                <button
-                  className="iconbutton"
-                  aria-label={`Take ${e.track.name} out`}
-                  disabled={busy}
-                  onClick={() => remove(i)}
-                >
-                  ✕
-                </button>
+                {!readOnly && (
+                  <>
+                    <button
+                      className="iconbutton"
+                      aria-label={`Move ${e.track.name} up`}
+                      disabled={busy || i === 0}
+                      onClick={() => move(i, i - 1)}
+                    >
+                      ▲
+                    </button>
+                    <button
+                      className="iconbutton"
+                      aria-label={`Move ${e.track.name} down`}
+                      disabled={busy || i === entries.length - 1}
+                      onClick={() => move(i, i + 1)}
+                    >
+                      ▼
+                    </button>
+                    <button
+                      className="iconbutton"
+                      aria-label={`Take ${e.track.name} out`}
+                      disabled={busy}
+                      onClick={() => remove(i)}
+                    >
+                      ✕
+                    </button>
+                  </>
+                )}
               </span>
             </li>
           ))}

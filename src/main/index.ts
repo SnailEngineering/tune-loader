@@ -1,7 +1,17 @@
 import { rm } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { app, BrowserWindow, ipcMain, net, protocol, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeImage,
+  net,
+  protocol,
+  session,
+  shell,
+} from 'electron';
 import { PushChannels } from '@shared/ipc';
 import { AppServices, imagesDir, toAppError } from './app/services';
 import { ParentLock } from './app/parentLock';
@@ -9,6 +19,7 @@ import { runSmokeTest } from './app/smokeTest';
 import { checkForUpdate, UpdateWatcher } from './app/updates';
 import { SyncController } from './app/syncController';
 import { CardStore } from './cards/cardStore';
+import { FfmpegConverter, ffmpegCandidates } from './convert/ffmpeg';
 import { FakeDeviceProvider } from './devices/adapters/fake';
 import { LinuxDeviceProvider } from './devices/adapters/linux';
 import { MacDeviceProvider } from './devices/adapters/macos';
@@ -16,10 +27,11 @@ import { WindowsDeviceProvider } from './devices/adapters/windows';
 import type { DeviceProvider } from './devices/types';
 import { DeviceWatcher } from './devices/watcher';
 import { registerIpcHandlers } from './ipc/handlers';
-import type { FetchLike } from './jellyfin/client';
+import { CoverFinder, type ImageEncoder } from './library/coverFinder';
 import { ImageCache, parseCoverUrl } from './library/imageCache';
 import { servePreview } from './library/preview';
 import { initLogging } from './logging';
+import type { FetchLike } from './net/fetch';
 import { hardenSession, hardenWindow } from './security';
 import { electronCipher } from './storage/electronCipher';
 import { SecretStore } from './storage/secretStore';
@@ -32,7 +44,7 @@ const smokeTest = process.argv.includes('--smoke-test');
 const userDataOverride = process.env['TUNE_LOADER_USER_DATA'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
 
-// Cover art is served by main so Jellyfin tokens never reach the renderer (PLAN §3.1).
+// Cover art is served by main so server tokens never reach the renderer (PLAN §3.1).
 protocol.registerSchemesAsPrivileged([
   { scheme: 'jfimg', privileges: { standard: true, secure: true, supportFetchAPI: true } },
   // Song previews: `stream` lets <audio> seek with Range requests.
@@ -43,6 +55,9 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 /** Fake cards (dev/tests) win; otherwise the OS adapter. */
+/** Tests on macOS disk images: '1' allows them, 'only' also hides every real card. */
+const diskImages = app.isPackaged ? undefined : process.env['TUNE_LOADER_ALLOW_DISK_IMAGES'];
+
 function deviceProvider(): DeviceProvider {
   const fake = FakeDeviceProvider.fromEnv(
     process.env['OFFLINE_SYNCER_FAKE_DEVICES'],
@@ -50,7 +65,15 @@ function deviceProvider(): DeviceProvider {
     process.env['OFFLINE_SYNCER_FAKE_CAPACITY'],
   );
   if (fake) return fake;
-  if (process.platform === 'darwin') return new MacDeviceProvider();
+  if (process.platform === 'darwin') {
+    const mac = new MacDeviceProvider();
+    if (diskImages !== 'only') return mac;
+    return {
+      name: mac.name,
+      list: async () => (await mac.list()).filter((v) => v.virtual),
+      eject: (v) => mac.eject(v),
+    };
+  }
   if (process.platform === 'linux') return new LinuxDeviceProvider();
   if (process.platform === 'win32') return new WindowsDeviceProvider();
   return { name: 'none', list: async () => [], eject: async () => {} };
@@ -59,6 +82,23 @@ function deviceProvider(): DeviceProvider {
 /** Chromium's network stack: uses the OS / NSS certificate store (PLAN Q3). */
 const netFetch: FetchLike = (input, init) =>
   net.fetch(input instanceof URL ? input.toString() : input, init);
+
+/** Shrink covers with Chromium's decoder. Its JPEGs are baseline, which every player can read. */
+const encodeImage: ImageEncoder = (bytes, size, quality) => {
+  const image = nativeImage.createFromBuffer(bytes);
+  if (image.isEmpty()) return null;
+  const { width, height } = image.getSize();
+  const longest = Math.max(width, height);
+  if (longest <= size) return image.toJPEG(quality);
+  const scale = size / longest;
+  return image
+    .resize({
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+      quality: 'best',
+    })
+    .toJPEG(quality);
+};
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -114,10 +154,14 @@ async function start(): Promise<BrowserWindow> {
   // Staging lives on disk (on a Pi, /tmp may be RAM). Leftovers from a crash are useless.
   const stagingRoot = join(userData, 'staging');
   await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+  await rm(join(userData, 'cache', 'library', 'converting'), {
+    recursive: true,
+    force: true,
+  }).catch(() => undefined);
   const provider = deviceProvider();
   const cardStore = new CardStore(join(userData, 'cards'), app.getVersion());
   // Dev only: let hdiutil FAT images act as cards (never in a packaged app).
-  const allowVirtual = !app.isPackaged && process.env['TUNE_LOADER_ALLOW_DISK_IMAGES'] === '1';
+  const allowVirtual = diskImages === '1' || diskImages === 'only';
   // eslint-disable-next-line prefer-const -- assigned after services, which the watcher needs
   let services: AppServices;
   const watcher = new DeviceWatcher({
@@ -141,6 +185,14 @@ async function start(): Promise<BrowserWindow> {
     },
     onError: (err) => log.warn('device poll failed', err),
   });
+  const covers = new CoverFinder(netFetch, encodeImage);
+  const converter = new FfmpegConverter(
+    ffmpegCandidates({
+      env: process.env,
+      platform: process.platform,
+      resourcesPath: app.isPackaged ? process.resourcesPath : undefined,
+    }),
+  );
   services = new AppServices({
     parent: new ParentLock(
       () => settings.get().pin,
@@ -154,6 +206,19 @@ async function start(): Promise<BrowserWindow> {
     secrets,
     fetch: netFetch,
     cacheRoot: join(userData, 'cache', 'library'),
+    playlistRoot: join(userData, 'playlists'),
+    converter,
+    encodeImage,
+    covers,
+    pickFolder: async () => {
+      const opts: Electron.OpenDialogOptions = {
+        title: 'Pick your music folder',
+        properties: ['openDirectory'],
+      };
+      const r = await (window ? dialog.showOpenDialog(window, opts) : dialog.showOpenDialog(opts));
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    openExternal: (url) => shell.openExternal(url),
     deviceId: settings.get().deviceId,
     deviceName: hostname(),
     appVersion: app.getVersion(),
@@ -166,6 +231,7 @@ async function start(): Promise<BrowserWindow> {
       log: (level, message) => log[level](message),
       player: () => settings.get().player,
       toError: toAppError,
+      findCover: (mb, px, quality, signal) => covers.find(mb, px, quality, signal),
       copyDelayMs: app.isPackaged
         ? undefined
         : Number(process.env['TUNE_LOADER_TEST_COPY_DELAY_MS']) || undefined,

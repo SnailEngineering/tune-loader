@@ -50,6 +50,8 @@ export interface PlanInput {
   asciiOnly: boolean;
   musicRoot: string;
   bitrate: number;
+  /** The source's conversion cap (`ContentSource.maxTranscodeBitrate`). */
+  maxTranscode?: number;
   cluster: number;
   /**
    * Selection keys whose tracks we can't list right now (item unavailable to the kid, or a
@@ -119,7 +121,9 @@ export function plan(input: PlanInput): SyncPlan {
 
   const adds: PlannedAdd[] = [];
   for (const tracks of albums.values()) {
-    const outputs = new Map(tracks.map((t) => [t.id, decideOutput(t, p, input.bitrate)]));
+    const outputs = new Map(
+      tracks.map((t) => [t.id, decideOutput(t, p, input.bitrate, input.maxTranscode)]),
+    );
     const paths = planAlbumPaths(tracks, (t) => outputs.get(t.id)!.ext, p, input.asciiOnly, state);
     for (const t of tracks) {
       const output = outputs.get(t.id)!;

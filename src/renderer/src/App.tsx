@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppState, CardView } from '@shared/ipc';
+import type { AppState, CardView, SourceView } from '@shared/ipc';
 import { api, isAppError, kidMessage, unwrap } from './api';
 import { AddKid } from './screens/AddKid';
 import { Browse } from './screens/Browse';
@@ -8,15 +8,17 @@ import { GrownUps } from './screens/GrownUps';
 import { PutCardBack } from './screens/SyncScreen';
 import { PickKid } from './screens/PickKid';
 import { GrownUpsGate } from './screens/PinPad';
-import { ServerSetup } from './screens/ServerSetup';
+import { SourceSetup } from './screens/SourceSetup';
 import { useCards } from './useCards';
 
-type Screen = 'auto' | 'grown-ups' | 'server' | 'add-kid' | 'look-around' | 'not-now';
+type Screen = 'auto' | 'grown-ups' | 'source' | 'add-kid' | 'look-around' | 'not-now';
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [screen, setScreen] = useState<Screen>('auto');
   const [toast, setToast] = useState<string | null>(null);
+  /** The source being changed on the 'source' screen; null = adding one. */
+  const [editing, setEditing] = useState<SourceView | null>(null);
   const cards = useCards();
 
   const reload = async (next: Screen = 'auto') => {
@@ -53,7 +55,7 @@ export function App() {
   useEffect(() => {
     if (
       !autoCard ||
-      !state?.server ||
+      !state?.sources.length ||
       state.activeCardVolumeId === autoCard.volumeId ||
       screen !== 'auto'
     )
@@ -65,17 +67,18 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [autoCard, state?.server, state?.activeCardVolumeId, screen]);
+  }, [autoCard, state?.sources.length, state?.activeCardVolumeId, screen]);
 
   if (!state || !cards) return <p className="muted panel">Starting…</p>;
 
-  if (screen === 'server' || !state.server) {
+  if (screen === 'source' || !state.sources.length) {
     return (
       <GrownUpsGate onCancel={() => setScreen('auto')}>
-        <ServerSetup
-          initialUrl={state.server?.url}
-          onDone={() => reload()}
-          onCancel={state.server ? () => setScreen('grown-ups') : undefined}
+        <SourceSetup
+          first={!state.sources.length}
+          source={editing ?? undefined}
+          onDone={() => reload(state.profiles.length ? 'grown-ups' : 'auto')}
+          onCancel={state.sources.length ? () => setScreen('grown-ups') : undefined}
         />
       </GrownUpsGate>
     );
@@ -84,6 +87,7 @@ export function App() {
     return (
       <GrownUpsGate onCancel={() => setScreen('auto')}>
         <AddKid
+          sources={state.sources}
           onDone={() => reload()}
           onCancel={state.profiles.length ? () => setScreen('grown-ups') : undefined}
         />
@@ -97,7 +101,10 @@ export function App() {
           state={state}
           onChanged={() => reload('grown-ups')}
           onAddKid={() => setScreen('add-kid')}
-          onServer={() => setScreen('server')}
+          onSource={(source) => {
+            setEditing(source ?? null);
+            setScreen('source');
+          }}
           onDone={() => setScreen('auto')}
         />
       </GrownUpsGate>

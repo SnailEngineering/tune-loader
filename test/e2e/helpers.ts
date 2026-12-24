@@ -37,7 +37,7 @@ export async function launch(
   };
   if (opts.realDevices) {
     delete env['OFFLINE_SYNCER_FAKE_DEVICES'];
-    env['TUNE_LOADER_ALLOW_DISK_IMAGES'] = '1';
+    env['TUNE_LOADER_ALLOW_DISK_IMAGES'] = 'only'; // never show a real card to a test
   } else {
     // Fake devices by default so a real card in the machine never matters.
     env['OFFLINE_SYNCER_FAKE_DEVICES'] = (opts.fakeCards ?? [join(userData, 'no-such-card')]).join(
@@ -80,6 +80,7 @@ export async function devCreds(): Promise<DevCreds | null> {
 
 /** Connect to the dev server and add kids "Ava" (kid-a) and "Ben" (kid-b). Ends on the insert-card screen. */
 export async function setUpKids(page: Page, creds: DevCreds): Promise<void> {
+  await page.getByRole('button', { name: /Jellyfin/ }).click();
   await page.getByLabel('Jellyfin address').fill(creds.server);
   await page.getByRole('button', { name: 'Connect' }).click();
   for (const [i, display] of ['Ava', 'Ben'].entries()) {

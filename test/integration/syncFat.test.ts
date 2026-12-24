@@ -61,7 +61,7 @@ suite('sync onto a real FAT32 image (macOS integration)', () => {
       mount,
       { id: 'v', fsType: 'vfat', sizeBytes: 160e6 } as VolumeInfo,
       { profileId: 'p1', name: 'Ben', avatar: 'owl', color: '#3366FF' },
-      { id: info.id, name: info.name },
+      { source: 'jellyfin', id: info.id, name: info.name },
       {
         preset: 'innioasis-y2',
         musicRoot: 'Music',

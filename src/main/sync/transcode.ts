@@ -12,16 +12,16 @@ export interface OutputDecision {
 
 const MP3_CONTAINERS = new Set(['mp3', 'mpeg']);
 const AAC_CONTAINERS = new Set(['m4a', 'mp4', 'aac', 'm4b']);
-/**
- * Jellyfin 12.4 clamps stereo MP3 transcodes to 256 kbps (`-ab 256000` whatever we ask for;
- * verified against the dev server 2026-12-10). Record what we really get.
- */
-export const JELLYFIN_MP3_TRANSCODE_CAP = 256_000;
-
 /** CBR/VBR headers report slightly over nominal (e.g. 320 kbps VBR peaks); allow a little slack. */
 const BITRATE_SLACK = 8_000;
 
-export function decideOutput(track: Track, p: PlayerPreset, targetBitrate: number): OutputDecision {
+/** `maxTranscode` is the source's cap (`ContentSource.maxTranscodeBitrate`). */
+export function decideOutput(
+  track: Track,
+  p: PlayerPreset,
+  targetBitrate: number,
+  maxTranscode = 320_000,
+): OutputDecision {
   const f = track.file;
   const container = f.container.toLowerCase().split(',')[0]!.trim();
   const codec = (f.codec ?? '').toLowerCase();
@@ -29,7 +29,7 @@ export function decideOutput(track: Track, p: PlayerPreset, targetBitrate: numbe
     transcode: true,
     codec: 'mp3',
     ext: 'mp3',
-    bitrate: Math.min(targetBitrate, JELLYFIN_MP3_TRANSCODE_CAP),
+    bitrate: Math.min(targetBitrate, maxTranscode),
   };
   if (!f.sizeBytes) return transcode;
   const okRate = f.sampleRate === undefined || f.sampleRate <= 48_000;

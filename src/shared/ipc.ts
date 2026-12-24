@@ -34,6 +34,13 @@ export type ErrorCode =
   | 'server-error'
   | 'bad-response'
   | 'no-server'
+  | 'source-in-use'
+  | 'read-only'
+  | 'convert-failed'
+  | 'no-converter'
+  | 'folder-missing'
+  | 'folder-is-card'
+  | 'network-address'
   | 'no-profile'
   | 'invalid-input'
   | 'card-busy'
@@ -48,11 +55,32 @@ export interface AppError {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
 
-export interface ServerView {
-  url: string;
+/** A configured music source (docs/SOURCES.md). */
+export interface SourceView {
   id: string;
+  kind: 'jellyfin' | 'plex' | 'folder';
   name: string;
-  version: string;
+  /** Its web address, or the folder's path. */
+  location: string;
+  version?: string;
+}
+
+export type ConnectSourceInput =
+  | { kind: 'jellyfin'; url: string }
+  /** One of the servers `pollPlexSignIn` returned. */
+  | { kind: 'plex'; serverId: string }
+  /** `sourceId` re-points an existing folder source (the library moved). */
+  | { kind: 'folder'; path: string; sourceId?: string };
+
+export type PlexSignInStatus =
+  | { status: 'waiting' }
+  | { status: 'expired' }
+  | { status: 'ready'; servers: { id: string; name: string }[] };
+
+/** What a grown-up can pick for a new kid on a Plex or folder source. */
+export interface AccountChoices {
+  plexUsers: { id: string; name: string; needsPin: boolean; isAdmin: boolean }[];
+  folders: string[];
 }
 
 export interface ProfileView {
@@ -60,7 +88,9 @@ export interface ProfileView {
   name: string;
   avatar: string;
   color: string;
-  jellyfinUserName?: string;
+  sourceId?: string;
+  /** Their user name on the source, or the folders they can see. */
+  accountName?: string;
   signedIn: boolean;
 }
 
@@ -72,7 +102,7 @@ export interface ParentStatusView {
 }
 
 export interface AppState {
-  server: ServerView | null;
+  sources: SourceView[];
   profiles: ProfileView[];
   activeProfileId: string | null;
   /** The card the kid is working on (PLAN §4.2); null = browse-only. */
@@ -109,7 +139,7 @@ export interface CardView {
   /** Set when the card has a valid Tune Loader manifest. */
   cardId: string | null;
   owner: { profileId: string; name: string; avatar: string; color: string } | null;
-  /** The local profile that owns it (matched by profile ID or Jellyfin user), if any. */
+  /** The local profile that owns it (matched by profile ID or account), if any. */
   localProfileId: string | null;
   /** Non-empty when the volume is removable but not usable; such cards are view-only hints. */
   problems: CardProblem[];
@@ -119,12 +149,14 @@ export interface NewKidInput {
   name: string;
   avatar: string;
   color: string;
-  jellyfinUserName: string;
-  password: string;
+  account:
+    | { kind: 'jellyfin'; sourceId: string; userName: string; password: string }
+    | { kind: 'plex'; sourceId: string; userId: string; pin?: string }
+    | { kind: 'folder'; sourceId: string; folders: string[] };
 }
 
 export interface AccountWarning {
-  code: 'is-admin' | 'no-download' | 'no-transcode';
+  code: 'is-admin' | 'no-download' | 'no-transcode' | 'no-converter';
 }
 
 export interface LibraryView {
@@ -153,7 +185,16 @@ export interface TuneLoaderApi {
   log(level: LogLevel, message: string): Promise<void>;
 
   getState(): Promise<AppState>;
-  connectServer(url: string): Promise<Result<ServerView>>;
+  /** Add a music source, or update the one with the same ID. */
+  connectSource(input: ConnectSourceInput): Promise<Result<SourceView>>;
+  /** Forget a source. Refused while a kid uses it. */
+  removeSource(sourceId: string): Promise<Result<null>>;
+  /** The system's folder picker; null if cancelled. */
+  pickFolder(): Promise<Result<string | null>>;
+  /** Open Plex's sign-in page in the browser, then poll until the grown-up is done there. */
+  startPlexSignIn(): Promise<Result<null>>;
+  pollPlexSignIn(): Promise<Result<PlexSignInStatus>>;
+  accountChoices(sourceId: string): Promise<Result<AccountChoices>>;
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
   /** Grown-ups PIN (PLAN Phase 5): status, unlock, lock again, set/change/remove. */
@@ -306,7 +347,12 @@ export const IpcChannels = {
   appInfo: 'app:info',
   log: 'app:log',
   getState: 'setup:state',
-  connectServer: 'setup:connect-server',
+  connectSource: 'setup:connect-source',
+  removeSource: 'setup:remove-source',
+  pickFolder: 'setup:pick-folder',
+  startPlexSignIn: 'setup:plex-sign-in',
+  pollPlexSignIn: 'setup:plex-sign-in-status',
+  accountChoices: 'setup:account-choices',
   addKid: 'setup:add-kid',
   removeKid: 'setup:remove-kid',
   setActiveProfile: 'setup:set-active-profile',

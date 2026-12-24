@@ -13,7 +13,14 @@ export type NetErrorCode =
   | 'not-found'
   | 'server-too-old'
   | 'server-error'
-  | 'bad-response';
+  | 'bad-response'
+  | 'read-only'
+  | 'convert-failed'
+  | 'no-converter'
+  | 'folder-missing'
+  | 'folder-is-card'
+  | 'network-address'
+  | 'invalid-input';
 
 export class NetError extends Error {
   constructor(

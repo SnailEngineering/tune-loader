@@ -5,7 +5,7 @@ import {
   selectionKey,
   type CardManifest as Manifest,
 } from './manifest';
-import { Settings, defaultSettings } from './settings';
+import { Settings, defaultSettings, migrateSettings } from './settings';
 
 const now = '2026-12-09T18:00:00Z';
 
@@ -17,7 +17,7 @@ function sampleManifest(): Manifest {
     id: 'alb1',
   };
   return {
-    schema: 1,
+    schema: 2,
     app: { name: 'offline-syncer', version: '0.0.1' },
     cardId: '6f1c2b9e-0c7e-4b8a-9a52-3f0f3c1d2a11',
     owner: {
@@ -25,7 +25,7 @@ function sampleManifest(): Manifest {
       name: 'Kid A',
       avatar: 'fox',
       color: '#FF7A00',
-      jellyfinUserId: 'u1',
+      account: { source: 'jellyfin', serverId: 'srv1', userId: 'u1' },
     },
     servers: [{ source: 'jellyfin', id: 'srv1', name: 'Home' }],
     createdAt: now,
@@ -84,6 +84,36 @@ describe('CardManifest', () => {
   });
 });
 
+describe('schema 1 (Jellyfin only)', () => {
+  it('card manifests keep their owner account and files', () => {
+    const { account: _a, ...owner } = sampleManifest().owner;
+    const old = { ...sampleManifest(), schema: 1, owner: { ...owner, jellyfinUserId: 'u1' } };
+    expect(migrateManifest(old)).toEqual(sampleManifest());
+  });
+
+  it('settings turn the server into a source and link the kids to it', () => {
+    const { sources: _s, ...rest } = defaultSettings();
+    const kid = { id: 'p', name: 'A', avatar: 'fox', color: '#FF7A00' };
+    const next = migrateSettings({
+      ...rest,
+      schema: 1,
+      server: { url: 'https://jf.home', id: 'srv1', name: 'Home', version: '12.4.0' },
+      profiles: [{ ...kid, jellyfin: { userId: 'u1', userName: 'kid-a' } }, kid],
+    });
+    expect(next.sources).toEqual([
+      { kind: 'jellyfin', url: 'https://jf.home', id: 'srv1', name: 'Home', version: '12.4.0' },
+    ]);
+    expect(next.profiles[0]!.account).toEqual({
+      kind: 'jellyfin',
+      sourceId: 'srv1',
+      userId: 'u1',
+      userName: 'kid-a',
+    });
+    expect(next.profiles[1]).toEqual(kid);
+    expect(next.deviceId).toBe(rest.deviceId);
+  });
+});
+
 describe('Settings', () => {
   it('defaults are valid and match decisions', () => {
     const d = defaultSettings();
@@ -98,8 +128,10 @@ describe('Settings', () => {
   it('rejects a non-URL server address and bad colors', () => {
     const d = defaultSettings();
     expect(
-      Settings.safeParse({ ...d, server: { url: 'nope', id: 'x', name: '', version: '12.4.0' } })
-        .success,
+      Settings.safeParse({
+        ...d,
+        sources: [{ kind: 'jellyfin', url: 'nope', id: 'x', name: '', version: '12.4.0' }],
+      }).success,
     ).toBe(false);
     expect(
       Settings.safeParse({

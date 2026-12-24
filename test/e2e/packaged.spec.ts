@@ -15,7 +15,7 @@ test('the packaged app starts, shows setup, and keeps the renderer sandboxed', a
   expect(existsSync(binary!)).toBe(true);
   const { page, userData, close } = await launch({ executablePath: binary });
   try {
-    await expect(page.getByLabel('Jellyfin address')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: /Plex/ })).toBeVisible({ timeout: 30_000 });
     const info = await page.evaluate(() =>
       (globalThis as unknown as { api: { appInfo(): Promise<{ version: string }> } }).api.appInfo(),
     );

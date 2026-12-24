@@ -16,7 +16,8 @@ export function estimateTrackBytes(
 ): number {
   const overhead = TAG_OVERHEAD + (opts.withArt ? ART_OVERHEAD : 0);
   const audio =
-    !out.transcode && track.file.sizeBytes
+    // Unknown length: the original's size is the best (and usually a too-high) guess.
+    track.file.sizeBytes && (!out.transcode || !track.durationMs)
       ? track.file.sizeBytes
       : Math.ceil((track.durationMs / 1000) * ((out.bitrate ?? 320_000) / 8) * 1.01);
   return roundUp(audio + overhead, Math.max(opts.cluster, 512));

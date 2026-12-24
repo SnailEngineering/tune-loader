@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { SourceKind } from '@shared/schemas/common';
 import {
   CardManifest,
   MANIFEST_SCHEMA,
@@ -32,7 +33,7 @@ export interface CardOwner {
   name: string;
   avatar: string;
   color: string;
-  jellyfinUserId?: string;
+  account?: { source: SourceKind; serverId: string; userId: string };
 }
 
 export class CardStore {
@@ -68,7 +69,7 @@ export class CardStore {
     mount: string,
     volume: VolumeInfo,
     owner: CardOwner,
-    server: { id: string; name: string },
+    server: { source: SourceKind; id: string; name: string },
     layout: Manifest['layout'],
   ): Promise<Manifest> {
     const stamp = this.now().toISOString();
@@ -77,7 +78,7 @@ export class CardStore {
       app: { name: 'offline-syncer', version: this.appVersion },
       cardId: randomUUID(),
       owner,
-      servers: [{ source: 'jellyfin', id: server.id, name: server.name }],
+      servers: [server],
       createdAt: stamp,
       updatedAt: stamp,
       volumeHint: { uuid: volume.volumeUuid, fs: volume.fsType, sizeBytes: volume.sizeBytes },

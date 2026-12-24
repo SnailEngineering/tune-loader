@@ -4,7 +4,7 @@
  * Unsigned Mac and .deb installs can't update themselves, so the app only shows a link.
  */
 import type { UpdateView } from '@shared/ipc';
-import type { FetchLike } from '../jellyfin/client';
+import type { FetchLike } from '../net/fetch';
 
 export const RELEASES_API =
   'https://api.github.com/repos/SnailEngineering/tune-loader/releases/latest';

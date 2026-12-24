@@ -13,7 +13,7 @@ import { decideOutput } from './transcode';
 export function selectionBytes(
   tracks: Track[],
   manifest: CardManifest,
-  opts: { preset: PlayerPreset; bitrate: number; cluster: number },
+  opts: { preset: PlayerPreset; bitrate: number; maxTranscode?: number; cluster: number },
 ): number {
   const onCard = new Set(manifest.files.map((f) => f.itemId));
   const seen = new Set<string>();
@@ -21,7 +21,7 @@ export function selectionBytes(
   for (const t of tracks) {
     if (onCard.has(t.id) || seen.has(t.id)) continue;
     seen.add(t.id);
-    total += estimateTrackBytes(t, decideOutput(t, opts.preset, opts.bitrate), {
+    total += estimateTrackBytes(t, decideOutput(t, opts.preset, opts.bitrate, opts.maxTranscode), {
       cluster: opts.cluster,
       withArt: opts.preset.artPx > 0,
     });

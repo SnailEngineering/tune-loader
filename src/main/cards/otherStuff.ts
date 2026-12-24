@@ -96,6 +96,7 @@ export async function scanOtherStuff(mount: string, manifest: CardManifest): Pro
   const ours = new Set([
     ...manifest.files.map((f) => f.path),
     ...manifest.playlists.map((p) => p.path),
+    ...(manifest.artwork ?? []).map((a) => a.path),
   ]);
   const files = (await walkCard(mount)).filter((f) => !ours.has(f.rel));
   const groups = new Map<string, ScannedFile[]>();

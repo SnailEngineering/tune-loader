@@ -30,7 +30,7 @@ const owner = {
   name: 'Ava',
   avatar: 'fox',
   color: '#FF7A00',
-  jellyfinUserId: 'u1',
+  account: { source: 'jellyfin' as const, serverId: 's1', userId: 'u1' },
 };
 const layout = {
   preset: 'innioasis-y2',
@@ -56,7 +56,13 @@ describe('CardStore', () => {
 
   it('claims a card, writes README, never-index marker and a backup', async () => {
     const store = new CardStore(backups, '0.0.1', () => new Date('2026-12-10T00:00:00Z'));
-    const m = await store.claim(mount, volume('UUID-1'), owner, { id: 's1', name: 'Home' }, layout);
+    const m = await store.claim(
+      mount,
+      volume('UUID-1'),
+      owner,
+      { source: 'jellyfin', id: 's1', name: 'Home' },
+      layout,
+    );
     expect(m.owner.name).toBe('Ava');
     expect(m.cardId).toMatch(/^[0-9a-f-]{36}$/);
     expect(await readFile(join(mount, '.offline-syncer', 'README.txt'), 'utf8')).toContain(
@@ -74,7 +80,13 @@ describe('CardStore', () => {
       '0.0.1',
       () => new Date(Date.UTC(2026, 11, 10, 0, 0, t++)),
     );
-    const m = await store.claim(mount, volume(), owner, { id: 's1', name: 'Home' }, layout);
+    const m = await store.claim(
+      mount,
+      volume(),
+      owner,
+      { source: 'jellyfin', id: 's1', name: 'Home' },
+      layout,
+    );
     const saved = await store.save(mount, { ...m, owner: { ...m.owner, name: 'Ava B' } });
     expect(saved.updatedAt > m.updatedAt).toBe(true);
     expect(existsSync(`${manifestPath(mount)}.bak`)).toBe(true);
@@ -82,7 +94,13 @@ describe('CardStore', () => {
 
   it('recovers from a corrupted manifest via .bak', async () => {
     const store = new CardStore(backups, '0.0.1');
-    const m = await store.claim(mount, volume(), owner, { id: 's1', name: 'Home' }, layout);
+    const m = await store.claim(
+      mount,
+      volume(),
+      owner,
+      { source: 'jellyfin', id: 's1', name: 'Home' },
+      layout,
+    );
     await store.save(mount, m);
     await writeFile(manifestPath(mount), '{ broken');
     expect((await store.read(mount))?.from).toBe('backup');
@@ -90,7 +108,13 @@ describe('CardStore', () => {
 
   it('finds a userData backup by volume UUID when the card lost its manifest', async () => {
     const store = new CardStore(backups, '0.0.1');
-    const m = await store.claim(mount, volume('UUID-9'), owner, { id: 's1', name: 'Home' }, layout);
+    const m = await store.claim(
+      mount,
+      volume('UUID-9'),
+      owner,
+      { source: 'jellyfin', id: 's1', name: 'Home' },
+      layout,
+    );
     await rm(join(mount, '.offline-syncer'), { recursive: true });
     expect(await store.read(mount)).toBeNull();
     expect((await store.findBackupFor(volume('UUID-9')))?.cardId).toBe(m.cardId);

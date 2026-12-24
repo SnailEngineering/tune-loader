@@ -20,7 +20,7 @@ type View =
   | { kind: 'tab'; tab: Tab }
   | { kind: 'album'; album: AlbumSummary; from: View }
   | { kind: 'artist'; artistId: string; artistName: string; from: View }
-  | { kind: 'playlist'; playlistId: string; name: string; from: View };
+  | { kind: 'playlist'; playlistId: string; name: string; readOnly?: boolean; from: View };
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'new', label: 'New!', icon: '✨' },
@@ -152,7 +152,9 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
         </p>
       )}
       <section className="content">
-        {!library && !error && <p className="muted">Loading music…</p>}
+        {!library && !error && (
+          <p className="muted">Loading music… The first time can take a few minutes.</p>
+        )}
         {library && (
           <ViewBody
             view={view}
@@ -195,6 +197,7 @@ function ViewBody({
         <PlaylistPage
           playlistId={view.playlistId}
           name={view.name}
+          readOnly={view.readOnly}
           onBack={() => setView(view.from)}
           onLibraryChanged={onLibraryChanged}
         />
@@ -256,7 +259,13 @@ function ViewBody({
                       key={p.id}
                       className="tile"
                       onClick={() =>
-                        setView({ kind: 'playlist', playlistId: p.id, name: p.name, from: view })
+                        setView({
+                          kind: 'playlist',
+                          playlistId: p.id,
+                          name: p.name,
+                          readOnly: p.readOnly,
+                          from: view,
+                        })
                       }
                     >
                       <OnCardBadge id={p.id} />
@@ -424,11 +433,13 @@ function AlbumPage({
 function PlaylistPage({
   playlistId,
   name: initialName,
+  readOnly,
   onBack,
   onLibraryChanged,
 }: {
   playlistId: string;
   name: string;
+  readOnly?: boolean;
   onBack: () => void;
   onLibraryChanged: () => void;
 }) {
@@ -451,6 +462,7 @@ function PlaylistPage({
           playlistId={playlistId}
           name={name}
           entries={entries}
+          readOnly={readOnly}
           setEntries={setEntries}
           onRenamed={(n) => {
             setName(n);

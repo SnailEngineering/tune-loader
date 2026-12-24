@@ -2,7 +2,7 @@ import type { MusicBrainzIds, SourceKind } from './schemas/common';
 
 /**
  * Source-neutral library types (PLAN Q9): the renderer, planner and cache only see these,
- * never Jellyfin DTOs, so Audiobookshelf can plug in later.
+ * never Jellyfin or Plex types.
  */
 
 export interface ItemRef {
@@ -43,7 +43,7 @@ export interface Track extends ItemRef {
   year?: number;
   genres: string[];
   durationMs: number;
-  /** Source file facts from MediaSources[0] (PLAN §5.3 transcode decision). */
+  /** Source file facts (PLAN §5.3 transcode decision). */
   file: {
     container: string;
     codec?: string;
@@ -61,6 +61,8 @@ export interface PlaylistSummary extends ItemRef {
   trackCount?: number;
   durationMs?: number;
   imageTag?: string;
+  /** The kid can't change it (an .m3u in a music folder, a Plex smart playlist). */
+  readOnly?: boolean;
 }
 
 export interface PlaylistEntry {

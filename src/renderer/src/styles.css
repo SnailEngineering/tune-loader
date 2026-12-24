@@ -136,6 +136,63 @@ legend {
   border-color: var(--ink);
   transform: scale(1.08);
 }
+select {
+  font: inherit;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.sources {
+  display: grid;
+  gap: 0.8rem;
+  margin: 1rem 0;
+}
+.source {
+  font: inherit;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-height: 80px;
+  padding: 0.8rem 1.2rem;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card);
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.source:hover {
+  border-color: var(--accent);
+}
+.source .muted {
+  display: block;
+}
+.source__icon {
+  font-size: 2rem;
+}
+.checks {
+  display: grid;
+  gap: 0.4rem;
+}
+.checks--list {
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 0.4rem;
+  padding-left: 1.6rem;
+}
+.form label.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 400;
+}
+.check input {
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+}
 .kids {
   display: flex;
   justify-content: center;

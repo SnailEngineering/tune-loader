@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import type { AppState, ParentStatusView, UpdateView } from '@shared/ipc';
-import { api, unwrap } from '../api';
+import type { AppState, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
+import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { PinSettings } from './PinPad';
 
 export function GrownUps({
   state,
   onChanged,
   onAddKid,
-  onServer,
+  onSource,
   onDone,
 }: {
   state: AppState;
   onChanged: () => void;
   onAddKid: () => void;
-  onServer: () => void;
+  onSource: (source?: SourceView) => void;
   onDone: () => void;
 }) {
   const [parent, setParent] = useState<ParentStatusView | null>(null);
@@ -21,6 +21,12 @@ export function GrownUps({
   useEffect(refreshParent, []);
   const [update, setUpdate] = useState<UpdateView | null>(null);
   useEffect(() => void api.updateStatus().then(setUpdate), []);
+  const [error, setError] = useState<string | null>(null);
+  const describe = (p: AppState['profiles'][number]) => {
+    const source = state.sources.find((s) => s.id === p.sourceId);
+    if (!source) return 'not signed in';
+    return `${source.name}: ${p.accountName ?? 'all the music'}${p.signedIn ? '' : ' (not signed in)'}`;
+  };
   return (
     <main className="panel">
       <h1>Grown-ups</h1>
@@ -34,18 +40,9 @@ export function GrownUps({
           </button>
         </div>
       )}
-      {state.server && (
-        <p>
-          Server: <strong>{state.server.name}</strong> (Jellyfin {state.server.version}) at{' '}
-          {state.server.url}
-        </p>
-      )}
       <div className="row">
         <button className="button" onClick={onAddKid}>
           Add a kid
-        </button>
-        <button className="button button--ghost" onClick={onServer}>
-          Change server
         </button>
         <button
           className="button button--ghost"
@@ -59,7 +56,7 @@ export function GrownUps({
         {state.profiles.map((p) => (
           <li key={p.id} className="row">
             <span>
-              {p.name} (Jellyfin: {p.jellyfinUserName ?? 'not signed in'})
+              {p.name} <span className="muted">{describe(p)}</span>
             </span>
             <button
               className="button button--ghost"
@@ -73,6 +70,40 @@ export function GrownUps({
           </li>
         ))}
       </ul>
+      <h2>Music</h2>
+      <ul className="plainlist">
+        {state.sources.map((s) => (
+          <li key={s.id} className="row">
+            <span>
+              <strong>{s.name}</strong>{' '}
+              <span className="muted">
+                {SOURCE_NAMES[s.kind]} {s.version} · {s.location}
+              </span>
+            </span>
+            <button className="button button--ghost" onClick={() => onSource(s)}>
+              Change
+            </button>
+            <button
+              className="button button--ghost"
+              onClick={() =>
+                void unwrap(api.removeSource(s.id)).then(onChanged, (err) =>
+                  setError(isAppError(err) ? parentMessage(err, s.kind) : String(err)),
+                )
+              }
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <button className="button button--ghost" onClick={() => onSource()}>
+        Add music
+      </button>
       <h2>Grown-ups PIN</h2>
       {parent && <PinSettings pinSet={parent.pinSet} onChanged={refreshParent} />}
     </main>

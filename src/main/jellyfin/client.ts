@@ -22,6 +22,7 @@ import type {
 } from '@shared/library';
 import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { NetError, toNetError } from '../net/errors';
+import { okResponse, type FetchLike } from '../net/fetch';
 import { isSupportedJellyfin, MIN_JELLYFIN_VERSION } from '../net/versions';
 import { toAlbum, toArtist, toPlaylist, toTrack } from './mapping';
 
@@ -30,8 +31,6 @@ import { toAlbum, toArtist, toPlaylist, toTrack } from './mapping';
  * All HTTP goes through an injected `fetch`: Electron `net.fetch` in the app (OS/NSS trust
  * store, PLAN Q3), plain `fetch` in tests. Only the modern Authorization header is used (Q1).
  */
-
-export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface ClientOptions {
   serverUrl: string;
@@ -69,6 +68,11 @@ const BROWSE_FIELDS = [
 ];
 const TRACK_FIELDS = [...BROWSE_FIELDS, ItemFields.MediaSources];
 const PAGE = 500;
+/**
+ * Jellyfin 12.4 clamps stereo MP3 transcodes to 256 kbps (`-ab 256000` whatever we ask for;
+ * verified against the dev server 2026-12-10). Record what we really get.
+ */
+export const JELLYFIN_MP3_TRANSCODE_CAP = 256_000;
 
 export function normalizeServerUrl(input: string): string {
   const trimmed = input.trim().replace(/\/+$/, '');
@@ -177,6 +181,7 @@ function toSignedIn(result: {
 
 export class JellyfinSource implements ContentSource {
   readonly kind = 'jellyfin' as const;
+  readonly maxTranscodeBitrate = JELLYFIN_MP3_TRANSCODE_CAP;
 
   constructor(
     readonly serverId: string,
@@ -424,28 +429,9 @@ export class JellyfinSource implements ContentSource {
     signal?: AbortSignal,
     headers: Record<string, string> = {},
   ): Promise<Response> {
-    try {
-      const res = await this.fetchImpl(url, {
-        headers: { ...headers, Authorization: this.api.authorizationHeader },
-        signal,
-      });
-      if (!res.ok) {
-        await res.body?.cancel().catch(() => undefined);
-        const code =
-          res.status === 404
-            ? 'not-found'
-            : res.status === 401
-              ? 'unauthorized'
-              : res.status === 403
-                ? 'forbidden'
-                : res.status >= 500
-                  ? 'server-error'
-                  : 'bad-response';
-        throw new NetError(code, `${what} ${res.status}`, res.status);
-      }
-      return res;
-    } catch (err) {
-      throw toNetError(err);
-    }
+    return okResponse(this.fetchImpl, url, what, {
+      headers: { ...headers, Authorization: this.api.authorizationHeader },
+      signal,
+    });
   }
 }

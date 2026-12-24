@@ -17,7 +17,12 @@ export interface HandlerDeps {
   services: Pick<
     AppServices,
     | 'state'
-    | 'connectServer'
+    | 'connectSource'
+    | 'removeSource'
+    | 'pickFolder'
+    | 'startPlexSignIn'
+    | 'pollPlexSignIn'
+    | 'accountChoices'
     | 'addKid'
     | 'removeKid'
     | 'setActiveProfile'
@@ -66,9 +71,38 @@ const NewKid = z.object({
   name: z.string().max(40),
   avatar: z.string().min(1).max(40),
   color: z.string().max(10),
-  jellyfinUserName: z.string().min(1).max(200),
-  password: z.string().max(500),
+  account: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('jellyfin'),
+      sourceId: Id,
+      userName: z.string().min(1).max(200),
+      password: z.string().max(500),
+    }),
+    z.object({
+      kind: z.literal('plex'),
+      sourceId: Id,
+      userId: Id,
+      pin: z
+        .string()
+        .regex(/^\d{4}$/)
+        .optional(),
+    }),
+    z.object({
+      kind: z.literal('folder'),
+      sourceId: Id,
+      folders: z.array(z.string().min(1).max(500)).max(500),
+    }),
+  ]),
 });
+const ConnectSource = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('jellyfin'), url: z.string().min(1).max(500) }),
+  z.object({ kind: z.literal('plex'), serverId: Id }),
+  z.object({
+    kind: z.literal('folder'),
+    path: z.string().min(1).max(2000),
+    sourceId: Id.optional(),
+  }),
+]);
 
 export function ping(message: unknown): string {
   if (typeof message !== 'string' || message.length > 200) {
@@ -104,7 +138,12 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     appInfo: () => deps.appInfo(),
     log: (level, message) => forwardLog(deps, level, message),
     getState: () => s.state(),
-    connectServer: (url) => validated(z.string().min(1).max(500), url, (u) => s.connectServer(u)),
+    connectSource: (input) => validated(ConnectSource, input, (v) => s.connectSource(v)),
+    removeSource: (id) => validated(Id, id, (v) => s.removeSource(v)),
+    pickFolder: () => asResult(() => s.pickFolder()),
+    startPlexSignIn: () => asResult(() => s.startPlexSignIn()),
+    pollPlexSignIn: () => asResult(() => s.pollPlexSignIn()),
+    accountChoices: (id) => validated(Id, id, (v) => s.accountChoices(v)),
     addKid: (input) => validated(NewKid, input, (v) => s.addKid(v)),
     removeKid: (id) => validated(Id, id, (v) => s.removeKid(v)),
     setActiveProfile: (id) => validated(Id, id, (v) => s.setActiveProfile(v)),

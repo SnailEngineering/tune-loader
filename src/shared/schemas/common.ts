@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-/** Where an item came from (PLAN Q9: Jellyfin now, Audiobookshelf later). */
-export const SourceKind = z.enum(['jellyfin', 'audiobookshelf']);
+/** Where an item came from (docs/SOURCES.md; Audiobookshelf may come later). */
+export const SourceKind = z.enum(['jellyfin', 'plex', 'folder', 'audiobookshelf']);
 export type SourceKind = z.infer<typeof SourceKind>;
 
 export const IsoDate = z.iso.datetime({ offset: true });

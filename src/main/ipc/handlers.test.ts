@@ -21,7 +21,7 @@ function fakeIpc() {
 function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
   const services = {
     state: vi.fn(() => ({ server: null, profiles: [], activeProfileId: null })),
-    connectServer: vi.fn(async (url: string) => ({ url, id: 'id', name: 'n', version: '12.4.0' })),
+    connectSource: vi.fn(async (input: unknown) => ({ id: 'id', kind: 'jellyfin', input })),
     addKid: vi.fn(),
     removeKid: vi.fn(async () => null),
     setActiveProfile: vi.fn(async () => null),
@@ -112,11 +112,13 @@ describe('ipc handlers', () => {
     const { ipc, invoke } = fakeIpc();
     const d = deps();
     registerIpcHandlers(ipc, d);
-    expect(await invoke(IpcChannels.connectServer, 'https://jf.home')).toEqual({
+    expect(
+      await invoke(IpcChannels.connectSource, { kind: 'jellyfin', url: 'https://jf.home' }),
+    ).toEqual({
       ok: true,
-      value: { url: 'https://jf.home', id: 'id', name: 'n', version: '12.4.0' },
+      value: { id: 'id', kind: 'jellyfin', input: { kind: 'jellyfin', url: 'https://jf.home' } },
     });
-    expect(await invoke(IpcChannels.connectServer, 42)).toMatchObject({
+    expect(await invoke(IpcChannels.connectSource, 42)).toMatchObject({
       ok: false,
       error: { code: 'invalid-input' },
     });
@@ -154,8 +156,8 @@ describe('failure logging', () => {
       ...deps(),
       logMain: (level, m) => void lines.push(`${level} ${m}`),
     });
-    await invoke(IpcChannels.connectServer, 42);
-    expect(lines).toEqual(['warn connectServer failed: invalid-input: Invalid input']);
+    await invoke(IpcChannels.connectSource, 42);
+    expect(lines).toEqual(['warn connectSource failed: invalid-input: Invalid input']);
   });
 });
 

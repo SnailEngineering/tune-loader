@@ -7,6 +7,8 @@ const PATTERNS: [RegExp, string][] = [
   [/([?&](?:api_key|ApiKey|token)=)[^&\s"']+/gi, '$1[redacted]'],
   [/("(?:AccessToken|accessToken|token|Pw|password|pin)"\s*:\s*")[^"]*(")/g, '$1[redacted]$2'],
   [/(X-Emby-Token:\s*)\S+/gi, '$1[redacted]'],
+  [/(X-Plex-Token["']?\s*[:=]\s*["']?)[^&\s"',}]+/gi, '$1[redacted]'],
+  [/("(?:authToken|authenticationToken)"\s*:\s*")[^"]*(")/g, '$1[redacted]$2'],
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1[redacted]'],
 ];
 

@@ -56,6 +56,7 @@ describe('writePlaylists', () => {
       manifest(),
       [
         {
+          source: 'jellyfin',
           id: 'p1',
           serverId: 's',
           name: 'Car Songs: Best?',
@@ -90,7 +91,7 @@ describe('writePlaylists', () => {
     ];
     const out = await writePlaylists(
       manifest({ playlists: prev }),
-      [{ id: 'p1', serverId: 's', name: 'New Name', tracks: [] }],
+      [{ source: 'jellyfin', id: 'p1', serverId: 's', name: 'New Name', tracks: [] }],
       mount,
       PRESETS['innioasis-y2']!,
     );
@@ -100,7 +101,7 @@ describe('writePlaylists', () => {
   it('writes nothing for presets without playlist support', async () => {
     const out = await writePlaylists(
       manifest(),
-      [{ id: 'p1', serverId: 's', name: 'X', tracks: [] }],
+      [{ source: 'jellyfin', id: 'p1', serverId: 's', name: 'X', tracks: [] }],
       mount,
       PRESETS['very-basic']!,
     );

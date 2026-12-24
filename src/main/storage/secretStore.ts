@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { atomicWriteJson, readJsonWithFallback } from './atomicJson';
 
 /**
- * Jellyfin tokens per kid profile, in userData/secrets.json (PLAN §3.3).
+ * Server tokens per kid profile (and the grown-up's Plex sign-in), in userData/secrets.json (PLAN §3.3).
  * Values are encrypted with Electron safeStorage when available. On Linux without a keyring
  * (common on a Pi) safeStorage falls back to weak obfuscation; we accept that for a LAN media
  * token, log a warning, and record the mode in the file.
