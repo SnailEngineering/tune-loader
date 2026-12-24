@@ -160,6 +160,7 @@ test('the screens about cards and the PIN fit a small screen', async () => {
       await inWindow(page.getByRole('button', { name }));
 
     await press(page, 'Grown-ups');
+    await press(page, 'Settings');
     await press(page, /Set a PIN/);
     const whole = async () => {
       for (const key of ['1', 'OK', 'Delete', 'Cancel'])
@@ -181,6 +182,7 @@ test('the screens about cards and the PIN fit a small screen', async () => {
     await page.keyboard.type('1234');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: /Change PIN/ })).toBeVisible();
+    await press(page, /Back/);
     await press(page, 'Done');
     await press(page, 'Grown-ups');
     await expect(page.getByRole('heading', { name: 'Grown-ups PIN' })).toBeVisible();

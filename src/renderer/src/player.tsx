@@ -7,16 +7,14 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { previewUrl } from '@shared/ipc';
+import { previewUrl, type Options } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import { NoteIcon } from './components/icons';
 
 /**
  * Song preview (PLAN Q22): one <audio> for the whole app, streamed through jfaudio:// so the
- * token stays in main. Volume is capped so headphones never blast.
+ * token stays in main. A grown-up sets how loud it is, so headphones never blast.
  */
-
-export const PREVIEW_VOLUME = 0.7;
 
 interface PlayerCtx {
   track: Track | null;
@@ -33,7 +31,13 @@ export function usePlayer(): PlayerCtx | null {
   return useContext(Ctx);
 }
 
-export function PlayerProvider({ children }: { children: ReactNode }) {
+export function PlayerProvider({
+  options: { previewVolume, previewSeconds },
+  children,
+}: {
+  options: Pick<Options, 'previewVolume' | 'previewSeconds'>;
+  children: ReactNode;
+}) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [track, setTrack] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -41,7 +45,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const a = new Audio();
-    a.volume = PREVIEW_VOLUME;
     a.addEventListener('playing', () => setPlaying(true));
     a.addEventListener('pause', () => setPlaying(false));
     a.addEventListener('ended', () => setPlaying(false));
@@ -56,6 +59,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       a.load();
     };
   }, []);
+
+  useEffect(() => {
+    audio.current!.volume = previewVolume;
+  }, [previewVolume]);
+
+  // Only a taste of each song, if a grown-up wants that. Playing it again starts it over.
+  const from = track?.previewFrom?.startS ?? 0;
+  useEffect(() => {
+    const a = audio.current!;
+    if (!previewSeconds) return;
+    const check = () => {
+      if (a.currentTime < from + previewSeconds) return;
+      a.pause();
+      a.currentTime = from;
+    };
+    a.addEventListener('timeupdate', check);
+    return () => a.removeEventListener('timeupdate', check);
+  }, [previewSeconds, from]);
 
   const value: PlayerCtx = {
     track,

@@ -23,6 +23,7 @@ test('a grown-up picks dark, and it is still dark next time', async () => {
     await page.getByRole('button', { name: 'Add kid' }).click();
     await page.getByRole('button', { name: 'Grown-ups' }).click();
 
+    await page.getByRole('button', { name: 'Settings' }).click();
     const root = page.locator('html');
     await page.getByRole('button', { name: 'Light', exact: false }).click();
     await expect(root).toHaveCSS('background-color', LIGHT);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
+import type { AppState, CardView, SourceView, UpdateView } from '@shared/ipc';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { Confirm } from '../components/Confirm';
 import { CardTools } from './CardTools';
@@ -7,13 +7,7 @@ import { EditKid } from './EditKid';
 import { Help } from './Help';
 import { KidBooks } from './KidBooks';
 import { KidSignIn } from './KidSignIn';
-import { PinSettings } from './PinPad';
-
-const THEMES = [
-  ['system', '💻 Same as this computer'],
-  ['light', '☀️ Light'],
-  ['dark', '🌙 Dark'],
-] as const;
+import { SettingsPage } from './SettingsPage';
 
 export function GrownUps({
   state,
@@ -30,14 +24,12 @@ export function GrownUps({
   onSource: (source?: SourceView) => void;
   onDone: () => void;
 }) {
-  const [parent, setParent] = useState<ParentStatusView | null>(null);
-  const refreshParent = () => void api.parentStatus().then(setParent);
-  useEffect(refreshParent, []);
   const [update, setUpdate] = useState<UpdateView | null>(null);
   useEffect(() => void api.updateStatus().then(setUpdate), []);
   const [error, setError] = useState<string | null>(null);
   const [kidError, setKidError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
   const describe = (p: AppState['profiles'][number]) => {
     const source = state.sources.find((s) => s.id === p.sourceId);
     if (!source) return 'not signed in';
@@ -57,6 +49,8 @@ export function GrownUps({
         onCancel={() => setEditing(null)}
       />
     );
+  if (settings)
+    return <SettingsPage state={state} onChanged={onChanged} onBack={() => setSettings(false)} />;
   return (
     <main className="panel">
       <h1>Grown-ups</h1>
@@ -73,6 +67,9 @@ export function GrownUps({
       <div className="row">
         <button className="button" onClick={onAddKid}>
           Add a kid
+        </button>
+        <button className="button button--ghost" onClick={() => setSettings(true)}>
+          Settings
         </button>
         <button
           className="button button--ghost"
@@ -158,25 +155,6 @@ export function GrownUps({
       </section>
       <CardTools cards={cards} profiles={state.profiles} />
       <Help lastLoad={state.lastLoad} />
-      <section className="section">
-        <h2>Light or dark</h2>
-        <div className="row" role="group" aria-label="Light or dark">
-          {THEMES.map(([theme, label]) => (
-            <button
-              key={theme}
-              className={`tab ${state.theme === theme ? 'tab--on' : ''}`}
-              aria-pressed={state.theme === theme}
-              onClick={() => void unwrap(api.setTheme(theme)).then(onChanged)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="section">
-        <h2>Grown-ups PIN</h2>
-        {parent && <PinSettings pinSet={parent.pinSet} onChanged={refreshParent} />}
-      </section>
     </main>
   );
 }

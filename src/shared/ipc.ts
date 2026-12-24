@@ -130,7 +130,22 @@ export interface AppState {
   activeCardVolumeId: string | null;
   sync: SyncStatusView;
   theme: Theme;
+  options: Options;
   lastLoad: LastLoad | null;
+}
+
+/** What a grown-up can set for this computer, besides the theme and the PIN. */
+export interface Options {
+  /** Preset for cards set up from now on; a card keeps the one it was set up with. */
+  player: string;
+  /** For songs that have to be converted, bits/s. */
+  bitrate: number;
+  /** How loud songs play in the app, 0 to 1. */
+  previewVolume: number;
+  /** Stop a song played in the app after this long; null = play all of it. */
+  previewSeconds: number | null;
+  /** Bigger drives are never taken for a card. */
+  maxCardBytes: number;
 }
 
 /** The background sync, for screens that open while it runs (PLAN §5.6). */
@@ -247,6 +262,7 @@ export interface TuneLoaderApi {
   removeKid(profileId: string): Promise<Result<null>>;
   editKid(profileId: string, changes: EditKidInput): Promise<Result<ProfileView>>;
   setTheme(theme: Theme): Promise<Result<null>>;
+  setOptions(changes: Partial<Options>): Promise<Result<null>>;
   /** A new sign-in for the same account, when the server stopped accepting the old one. */
   signInKid(
     profileId: string,
@@ -464,6 +480,7 @@ export const IpcChannels = {
   removeKid: 'setup:remove-kid',
   editKid: 'setup:edit-kid',
   setTheme: 'setup:theme',
+  setOptions: 'setup:options',
   setKidBooks: 'setup:kid-books',
   signInKid: 'setup:sign-in-kid',
   setActiveProfile: 'setup:set-active-profile',

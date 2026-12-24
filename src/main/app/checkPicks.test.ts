@@ -419,3 +419,33 @@ describe('one song', () => {
     });
   });
 });
+
+describe('options', () => {
+  it('are saved one at a time, and the card limit takes effect at once', async () => {
+    const m = await make();
+    await m.services.setOptions({ bitrate: 192_000 });
+    await m.services.setOptions({ previewSeconds: 30, player: 'modern' });
+    expect(m.services.state().options).toEqual({
+      player: 'modern',
+      bitrate: 192_000,
+      previewVolume: 0.7,
+      previewSeconds: 30,
+      maxCardBytes: 256 * 1024 ** 3,
+    });
+    await expect(m.services.setOptions({ player: 'nope' })).rejects.toThrow('Unknown player');
+    const again = vi.spyOn(m.watcher, 'pollAfresh');
+    await m.services.setOptions({ maxCardBytes: 512 * 1024 ** 3, previewSeconds: null });
+    expect(again).toHaveBeenCalled();
+    expect(m.services.state().options.previewSeconds).toBeNull();
+  });
+
+  it('leave the card limit alone during a load', async () => {
+    const m = await make();
+    await m.putAlbum();
+    const { done } = await m.begin();
+    await expect(m.services.setOptions({ maxCardBytes: 1e12 })).rejects.toMatchObject({
+      appError: { code: 'card-busy' },
+    });
+    await done;
+  });
+});

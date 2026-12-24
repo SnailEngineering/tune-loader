@@ -28,6 +28,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     signInKid: vi.fn(),
     openLog: vi.fn(),
     setTheme: vi.fn(async () => null),
+    setOptions: vi.fn(async () => null),
     setActiveProfile: vi.fn(async () => null),
     library: vi.fn(),
     refreshLibrary: vi.fn(),
@@ -140,6 +141,12 @@ describe('ipc handlers', () => {
       error: { code: 'invalid-input' },
     });
     expect(d.services.setTheme).not.toHaveBeenCalled();
+    for (const bad of [{ bitrate: 1 }, { previewVolume: 5 }, { maxCardBytes: 1e15 }, { pin: null }])
+      expect(await invoke(IpcChannels.setOptions, bad)).toMatchObject({
+        error: { code: 'invalid-input' },
+      });
+    expect(d.services.setOptions).not.toHaveBeenCalled();
+    expect(await invoke(IpcChannels.setOptions, { bitrate: 192_000 })).toMatchObject({ ok: true });
   });
 
   it('turns thrown service errors into error Results', async () => {

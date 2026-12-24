@@ -456,6 +456,15 @@ select {
   gap: 1rem;
   justify-self: stretch;
 }
+/* In sight wherever on the page the setting is. */
+.settings__error {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  padding: 0.7rem 1rem;
+  border-radius: 12px;
+  background: var(--error-bg);
+}
 /* What a row is about on the left, what can be done with it on the right. */
 .section .plainlist > .row > span:first-child {
   flex: 1 1 10rem;

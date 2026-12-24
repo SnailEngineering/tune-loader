@@ -160,6 +160,7 @@ export function App() {
         <Browse
           profile={activeProfile}
           card={activeCard}
+          options={state.options}
           onSwitchKid={() => {
             setPickedId(null);
             void reload(activeCard ? 'not-now' : 'look-around').then(() =>

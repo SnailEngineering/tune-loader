@@ -4,6 +4,7 @@ import type {
   CardSelectionView,
   CardView,
   LibraryView,
+  Options,
   OtherStuffView,
   ProfileView,
 } from '@shared/ipc';
@@ -52,6 +53,7 @@ const CARD_TAB = { id: 'mycard' as const, label: 'My card', icon: <CardIcon /> }
 type BrowseProps = {
   profile: ProfileView;
   card: CardView | null;
+  options: Options;
   onSwitchKid: () => void;
   onEject: (card: CardView) => void;
 };
@@ -59,7 +61,7 @@ type BrowseProps = {
 export function Browse(props: BrowseProps) {
   return (
     <CardProvider card={props.card}>
-      <PlayerProvider>
+      <PlayerProvider options={props.options}>
         <BrowseInner {...props} />
         <MiniPlayer style={kidStyle(props.profile.color)} />
       </PlayerProvider>

@@ -12,6 +12,7 @@ import type {
   CardView,
   ConnectSourceInput,
   EditKidInput,
+  Options,
   OtherStuffView,
   ParentStatusView,
   PlaylistEdit,
@@ -61,6 +62,7 @@ import type { CoverFinder, ImageEncoder } from '../library/coverFinder';
 import type { FetchLike } from '../net/fetch';
 import { PlexTv, type PlexServer } from '../plex/plexTv';
 import { PlexSource } from '../plex/source';
+import { PRESETS } from '../sync/presets';
 import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { LibraryCache } from '../library/libraryCache';
 import { NetError, toNetError } from '../net/errors';
@@ -249,6 +251,13 @@ export class AppServices {
       activeCardVolumeId: this.activeCardVolumeId,
       sync: this.deps.sync?.status() ?? { running: false, progress: null, waitingFor: null },
       theme: s.ui.theme,
+      options: {
+        player: s.player.preset,
+        bitrate: s.player.bitrate,
+        previewVolume: s.preview.volumeCap,
+        previewSeconds: s.preview.clipSeconds,
+        maxCardBytes: s.drives.maxEligibleBytes,
+      },
       lastLoad: this.deps.sync?.lastLoad() ?? null,
     };
   }
@@ -692,6 +701,24 @@ export class AppServices {
       s.ui.theme = theme;
     });
     this.deps.applyTheme?.(theme);
+    return null;
+  }
+
+  async setOptions(changes: Partial<Options>): Promise<null> {
+    this.grownUp();
+    const { player, bitrate, previewVolume, previewSeconds, maxCardBytes } = changes;
+    if (player !== undefined && !PRESETS[player]) fail('invalid-input', 'Unknown player');
+    // It decides which drives are cards, and one of them is being written to.
+    if (maxCardBytes !== undefined && this.deps.sync?.isRunning())
+      fail('card-busy', 'Still loading music onto a card');
+    await this.deps.settings.update((s) => {
+      s.player.preset = player ?? s.player.preset;
+      s.player.bitrate = bitrate ?? s.player.bitrate;
+      s.preview.volumeCap = previewVolume ?? s.preview.volumeCap;
+      if (previewSeconds !== undefined) s.preview.clipSeconds = previewSeconds;
+      s.drives.maxEligibleBytes = maxCardBytes ?? s.drives.maxEligibleBytes;
+    });
+    if (maxCardBytes !== undefined) await this.deps.devices?.watcher.pollAfresh();
     return null;
   }
 

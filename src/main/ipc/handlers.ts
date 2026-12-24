@@ -28,6 +28,7 @@ export interface HandlerDeps {
     | 'removeKid'
     | 'editKid'
     | 'setTheme'
+    | 'setOptions'
     | 'setKidBooks'
     | 'signInKid'
     | 'openLog'
@@ -61,6 +62,7 @@ export interface HandlerDeps {
 }
 
 const MAX_LOG_LINE = 4000;
+const GB = 1024 ** 3;
 const Id = z.string().min(1).max(200);
 const PlaylistName = z.string().trim().min(1).max(100);
 const Ids = z.array(Id).max(1000);
@@ -126,6 +128,19 @@ const NewKid = z.object({
     BooksAccount.extend({ kind: z.literal('audiobookshelf') }),
   ]),
 });
+const OptionChanges = z
+  .strictObject({
+    player: z.string().max(40),
+    bitrate: z.number().int().min(64_000).max(320_000),
+    previewVolume: z.number().min(0.1).max(1),
+    previewSeconds: z.number().int().min(5).max(600).nullable(),
+    maxCardBytes: z
+      .number()
+      .int()
+      .min(GB)
+      .max(1024 * GB),
+  })
+  .partial();
 const ConnectSource = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('jellyfin'), url: z.string().min(1).max(500) }),
   z.object({ kind: z.literal('plex'), serverId: Id }),
@@ -186,6 +201,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       validated(z.tuple([Id, EditKid]), [id, changes], ([p, c]) => s.editKid(p, c)),
     removeKid: (id) => validated(Id, id, (v) => s.removeKid(v)),
     setTheme: (theme) => validated(Theme, theme, (v) => s.setTheme(v)),
+    setOptions: (changes) => validated(OptionChanges, changes, (v) => s.setOptions(v)),
     setKidBooks: (id, account) =>
       validated(z.tuple([Id, BooksAccount.nullable()]), [id, account], ([p, a]) =>
         s.setKidBooks(p, a),

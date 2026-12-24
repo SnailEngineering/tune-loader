@@ -10,7 +10,8 @@ export const PROBLEM_TEXT: Record<CardProblem, string> = {
     'This card uses a format the player may not read. A grown-up can format it as FAT32 or exFAT.',
   'read-only':
     'This card is locked. Slide the little lock switch on the side of the card and put it back in.',
-  'too-big': 'This drive is too big to be a music card.',
+  'too-big':
+    'This drive is too big to be a music card. A grown-up can allow bigger ones in Settings.',
   'not-mounted': 'The computer has not opened this card yet.',
   'system-volume': 'This is part of the computer, not a music card.',
   'not-removable': 'This is not a removable card.',

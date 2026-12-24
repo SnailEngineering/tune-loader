@@ -39,6 +39,7 @@ test('removing a kid, a music folder or the PIN asks first', async () => {
     await source.getByRole('button', { name: 'Yes, remove' }).click();
     await expect(page.getByRole('alert')).toContainText('A kid still uses this music.');
 
+    await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: '🔒 Set a PIN' }).click();
     for (let i = 0; i < 2; i++) {
       await page.keyboard.type('2468');
@@ -51,6 +52,7 @@ test('removing a kid, a music folder or the PIN asks first', async () => {
     await page.getByRole('button', { name: 'Remove PIN' }).click();
     await page.getByRole('button', { name: 'Yes, remove' }).click();
     await expect(page.getByRole('button', { name: '🔒 Set a PIN' })).toBeVisible();
+    await page.getByRole('button', { name: '← Back' }).click();
 
     await ava.getByRole('button', { name: 'Remove' }).click();
     await ava.getByRole('button', { name: 'Yes, remove' }).click();

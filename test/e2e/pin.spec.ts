@@ -20,6 +20,7 @@ test('the grown-ups PIN guards settings, locks out after 5 tries, and is enforce
 
     // Set a PIN (typed twice).
     await page.getByRole('button', { name: 'Grown-ups' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: '🔒 Set a PIN' }).click();
     await typePin(page, '2468');
     await expect(page.getByRole('heading', { name: 'Type it again' })).toBeVisible();
@@ -28,6 +29,7 @@ test('the grown-ups PIN guards settings, locks out after 5 tries, and is enforce
     const settings = readFileSync(join(userData, 'settings.json'), 'utf8');
     expect(settings).toContain('"scrypt"');
     expect(settings).not.toContain('2468');
+    await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: 'Done' }).click();
 
     // A kid can't skip the pad by calling main directly.

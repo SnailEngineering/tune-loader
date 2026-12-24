@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -68,6 +68,55 @@ test('a kid puts one song on the card, from its album or a search, and takes it 
     await load();
     expect(files()).toHaveLength(1);
     expect(files()[0]).toContain('Landing');
+  } finally {
+    await close();
+  }
+});
+
+test('a grown-up changes the settings, and the app uses them', async () => {
+  const { page, userData, press, close } = await setUp();
+  const saved = () =>
+    JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as Record<string, object>;
+  try {
+    await press('Grown-ups');
+    await press('Settings');
+    for (const name of ['Modern player', 'Good (192)', 'Quiet', '512 GB', '30 seconds']) {
+      await press(name);
+      await expect(page.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    }
+    expect(saved()).toMatchObject({
+      player: { preset: 'modern', bitrate: 192_000 },
+      preview: { volumeCap: 0.3, clipSeconds: 30 },
+      drives: { maxEligibleBytes: 512 * 1024 ** 3 },
+    });
+    await press(/Back/);
+    await press('Done');
+
+    // Keep hold of the player to see what it was told.
+    await page.evaluate(() => {
+      const g = globalThis as unknown as { Audio: new () => { volume: number }; heard: unknown };
+      const Real = g.Audio;
+      g.Audio = class extends Real {
+        constructor() {
+          super();
+          g.heard = this;
+        }
+      };
+    });
+    await press('Just look around');
+    await press(/Ava/);
+    await press(/Rockets/);
+    await press('Play Launch');
+    await expect
+      .poll(() => page.evaluate('heard.volume'), { message: 'the volume chosen' })
+      .toBeCloseTo(0.3);
+    await expect(page.getByRole('button', { name: 'Pause Launch' })).toBeVisible();
+    // The songs here are 3 seconds long: pretend this one has got to 30.
+    await page.evaluate(
+      "Object.defineProperty(heard, 'currentTime', { configurable: true, get: () => 30, set(v) { this.wentTo = v } }); heard.dispatchEvent(new Event('timeupdate'))",
+    );
+    await expect(page.getByRole('button', { name: 'Play Launch' })).toBeVisible();
+    expect(await page.evaluate('[heard.paused, heard.wentTo]')).toEqual([true, 0]);
   } finally {
     await close();
   }
