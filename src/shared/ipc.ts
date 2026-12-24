@@ -40,6 +40,7 @@ export type ErrorCode =
   | 'wrong-account'
   | 'plex-signed-out'
   | 'in-the-way'
+  | 'damaged'
   | 'read-only'
   | 'convert-failed'
   | 'no-converter'
@@ -424,7 +425,7 @@ export interface SelectionInput {
 }
 
 export interface SyncProgressView {
-  phase: 'preparing' | 'removing' | 'downloading' | 'copying' | 'finishing';
+  phase: 'preparing' | 'removing' | 'downloading' | 'copying' | 'checking' | 'finishing';
   filesDone: number;
   filesTotal: number;
   current?: { title: string; album: string };
@@ -443,10 +444,13 @@ export interface FailedSong {
 
 export type SyncOutcome =
   | {
-      status: 'done' | 'card-full' | 'cancelled';
+      /** `card-bad`: the card didn't keep the songs in `failed`. */
+      status: 'done' | 'card-full' | 'cancelled' | 'card-bad';
       added: number;
       removed: number;
       failed: FailedSong[];
+      /** The new songs couldn't be read back from the card this time. */
+      notChecked?: boolean;
     }
   | { status: 'server-lost'; added: number; removed: number; failed: never[]; error: AppError }
   | { status: 'too-big'; shortByBytes: number; removed: number }

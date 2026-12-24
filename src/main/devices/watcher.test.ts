@@ -183,3 +183,19 @@ it('tells a listener that failed about the same change again', async () => {
   await w.poll();
   expect(onChange).toHaveBeenCalledTimes(2);
 });
+
+it('does not see a card go while it is held', async () => {
+  const { w, list, onChange } = setup([vol('sd1')]);
+  await w.poll();
+  await w.hold(async () => {
+    list.current = [];
+    expect(await Promise.race([w.poll(), 'waiting'])).toBe('waiting');
+    list.current = [vol('sd1')];
+  });
+  await w.pollAfresh();
+  expect(onChange).toHaveBeenCalledTimes(1);
+
+  await expect(w.hold(() => Promise.reject(new Error('stuck')))).rejects.toThrow('stuck');
+  list.current = [];
+  expect(await w.pollAfresh()).toEqual([]);
+});

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { EjectError, type DeviceProvider, type VolumeInfo } from '../types';
+import { EjectError, reopen, StillOpenError, type DeviceProvider, type VolumeInfo } from '../types';
 
 const run = promisify(execFile);
 
@@ -139,6 +139,15 @@ export class MacDeviceProvider implements DeviceProvider {
     }
     for (const key of this.infoCache.keys()) if (!seen.has(key)) this.infoCache.delete(key);
     return out;
+  }
+
+  async remount(volume: VolumeInfo): Promise<void> {
+    try {
+      await run('diskutil', ['unmount', volume.devicePath], { timeout: 60_000 });
+    } catch (err) {
+      throw new StillOpenError(String((err as { stderr?: string }).stderr || err).trim());
+    }
+    await reopen(() => run('diskutil', ['mount', volume.devicePath], { timeout: 60_000 }));
   }
 
   async eject(volume: VolumeInfo): Promise<void> {

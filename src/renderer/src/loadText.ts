@@ -19,6 +19,7 @@ const REASONS: Partial<Record<ErrorCode, string>> = {
   'not-found': 'not on the server any more',
   forbidden: 'this account may not download it',
   'in-the-way': 'another file is in the way on the card',
+  damaged: "the card didn't keep it",
 };
 
 export function failedReason(code: ErrorCode | undefined): string {
@@ -26,6 +27,8 @@ export function failedReason(code: ErrorCode | undefined): string {
 }
 
 function problem(outcome: SyncOutcome): string {
+  if (outcome.status === 'card-bad')
+    return `the card lost ${count(outcome.failed.length, 'song')} right after copying. Use another card.`;
   if ('failed' in outcome && outcome.failed.length)
     return `${count(outcome.failed.length, 'song')} couldn't be copied.`;
   switch (outcome.status) {

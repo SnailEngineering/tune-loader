@@ -75,6 +75,8 @@ export interface SyncControllerDeps {
   copyDelayMs?: number;
   /** After a card error: whether the card has gone, as opposed to failing where it is. */
   cardGone?: (volumeId: string, mountPoint: string) => Promise<boolean>;
+  /** Make the computer read this card afresh; false if it couldn't (see `SyncDeps.forget`). */
+  forget?: (volumeId: string) => Promise<boolean>;
   /** Keep the computer from sleeping; the returned function lets it again. */
   keepAwake?: () => () => void;
 }
@@ -110,6 +112,8 @@ export class SyncController {
   private lostListeners: (() => void)[] = [];
   private finishedListeners: ((outcome: SyncOutcome) => void)[] = [];
   private last: LastLoad | null = null;
+  /** Per card, songs written that nobody has read back yet (a load may be cut short). */
+  private unchecked = new Map<string, Map<string, string>>();
   /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
   private otherScans = new Map<string, OtherScan>();
   /** Picks change the manifest one at a time: two quick taps must not undo each other. */
@@ -497,6 +501,8 @@ export class SyncController {
     this.reached = null;
     this.progress = { ...reached, phase: 'preparing', current: undefined, fetchedBytes: undefined };
     const { log } = this.deps;
+    const unchecked = this.unchecked.get(card.cardId ?? '') ?? new Map<string, string>();
+    if (card.cardId) this.unchecked.set(card.cardId, unchecked);
     // Telling someone how it goes must never be what stops a load.
     const push = (event: SyncEvent) => {
       try {
@@ -545,6 +551,8 @@ export class SyncController {
               guard,
               log: (level, message) => log(level, `sync: ${message}`),
               findCover: this.deps.findCover,
+              forget: this.deps.forget && (() => this.deps.forget!(card.volumeId)),
+              unchecked,
               onRemoved: (n) => (takenOff = before + n),
               copyDelayMs: this.deps.copyDelayMs,
               onProgress: (p) => {
@@ -599,6 +607,7 @@ export class SyncController {
                   added: added + result.added,
                   removed: takenOff + otherRemoved,
                   failed: result.failed.map(({ title, album, code }) => ({ title, album, code })),
+                  notChecked: result.notChecked || undefined,
                 };
         if (result.status === 'server-lost')
           log('warn', `sync: server lost: ${result.error.code} ${result.error.message}`);

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { EjectError, type DeviceProvider, type VolumeInfo } from '../types';
+import { EjectError, reopen, StillOpenError, type DeviceProvider, type VolumeInfo } from '../types';
 
 const run = promisify(execFile);
 
@@ -156,6 +156,17 @@ export class LinuxDeviceProvider implements DeviceProvider {
       const text = String((err as { stderr?: string }).stderr ?? (err as Error).message);
       if (!/already mounted/i.test(text)) throw new Error(text.trim(), { cause: err });
     }
+  }
+
+  async remount(volume: VolumeInfo): Promise<void> {
+    try {
+      await run('udisksctl', ['unmount', '--no-user-interaction', '-b', volume.devicePath], {
+        timeout: 60_000,
+      });
+    } catch (err) {
+      throw new StillOpenError(String((err as { stderr?: string }).stderr || err).trim());
+    }
+    await reopen(() => this.mount(volume));
   }
 
   async eject(volume: VolumeInfo): Promise<void> {

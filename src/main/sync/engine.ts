@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   lstat,
@@ -42,15 +42,16 @@ export interface FailedTrack extends FailedSong {
  * track order, journaled in the manifest).
  */
 
-export type SyncPhase = 'preparing' | 'removing' | 'downloading' | 'copying' | 'finishing';
+export type SyncPhase =
+  'preparing' | 'removing' | 'downloading' | 'copying' | 'checking' | 'finishing';
 
 export interface SyncProgress {
   phase: SyncPhase;
   filesDone: number;
   filesTotal: number;
   /**
-   * How far the load is, 0 to 1. A song to add is two steps (fetched, then on the card), one to
-   * remove is one. Unset until there is a plan.
+   * How far the load is, 0 to 1. A song to add is two steps (fetched, then on the card) and a
+   * third if it gets checked, one to remove is one. Unset until there is a plan.
    */
   fraction?: number;
   /** While fetching: how much of this album has arrived. */
@@ -62,10 +63,13 @@ export interface SyncProgress {
 
 export type SyncResult =
   | {
-      status: 'done' | 'card-full' | 'cancelled';
+      /** `card-bad`: songs were not on the card as written (they are in `failed`). */
+      status: 'done' | 'card-full' | 'cancelled' | 'card-bad';
       added: number;
       removed: number;
       failed: FailedTrack[];
+      /** New songs could not be read back this time. */
+      notChecked?: boolean;
       manifest: CardManifest;
     }
   | {
@@ -89,6 +93,13 @@ export interface SyncDeps {
   preset: PlayerPreset;
   bitrate: number;
   signal?: AbortSignal;
+  /**
+   * Make the computer forget what it wrote, so that reading a song back reads the card. False if
+   * that didn't work this time; unset where it can't be done, as then a check proves nothing.
+   */
+  forget?: () => Promise<boolean>;
+  /** Songs written but not checked yet, path → SHA-256. Outlives a load that is cut short. */
+  unchecked?: Map<string, string>;
   /** Throws if the card must not be changed; asked before deleting and before each album. */
   guard?: () => Promise<void>;
   now?: () => Date;
@@ -314,7 +325,7 @@ async function copyToCard(
   staged: string,
   dest: string,
   opts: { overwrite: boolean; created: () => Promise<void>; delayMs?: number },
-): Promise<number> {
+): Promise<{ size: number; hash: string }> {
   await mkdir(dirname(dest), { recursive: true }).catch(inTheWay);
   const data = await readFile(staged);
   const fh = await open(dest, opts.overwrite ? 'w' : 'wx').catch(inTheWay);
@@ -330,7 +341,19 @@ async function copyToCard(
   if (size !== data.length)
     throw new Error(`size check failed for ${dest}: ${size} != ${data.length}`);
   await unlink(appleDouble(dest)).catch(() => undefined);
-  return size;
+  return { size, hash: sha256(data) };
+}
+
+const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
+/** Whether the card gives back what was written. A song that can't be read is as bad as lost. */
+async function intact(abs: string, hash: string, stillThere: () => Promise<void>) {
+  try {
+    return sha256(await readFile(abs)) === hash;
+  } catch {
+    await stillThere();
+    return false;
+  }
 }
 
 const FOLDER_ART = 'folder.jpg';
@@ -525,6 +548,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     emit({ ...p, filesDone: progress.filesDone + 1 });
   };
   const failed: FailedTrack[] = [];
+  const unchecked = deps.unchecked ?? new Map<string, string>();
+  const names = new Map<string, { title: string; album: string }>();
   let added = 0;
   let removed = 0;
 
@@ -557,7 +582,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       await cleanAppleDouble(mount, manifest).catch((err) =>
         deps.log?.('warn', `AppleDouble cleanup failed: ${String(err)}`),
       );
-      return { status, added, removed, failed, manifest };
+      const notChecked = !!deps.forget && unchecked.size > 0;
+      return { status, added, removed, failed, notChecked, manifest };
     };
     // Taking things off needs no server, unless something else is left to do.
     const settled =
@@ -636,7 +662,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
 
     // ---- Deletes first, to free space ----
     await deps.guard?.();
-    allSteps = planned.deletes.length + 2 * planned.adds.length;
+    allSteps = planned.deletes.length + (deps.forget ? 3 : 2) * planned.adds.length;
     emit({
       phase: 'removing',
       fraction: allSteps ? 0 : 1,
@@ -760,9 +786,9 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           if (manifest.inProgress?.pending[0] === s.add.path)
             await cards.refuseOtherList(mount, manifest.cardId);
           else await journal(false);
-          let size: number;
+          let written: { size: number; hash: string };
           try {
-            size = await copyToCard(s.file, dest, {
+            written = await copyToCard(s.file, dest, {
               overwrite: s.add.readd,
               created: () => journal(true),
               delayMs: deps.copyDelayMs,
@@ -790,7 +816,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
             albumId: track.albumId || undefined,
             musicBrainz: track.musicBrainz,
             ownedBy: s.add.ownedBy,
-            size,
+            size: written.size,
             origin: { container: track.file.container },
             output: {
               codec: s.add.output.codec,
@@ -813,6 +839,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
                 ? { jobId, startedAt: stamp, pending: pending.slice(1), created: false }
                 : null,
           });
+          unchecked.set(entry.path, written.hash);
+          names.set(entry.path, { title: track.name, album: track.album });
           added++;
           have.add(track.id);
           songDone({ bytesDone: progress.bytesDone + s.add.estimatedBytes });
@@ -820,6 +848,64 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       } finally {
         await rm(stagingDir, { recursive: true, force: true });
       }
+    }
+
+    // ---- Read every new song back: a bad card takes a song without a word and loses it ----
+    let damaged = 0;
+    let notChecked = false;
+    if (deps.forget && unchecked.size) {
+      emit({ phase: 'checking', current: undefined, fetchedBytes: undefined });
+      if (await deps.forget()) {
+        const { cardId } = manifest;
+        const stillThere = async () => {
+          const list = await cards.read(mount).catch(() => 'damaged' as const);
+          if (!list) throw Object.assign(new Error('the card is not there'), { code: 'ENODEV' });
+          if (list !== 'damaged' && list.manifest.cardId !== cardId) throw new CardSwappedError();
+        };
+        // It was away for a moment: it must be the same card that came back.
+        await stillThere();
+        const lostFiles = new Set<string>();
+        for (const f of manifest.files) {
+          const hash = unchecked.get(f.path);
+          if (!hash) continue;
+          signal?.throwIfAborted();
+          const abs = cardPath(mount, f.path);
+          await assertInside(roots, abs);
+          const name = names.get(f.path);
+          emit({ current: name });
+          if (await intact(abs, hash, stillThere)) unchecked.delete(f.path);
+          else {
+            lostFiles.add(f.path);
+            have.delete(f.itemId);
+            if (name) added--;
+            failed.push({
+              ...(name ?? { title: f.path.split('/').at(-1)!, album: '' }),
+              reason: 'the card did not keep it',
+              code: 'damaged',
+            });
+          }
+          if (name) {
+            step();
+            emit();
+          }
+        }
+        damaged = lostFiles.size;
+        if (damaged) {
+          await deps.guard?.();
+          // Off the list first: a file that can't be deleted must not count as loaded.
+          manifest = await cards.save(mount, {
+            ...manifest,
+            files: manifest.files.filter((f) => !lostFiles.has(f.path)),
+          });
+          for (const path of lostFiles) {
+            const abs = cardPath(mount, path);
+            await unlink(abs).catch(() => undefined);
+            await unlink(appleDouble(abs)).catch(() => undefined);
+            await removeIfEmpty(dirname(abs), topFolder(mount, path)).catch(() => undefined);
+          }
+        }
+        unchecked.clear();
+      } else notChecked = true;
     }
 
     emit({ phase: 'finishing', current: undefined, fetchedBytes: undefined });
@@ -859,9 +945,11 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       inProgress: null,
     });
     await rm(join(deps.stagingRoot, jobId), { recursive: true, force: true });
+    if (damaged) return { status: 'card-bad', added, removed, failed, manifest };
     if (lost && !cardFull)
       return { status: 'server-lost', added, removed, failed: [], error: lost, manifest };
-    return { status: cardFull ? 'card-full' : 'done', added, removed, failed, manifest };
+    const status = cardFull ? 'card-full' : 'done';
+    return { status, added, removed, failed, notChecked, manifest };
   } catch (err) {
     if (signal?.aborted) {
       // Undo the interrupted write now; the journal would also handle it on the next sync.

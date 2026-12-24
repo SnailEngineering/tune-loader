@@ -30,7 +30,7 @@ import { LinuxDeviceProvider } from './devices/adapters/linux';
 import { MacDeviceProvider } from './devices/adapters/macos';
 import { WindowsDeviceProvider } from './devices/adapters/windows';
 import { MusicDrives, musicDriveSettings } from './devices/musicDrives';
-import type { DeviceProvider } from './devices/types';
+import { StillOpenError, type DeviceProvider } from './devices/types';
 import { DeviceWatcher } from './devices/watcher';
 import { registerIpcHandlers } from './ipc/handlers';
 import { CoverFinder, type ImageEncoder } from './library/coverFinder';
@@ -82,6 +82,7 @@ function deviceProvider(): DeviceProvider {
     return {
       name: mac.name,
       list: async () => (await mac.list()).filter((v) => v.virtual),
+      remount: (v) => mac.remount(v),
       eject: (v) => mac.eject(v),
     };
   }
@@ -271,6 +272,24 @@ async function start(): Promise<void> {
   const sync = new SyncController({
     cards: cardStore,
     cardGone: (volumeId, mountPoint) => cardGone(watcher, volumeId, mountPoint),
+    forget:
+      provider.remount &&
+      (async (volumeId) => {
+        const volume = watcher.volume(volumeId);
+        if (!volume) throw Object.assign(new Error('the card is not there'), { code: 'ENODEV' });
+        // Something may be looking at the card for a moment (Spotlight, a file window).
+        for (let left = 3; ;) {
+          try {
+            await watcher.hold(() => provider.remount!(volume));
+            return true;
+          } catch (err) {
+            if (!(err instanceof StillOpenError)) throw err;
+            log.warn(`could not close the card to check it: ${err.message}`);
+            if (!--left) return false;
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+        }
+      }),
     keepAwake: () => {
       const id = powerSaveBlocker.start('prevent-app-suspension');
       return () => powerSaveBlocker.stop(id);

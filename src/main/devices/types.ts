@@ -24,12 +24,43 @@ export interface VolumeInfo {
   volumeUuid?: string;
 }
 
+const TRIES = 3;
+
+/** Mount again after `remount` closed a card; a card that won't open counts as gone. */
+export async function reopen(mount: () => Promise<unknown>, waitMs = 1000): Promise<void> {
+  for (let left = TRIES; ;) {
+    try {
+      await mount();
+      return;
+    } catch (err) {
+      if (!--left)
+        throw Object.assign(new Error('the card did not open again', { cause: err }), {
+          code: 'ENODEV',
+        });
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
+}
+
 export interface DeviceProvider {
   readonly name: string;
   list(): Promise<VolumeInfo[]>;
   eject(volume: VolumeInfo): Promise<void>;
+  /**
+   * Close the volume and open it again where it was, so that the computer forgets what it wrote
+   * and has to read the card itself. Unset where that can't be done.
+   */
+  remount?(volume: VolumeInfo): Promise<void>;
   /** Mount an inserted but unmounted card (Linux without automount). */
   mount?(volume: VolumeInfo): Promise<void>;
+}
+
+/** The card could not be closed, so nothing about it changed. */
+export class StillOpenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StillOpenError';
+  }
 }
 
 export class EjectError extends Error {

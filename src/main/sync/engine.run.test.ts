@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@shared/library';
@@ -8,7 +8,7 @@ import { COVER, claimedCard, fakePick, fakeSource, fakeTrack } from '../../../te
 import { NetError } from '../net/errors';
 import type { ContentSource } from '../sources/contentSource';
 import { contentOf, pickState } from './picks';
-import { recover, runSync } from './engine';
+import { CardLostError, recover, runSync } from './engine';
 
 /** A card with no room left: creating this song fails. */
 const full = vi.hoisted(() => ({ at: '' }));
@@ -735,5 +735,126 @@ describe('progress', () => {
     // Six chunks arrive at once: only the first is worth saying.
     expect(told.map((p) => p.fetchedBytes)).toEqual([100]);
     expect(c.seen.at(-1)!.fetchedBytes).toBeUndefined();
+  });
+});
+
+describe('reading new songs back', () => {
+  /** What a bad card does: the sizes stay right, what is in there doesn't. */
+  const spoil = async (abs: string) => {
+    const { size } = await stat(abs);
+    await writeFile(abs, Buffer.alloc(size, 0xff));
+  };
+
+  it('finds songs the card did not keep, takes them off, and loads them next time', async () => {
+    const c = await card();
+    const forget = vi.fn(async () => {
+      await spoil(c.at(PATHS[1]!));
+      return true;
+    });
+    const result = await runSync(c.pick, { ...c.deps, forget });
+    expect(result).toMatchObject({
+      status: 'card-bad',
+      added: 2,
+      failed: [{ title: 'Song 2', album: 'alb', code: 'damaged' }],
+    });
+    if (result.status === 'too-big') return;
+    expect(existsSync(c.at(PATHS[1]!))).toBe(false);
+    expect(result.manifest.files.map((f) => f.path)).toEqual([PATHS[0], PATHS[2]]);
+    expect(result.manifest.selections[0]).toMatchObject({ failedSongs: 1 });
+
+    const again = await runSync(result.manifest, { ...c.deps, forget: async () => true });
+    expect(again).toMatchObject({ status: 'done', added: 1, failed: [] });
+  });
+
+  it('counts a song that vanished as lost, and does nothing to a good card', async () => {
+    const gone = await card();
+    const forget = async () => {
+      await rm(gone.at(PATHS[0]!));
+      return true;
+    };
+    expect(await runSync(gone.pick, { ...gone.deps, forget })).toMatchObject({
+      status: 'card-bad',
+      added: 2,
+    });
+
+    const good = await card();
+    const fractions: number[] = [];
+    const phases = new Set<string>();
+    const result = await runSync(good.pick, {
+      ...good.deps,
+      forget: async () => true,
+      onProgress: (p) => {
+        phases.add(p.phase);
+        if (p.fraction !== undefined) fractions.push(p.fraction);
+      },
+    });
+    expect(result).toMatchObject({ status: 'done', added: 3, failed: [], notChecked: false });
+    expect(phases).toContain('checking');
+    expect(fractions.at(-1)).toBe(1);
+    expect(fractions).toEqual(fractions.toSorted((a, b) => a - b));
+  });
+
+  it('says so when it could not check, and checks those songs at the next load', async () => {
+    const c = await card();
+    const unchecked = new Map<string, string>();
+    const first = await runSync(c.pick, { ...c.deps, unchecked, forget: async () => false });
+    expect(first).toMatchObject({ status: 'done', added: 3, notChecked: true });
+    expect([...unchecked.keys()]).toEqual(PATHS);
+    if (first.status === 'too-big') return;
+
+    const forget = async () => {
+      await spoil(c.at(PATHS[2]!));
+      return true;
+    };
+    const next = await runSync(first.manifest, { ...c.deps, unchecked, forget });
+    expect(next).toMatchObject({ status: 'card-bad', added: 0, failed: [{ code: 'damaged' }] });
+    expect(unchecked.size).toBe(0);
+  });
+
+  it('counts a song that cannot be read as damaged, but not when the card is gone', async () => {
+    const c = await card();
+    const forget = async () => {
+      await chmod(c.at(PATHS[1]!), 0);
+      return true;
+    };
+    expect(await runSync(c.pick, { ...c.deps, forget })).toMatchObject({
+      status: 'card-bad',
+      added: 2,
+      failed: [{ title: 'Song 2', code: 'damaged' }],
+    });
+
+    const pulled = await card();
+    const unchecked = new Map<string, string>();
+    const pull = async () => {
+      await rm(pulled.mount, { recursive: true });
+      return true;
+    };
+    await expect(
+      runSync(pulled.pick, { ...pulled.deps, unchecked, forget: pull }),
+    ).rejects.toBeInstanceOf(CardLostError);
+    expect(unchecked.size).toBe(3);
+  });
+
+  it('is not needed when nothing new was written', async () => {
+    const c = await card();
+    const first = await runSync(c.pick, c.deps);
+    if (first.status === 'too-big') return;
+    const forget = vi.fn(async () => true);
+    await runSync(first.manifest, { ...c.deps, forget });
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it('never deletes from another card that came back in its place', async () => {
+    const c = await card();
+    const forget = async () => {
+      const path = c.at('.offline-syncer/manifest.json');
+      const text = await readFile(path, 'utf8');
+      const other = '11111111-1111-4111-8111-111111111111';
+      await writeFile(path, text.replace(c.manifest.cardId, other));
+      await spoil(c.at(PATHS[0]!));
+      return true;
+    };
+    await expect(runSync(c.pick, { ...c.deps, forget })).rejects.toThrow('card lost');
+    expect(existsSync(c.at(PATHS[0]!))).toBe(true);
   });
 });

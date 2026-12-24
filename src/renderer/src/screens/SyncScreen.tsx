@@ -10,6 +10,7 @@ const PHASE: Record<SyncProgressView['phase'], string> = {
   removing: 'Making room…',
   downloading: 'Fetching music…',
   copying: 'Putting music on your card…',
+  checking: 'Checking your card…',
   finishing: 'Almost done…',
 };
 
@@ -68,7 +69,7 @@ export function SyncProgress({
 const takenOff = (n: number) => `${count(n, 'song')} taken off.`;
 
 /** After these the card is fine and may well be wanted out. */
-const MAY_TAKE_OUT: SyncOutcome['status'][] = ['cancelled', 'card-full', 'server-lost'];
+const MAY_TAKE_OUT: SyncOutcome['status'][] = ['cancelled', 'card-full', 'card-bad', 'server-lost'];
 
 export function SyncResult({
   outcome,
@@ -93,8 +94,17 @@ export function SyncResult({
         icon = '😅';
         title = 'Mostly done!';
       }
+      if (outcome.notChecked) lines.push("Tune Loader couldn't double-check the card this time.");
       break;
     }
+    case 'card-bad':
+      icon = '🩹';
+      title = "This card isn't keeping your music";
+      lines = [
+        `Tune Loader checked, and ${count(outcome.failed.length, 'song')} didn't stay on the card.`,
+        'Ask a grown-up for a new card. This one is probably worn out.',
+      ];
+      break;
     case 'card-full':
       icon = '📦';
       title = 'Your card got full';
@@ -149,7 +159,8 @@ export function SyncResult({
       lines = [kidMessage(outcome.error)];
       break;
   }
-  if ('failed' in outcome && outcome.failed.length) lines.push(couldNotCopy(outcome.failed));
+  if ('failed' in outcome && outcome.failed.length && outcome.status !== 'card-bad')
+    lines.push(couldNotCopy(outcome.failed));
   return (
     <main className="panel panel--center syncscreen" role="status">
       <div className="hero" aria-hidden>

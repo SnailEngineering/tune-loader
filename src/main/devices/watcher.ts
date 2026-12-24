@@ -101,6 +101,22 @@ export class DeviceWatcher {
     return this.poll();
   }
 
+  /** Do something to a card that must not look like it coming out: polls wait until it is done. */
+  async hold(work: () => Promise<void>): Promise<void> {
+    while (this.polling) await this.polling;
+    // Not before `polling` is set, or a poll could still slip in.
+    const done = Promise.resolve().then(work);
+    this.polling = done
+      .then(
+        () => this.current,
+        () => this.current,
+      )
+      .finally(() => {
+        this.polling = null;
+      });
+    await done;
+  }
+
   private async restorable(
     v: VolumeInfo,
     mount: string,
@@ -192,6 +208,7 @@ export class DeviceWatcher {
       const key = JSON.stringify(
         cards.map((c) => [
           c.volumeId,
+          c.mountPoint,
           c.cardId,
           c.owner?.profileId,
           c.localProfileId,

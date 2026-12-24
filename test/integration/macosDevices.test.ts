@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -78,6 +78,13 @@ suite('MacDeviceProvider with a real FAT32 disk image (integration)', () => {
       if (!v.virtual && (!v.removable || v.hostsSystem))
         expect(classifyVolume(v, { ...ctx, allowVirtual: true }).eligible).toBe(false);
     }
+
+    // Closed and opened again where it was, with what is on it.
+    const song = join(vol!.mountPoint!, 'song.mp3');
+    writeFileSync(song, 'music');
+    await p.remount(vol!);
+    expect((await p.list()).find((v) => v.label === label)?.mountPoint).toBe(vol!.mountPoint);
+    expect(readFileSync(song, 'utf8')).toBe('music');
 
     await p.eject(vol!);
     expect((await p.list()).find((v) => v.label === label)).toBeUndefined();
