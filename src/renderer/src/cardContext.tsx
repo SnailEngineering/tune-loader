@@ -25,6 +25,8 @@ export interface CardCtx {
   check: () => Promise<void>;
   /** Re-read the card's contents (after a change made outside `toggle`). */
   refresh: () => Promise<void>;
+  /** The card's contents couldn't be read. */
+  unreadable: boolean;
   error: string | null;
 }
 
@@ -37,6 +39,7 @@ export function useCard(): CardCtx | null {
 export function CardProvider({ card, children }: { card: CardView | null; children: ReactNode }) {
   const [contents, setContents] = useState<CardContentsView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unreadable, setUnreadable] = useState(false);
   const [sync, setSync] = useState<CardCtx['sync']>({
     running: false,
     progress: null,
@@ -47,12 +50,17 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
   const reload = useCallback(async () => {
     const r = await api.cardContents();
     if (r.ok) setContents(r.value);
+    setUnreadable(!r.ok);
   }, []);
 
   useEffect(() => {
     if (!volumeId) return;
     let live = true;
-    void api.cardContents().then((r) => live && r.ok && setContents(r.value));
+    void api.cardContents().then((r) => {
+      if (!live) return;
+      if (r.ok) setContents(r.value);
+      setUnreadable(!r.ok);
+    });
     // A sync may already be running (resumed after the card came back).
     void api
       .getState()
@@ -122,6 +130,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
       if (r.ok && r.value?.volumeId === volumeId) setContents(r.value);
     },
     refresh: reload,
+    unreadable,
     error,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

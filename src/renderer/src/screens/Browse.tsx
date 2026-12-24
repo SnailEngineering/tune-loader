@@ -691,6 +691,15 @@ function PutOnCard({
 
 function MyCard({ library }: { library: LibraryView }) {
   const card = useCard();
+  if (card?.unreadable)
+    return (
+      <div className="mycard" role="alert">
+        <p>Couldn't read your card. Take it out, put it back in, or try again.</p>
+        <button className="button button--go" onClick={() => void card.refresh()}>
+          Try again
+        </button>
+      </div>
+    );
   if (!card?.contents) return <p className="muted">Reading your card…</p>;
   const { contents } = card;
   const covers = new Map<string, string | undefined>([
