@@ -8,6 +8,23 @@ import type { FetchLike } from './fetch';
 export const HEADERS_MS = 60_000;
 export const IDLE_MS = 30_000;
 
+/** `work`, or the signal's reason as soon as it aborts: not every call can be aborted. */
+export async function unlessAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  work.catch(() => undefined);
+  signal.throwIfAborted();
+  let stop = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop);
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
 async function within<T>(work: Promise<T>, ms: number, giveUp: () => void): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const silence = new Promise<never>((_, reject) => {

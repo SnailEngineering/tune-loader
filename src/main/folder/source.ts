@@ -270,7 +270,7 @@ export class FolderSource implements ContentSource {
         signal,
       );
       const bytes = Buffer.from(await new Response(body).arrayBuffer());
-      if (bytes.length !== size) throw new NetError('unreachable', 'The song was cut short');
+      if (bytes.length !== size) throw new NetError('bad-response', 'The song was cut short');
       return new Response(new Uint8Array(bytes), {
         headers: { 'content-type': AUDIO_TYPES[extension(abs)] ?? 'application/octet-stream' },
       });

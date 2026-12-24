@@ -18,6 +18,7 @@ import { selectionKey, type CardManifest, type ManifestFile } from '@shared/sche
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { assertInside, cardPath } from '../devices/confine';
 import { NetError } from '../net/errors';
+import { unlessAborted } from '../net/idle';
 import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
@@ -51,6 +52,15 @@ export type SyncResult =
       added: number;
       removed: number;
       failed: { title: string; album: string; reason: string }[];
+      manifest: CardManifest;
+    }
+  | {
+      /** The server stopped answering part way: what did arrive is on the card. */
+      status: 'server-lost';
+      added: number;
+      removed: number;
+      failed: never[];
+      error: NetError;
       manifest: CardManifest;
     }
   | { status: 'too-big'; shortBy: number; manifest: CardManifest };
@@ -144,6 +154,7 @@ interface Expanded {
 async function expand(
   manifest: CardManifest,
   sources: (ContentSource | undefined)[],
+  signal?: AbortSignal,
 ): Promise<Expanded> {
   const desired: DesiredSelection[] = [];
   const playlists: DesiredPlaylist[] = [];
@@ -159,11 +170,13 @@ async function expand(
     }
     try {
       let tracks: Track[];
-      if (sel.type === 'MusicAlbum') tracks = await source.albumTracks(sel.id);
+      if (sel.type === 'MusicAlbum')
+        tracks = await unlessAborted(source.albumTracks(sel.id), signal);
       else if (sel.type === 'Playlist')
-        tracks = (await source.playlistEntries(sel.id)).map((e) => e.track);
+        tracks = (await unlessAborted(source.playlistEntries(sel.id), signal)).map((e) => e.track);
       else {
-        const t = (await source.search(sel.name)).tracks.find((x) => x.id === sel.id);
+        const found = await unlessAborted(source.search(sel.name), signal);
+        const t = found.tracks.find((x) => x.id === sel.id);
         if (!t) throw new NetError('not-found', 'track not found');
         tracks = [t];
       }
@@ -387,7 +400,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     emit();
     await deps.guard?.();
     let manifest = await recover(start, deps);
-    const { desired, playlists, pinned, unavailable } = await expand(manifest, sources);
+    const { desired, playlists, pinned, unavailable } = await expand(manifest, sources, signal);
     const stamp = now();
     manifest = {
       ...manifest,
@@ -476,8 +489,9 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     }
     const jobId = randomUUID();
     let cardFull = false;
+    let lost: NetError | undefined;
     for (const [n, album] of albums.entries()) {
-      if (cardFull) break;
+      if (cardFull || lost) break;
       signal?.throwIfAborted();
       await deps.guard?.();
       const stagingDir = join(deps.stagingRoot, jobId, String(n));
@@ -485,13 +499,12 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
         phase: 'downloading',
         current: { title: album[0]!.track.name, album: album[0]!.track.album },
       });
-      const staged = await stageAlbum(sourceOf(sources, album[0]!.track)!, album, {
-        dir: stagingDir,
-        preset,
-        signal,
-        delay: deps.retryDelay,
-        findCover: deps.findCover,
-      });
+      const { staged, ...stagedAlbum } = await stageAlbum(
+        sourceOf(sources, album[0]!.track)!,
+        album,
+        { dir: stagingDir, preset, signal, delay: deps.retryDelay, findCover: deps.findCover },
+      );
+      lost = stagedAlbum.lost;
       try {
         for (let i = 0; i < staged.length; i++) {
           signal?.throwIfAborted();
@@ -607,7 +620,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       if (codeOf(err) !== 'ENOSPC') throw err;
       cardFull = true;
     }
-    if (!cardFull) {
+    // Fetching covers from a server that has gone would only be waiting.
+    if (!cardFull && !lost) {
       try {
         manifest = await writeFolderArt(manifest, deps);
       } catch (err) {
@@ -628,12 +642,14 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           const ids = wanted.get(selectionKey(s));
           if (!ids) return s;
           const written = s.type !== 'Playlist' || playlistsWritten;
-          return finishedPick(s, ids, have, bytes, { written, complete: !cardFull });
+          return finishedPick(s, ids, have, bytes, { written, complete: !cardFull && !lost });
         }),
       playlists: playlistFiles,
       inProgress: null,
     });
     await rm(join(deps.stagingRoot, jobId), { recursive: true, force: true });
+    if (lost && !cardFull)
+      return { status: 'server-lost', added, removed, failed: [], error: lost, manifest };
     return { status: cardFull ? 'card-full' : 'done', added, removed, failed, manifest };
   } catch (err) {
     if (signal?.aborted) {

@@ -47,8 +47,51 @@ const stage = (s: ContentSource, adds: PlannedAdd[]) =>
 describe('stageAlbum with a bad server', () => {
   it('tries again when the connection drops half way', async () => {
     const { s, tries } = source((_id, n) => (n === 1 ? dropped() : new Response(mp3)));
-    const [song] = await stage(s, [add(1)]);
+    const [song] = (await stage(s, [add(1)])).staged;
     expect(song!.file).not.toBeNull();
     expect(Object.values(tries)).toEqual([2]);
+  });
+
+  const down = (code: 'timeout' | 'unreachable' | 'unauthorized') => () => {
+    throw new NetError(code, code);
+  };
+
+  it.each([
+    ['timeout', 2],
+    ['unreachable', 4],
+    ['unauthorized', 1],
+  ] as const)('stops asking for songs after a %s', async (code, asked) => {
+    const { s, tries } = source(down(code));
+    const got = await stage(s, [add(1), add(2), add(3), add(4), add(5)]);
+    expect(got.staged).toEqual([]);
+    expect(got.lost?.code).toBe(code);
+    // Two songs are fetched at a time; no more are started.
+    expect(Object.values(tries)).toEqual([asked, asked]);
+  });
+
+  it('keeps what did arrive, and still fails a song that alone is broken', async () => {
+    const { s } = source((id) => {
+      if (id === 'a-1') return new Response(mp3);
+      throw new NetError(id === 'a-2' ? 'not-found' : 'unreachable', id);
+    });
+    const got = await stage(s, [add(1), add(2), add(3)]);
+    expect(got.staged.map((t) => [t.add.track.id, t.file !== null])).toEqual([
+      ['a-1', true],
+      ['a-2', false],
+    ]);
+    expect(got.lost?.code).toBe('unreachable');
+  });
+
+  it('stops at once, even while the source has not answered', async () => {
+    const stop = new AbortController();
+    const s: ContentSource = { ...source(down('timeout')).s };
+    s.fetchAudio = () => new Promise(() => stop.abort());
+    await expect(
+      stageAlbum(s, [add(1)], {
+        dir: join(base, 'stopped'),
+        preset: PRESETS['innioasis-y2']!,
+        signal: stop.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

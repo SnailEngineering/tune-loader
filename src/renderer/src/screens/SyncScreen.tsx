@@ -94,6 +94,21 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
         outcome.added ? `${outcome.added} songs made it onto your card.` : 'Nothing changed.',
       ];
       break;
+    case 'server-lost': {
+      const signIn = outcome.error.code === 'unauthorized';
+      icon = '📡';
+      title = signIn
+        ? 'Ask a grown-up to sign you in again'
+        : 'The music computer stopped answering';
+      if (outcome.added)
+        lines.push(
+          `${outcome.added} song${outcome.added === 1 ? '' : 's'} made it onto your card.`,
+        );
+      if (outcome.removed)
+        lines.push(`${outcome.removed} song${outcome.removed === 1 ? '' : 's'} taken off.`);
+      if (!signIn) lines.push(kidMessage(outcome.error), "Load again when it's back.");
+      break;
+    }
     case 'card-lost':
       icon = '💾';
       title = 'Where did the card go?';

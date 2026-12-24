@@ -301,7 +301,7 @@ export class PlexSource implements ContentSource {
     if (!req.transcode) return res;
     const original = Buffer.from(await res.arrayBuffer());
     if (part.size && original.length !== part.size)
-      throw new NetError('unreachable', 'The download was cut short');
+      throw new NetError('bad-response', 'The download was cut short');
     await mkdir(this.deps.tempRoot, { recursive: true });
     const dir = await mkdtemp(join(this.deps.tempRoot, 'plex-'));
     try {

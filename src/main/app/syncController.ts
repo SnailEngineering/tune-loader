@@ -430,12 +430,22 @@ export class SyncController {
         outcome =
           result.status === 'too-big'
             ? { status: 'too-big', shortByBytes: result.shortBy }
-            : {
-                status: result.status,
-                added: result.added,
-                removed: result.removed + otherRemoved,
-                failed: result.failed.map(({ title, album }) => ({ title, album })),
-              };
+            : result.status === 'server-lost'
+              ? {
+                  status: result.status,
+                  added: result.added,
+                  removed: result.removed + otherRemoved,
+                  failed: [],
+                  error: this.deps.toError(result.error),
+                }
+              : {
+                  status: result.status,
+                  added: result.added,
+                  removed: result.removed + otherRemoved,
+                  failed: result.failed.map(({ title, album }) => ({ title, album })),
+                };
+        if (result.status === 'server-lost')
+          log('warn', `sync: server lost: ${result.error.code} ${result.error.message}`);
         if (result.status !== 'too-big' && result.failed.length) {
           log(
             'warn',

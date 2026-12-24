@@ -124,7 +124,7 @@ export class AudiobookshelfSource implements ContentSource {
           await pipeline(Readable.fromWeb(res.body as ReadableStream), to, { signal });
           const { size } = await stat(join(made, 'original'));
           if (file.metadata.size && size !== file.metadata.size)
-            throw new NetError('unreachable', 'The download was cut short');
+            throw new NetError('bad-response', 'The download was cut short');
           return made;
         } catch (err) {
           this.originals.delete(key);

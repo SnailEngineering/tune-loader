@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { MusicBrainzIds } from '@shared/schemas/common';
 import type { ContentSource } from '../sources/contentSource';
 import { NetError, toNetError } from '../net/errors';
+import { unlessAborted } from '../net/idle';
 import { mp3Duration } from './mp3';
 import type { PlannedAdd } from './planner';
 import type { PlayerPreset } from './presets';
@@ -90,6 +91,10 @@ async function sourceArt(
   return null;
 }
 
+/** Errors that mean the server won't serve the next song either. */
+const serverGone = (err: unknown): err is NetError =>
+  err instanceof NetError && ['unreachable', 'timeout', 'unauthorized'].includes(err.code);
+
 const retryable = (err: unknown) =>
   err instanceof Truncated ||
   (err instanceof NetError &&
@@ -102,22 +107,28 @@ async function stageOne(
   discTotal: number,
   cover: Buffer | null,
   opts: StageOptions,
-): Promise<StagedTrack> {
+  lost: () => boolean,
+): Promise<StagedTrack | { lost: NetError }> {
   const { track, output } = add;
   const retries = opts.retries ?? 3;
   const delay =
     opts.delay ?? ((n: number) => new Promise<void>((r) => setTimeout(r, 1000 * 2 ** (n - 1))));
   let lastError: unknown;
+  let timeouts = 0;
   for (let attempt = 0; attempt <= retries; attempt++) {
-    if (attempt) await delay(attempt);
+    if (attempt) await unlessAborted(delay(attempt), opts.signal);
     opts.signal?.throwIfAborted();
     try {
-      const res = await source.fetchAudio(
-        track.id,
-        { transcode: output.transcode, bitrate: output.bitrate },
+      let body = await unlessAborted(
+        source
+          .fetchAudio(
+            track.id,
+            { transcode: output.transcode, bitrate: output.bitrate },
+            opts.signal,
+          )
+          .then((res) => readBody(res, opts.signal)),
         opts.signal,
       );
-      let body = await readBody(res, opts.signal);
       if (output.codec === 'mp3') {
         const seconds = mp3Duration(body);
         if (seconds === null) throw new Truncated('not an MP3');
@@ -153,15 +164,25 @@ async function stageOne(
     } catch (err) {
       if (opts.signal?.aborted) throw err;
       lastError = err;
-      if (!retryable(err)) break;
+      if (!retryable(err) || lost()) break;
+      // Each timeout already cost a long wait.
+      if (err instanceof NetError && err.code === 'timeout' && ++timeouts > 1) break;
     }
   }
+  if (serverGone(lastError)) return { lost: lastError };
   return {
     add,
     file: null,
     size: 0,
     error: lastError instanceof Error ? lastError.message : String(lastError),
   };
+}
+
+export interface StagedAlbum {
+  /** What was fetched or failed, in order. Songs the server never gave are in neither. */
+  staged: StagedTrack[];
+  /** The server stopped answering: no more songs were started. */
+  lost?: NetError;
 }
 
 /**
@@ -172,9 +193,9 @@ export async function stageAlbum(
   source: ContentSource,
   adds: PlannedAdd[],
   opts: StageOptions,
-): Promise<StagedTrack[]> {
+): Promise<StagedAlbum> {
   await mkdir(opts.dir, { recursive: true });
-  if (!adds.length) return [];
+  if (!adds.length) return { staged: [] };
   const albumId = adds[0]!.track.albumId;
   const { artPx } = opts.preset;
   const albumCover = albumId
@@ -188,12 +209,18 @@ export async function stageAlbum(
   const discTotal = albumId ? Math.max(...adds.map((a) => a.track.discNumber ?? 1)) : 1;
   const results = new Array<StagedTrack>(adds.length);
   let next = 0;
+  let lost: NetError | undefined;
   const worker = async () => {
-    while (next < adds.length) {
+    while (next < adds.length && !lost) {
       const i = next++;
       const cover = await coverOf(adds[i]!);
-      results[i] = await stageOne(source, adds[i]!, i, discTotal, cover, opts);
-      opts.onTrackStaged?.(results[i]!);
+      const got = await stageOne(source, adds[i]!, i, discTotal, cover, opts, () => !!lost);
+      if ('lost' in got) {
+        lost ??= got.lost;
+        continue;
+      }
+      results[i] = got;
+      opts.onTrackStaged?.(got);
     }
   };
   try {
@@ -201,5 +228,5 @@ export async function stageAlbum(
   } finally {
     if (albumId) await source.release?.(albumId).catch(() => undefined);
   }
-  return results;
+  return { staged: results.filter(Boolean), lost };
 }

@@ -423,3 +423,49 @@ describe('room still needed', () => {
     expect(await left(c)).toEqual([(all / 3) * 2]);
   });
 });
+
+describe('a server that goes away', () => {
+  const two = { alb: ALBUMS.alb, more: [1, 2].map((n) => fakeTrack('more', n)) };
+  const setUp = async () => {
+    const source = fakeSource(two);
+    const c = await card(source);
+    const pick = c.picking(fakePick('MusicAlbum', 'alb'), fakePick('MusicAlbum', 'more'));
+    const fetch = source.fetchAudio.bind(source);
+    const asked: string[] = [];
+    const server = { up: false };
+    source.fetchAudio = async (id, ...rest) => {
+      asked.push(id);
+      if (!server.up && id !== 'alb-1') throw new NetError('unreachable', 'gone');
+      return fetch(id, ...rest);
+    };
+    return { ...c, source, pick, asked, server, deps: { ...c.deps, retryDelay: async () => {} } };
+  };
+
+  it('keeps what arrived, leaves the rest unfinished, and completes it next time', async () => {
+    const c = await setUp();
+    const result = await runSync(c.pick, c.deps);
+    expect(result).toMatchObject({
+      status: 'server-lost',
+      added: 1,
+      failed: [],
+      error: { code: 'unreachable' },
+    });
+    if (result.status === 'too-big') return;
+    expect(c.asked.filter((id) => id.startsWith('more'))).toEqual([]);
+    expect(result.manifest.files.map((f) => f.itemId)).toEqual(['alb-1']);
+    expect(result.manifest.selections.map((s) => [s.loaded, s.failedSongs])).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    c.server.up = true;
+    expect(await runSync(result.manifest, c.deps)).toMatchObject({ status: 'done', added: 4 });
+  });
+
+  it('can be stopped while it is still being asked what to load', async () => {
+    const c = await setUp();
+    const stop = new AbortController();
+    c.source.albumTracks = () => new Promise(() => stop.abort());
+    const result = await runSync(c.pick, { ...c.deps, signal: stop.signal });
+    expect(result).toMatchObject({ status: 'cancelled', added: 0 });
+  });
+});

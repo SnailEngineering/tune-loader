@@ -371,6 +371,7 @@ export type SyncOutcome =
       removed: number;
       failed: { title: string; album: string }[];
     }
+  | { status: 'server-lost'; added: number; removed: number; failed: never[]; error: AppError }
   | { status: 'too-big'; shortByBytes: number }
   | { status: 'card-lost' }
   | { status: 'error'; error: AppError };
