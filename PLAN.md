@@ -249,7 +249,7 @@ Do not use the `api_key` query parameter or the `X-Emby-Token` header: Jellyfin 
 | Recently added ("New!") | `sortBy=DateCreated&sortOrder=Descending&limit=24` | |
 | Tracks of album | `GET /Items?userId=&parentId=<albumId>&includeItemTypes=Audio&sortBy=ParentIndexNumber,IndexNumber,SortName&fields=MediaSources,Path,RunTimeTicks,AlbumArtist,Artists,ProductionYear,Genres` | `MediaSources[0]` gives `Container`, `Size`, `Bitrate`, and `MediaStreams[].Codec/SampleRate/Channels`. |
 | Playlists | `GET /Items?userId=&includeItemTypes=Playlist&recursive=true` and `GET /Playlists/{id}/Items?userId=&fields=MediaSources` | Filter to audio playlists (`MediaType=Audio`). |
-| Search | `GET /Items?userId=&searchTerm=&includeItemTypes=MusicAlbum,MusicArtist,Audio&recursive=true&limit=50` | |
+| Search | `GET /Items?userId=&searchTerm=&includeItemTypes=MusicAlbum,MusicArtist,Audio&recursive=true&limit=50` |For songs, and anything newer than the saved library. Albums, audiobooks, artists and playlists are searched in the saved library, offline too. |
 | Kid playlists (Q16) | `GET /Items?userId=&includeItemTypes=Playlist&recursive=true`, `GET /Playlists/{id}/Items?userId=`, `POST /Playlists` (`{Name, UserId, MediaType: "Audio", Ids}`), `POST /Playlists/{id}/Items?ids=`, `DELETE /Playlists/{id}/Items?entryIds=`, `POST /Playlists/{id}/Items/{itemId}/Move/{newIndex}`, `DELETE /Items/{id}` (delete playlist) | Always with the kid's own token. **Verified on 12.4 (2026-12-09): `PlaylistItemId` equals the track ID**, so removing by entry ID removes *every* copy of a song and Move moves the first copy. Therefore the app **never adds the same song to a playlist twice** ("Already in this playlist!"). Kid accounts can create, edit and delete their own playlists. |
 | Cover art | `GET /Items/{id}/Images/Primary?fillWidth=400&fillHeight=400&quality=85&tag=<ImageTags.Primary>` | Fetched via `jfimg://` in main and cached on disk keyed by `id+tag+size`. |
 | Art for card (embedded) | `GET /Items/{albumId}/Images/Primary?maxWidth=300&maxHeight=300&quality=85&format=Jpg` | Embedded small and baseline for cheap players. |
@@ -301,6 +301,7 @@ A volume is an **eligible target** only if **all** of these hold:
 4. Total size is at most a parent-configurable maximum (default **256 GB**), which stops it targeting a big external backup disk.
 5. It is mounted read-write. A test write of `.offline-syncer/.probe` succeeds and is then deleted.
 6. The filesystem is in {vfat/FAT32, exfat, msdos}. Anything else is ignored unless the parent trusts it.
+7. It does not hold, or might hold, the folder a music source reads from. Trusting a drive doesn't override this.
 
 Write-confinement rules:
 - Every path the engine writes or deletes is built with `path.resolve` and must start with `<mount>/<MusicRoot>/`, `<mount>/Playlists/` or `<mount>/.offline-syncer/`. One `assertInside(root, p)` function enforces this, and it has a unit test.
@@ -355,7 +356,7 @@ Write-confinement rules:
    - **Put it on my card:** the same toggle as albums. The space meter counts only songs not already on the card. Songs that are already on the card show a small green check.
    - Songs the kid's account can no longer see are shown greyed out ("not available any more") and skipped at sync.
 6. **Card removed mid-sync:** a full-screen "Oops! Put the card back in to keep going". When the same `cardId` reappears, the sync resumes automatically.
-7. **Done screen:** "All done! 42 songs on your card" with a big **Eject** button. After a successful eject: "You can take the card out now!" with an animated hand. If eject fails: "Wait a sec... try again".
+7. **Done screen:** "All done! 42 songs on your card" with a big **Take my card out** button and a smaller **Pick more music**. (Taking a card out with changes not loaded asks first, and never refuses.) After a successful eject: "You can take the card out now!" with an animated hand. If eject fails: "Wait a sec... try again".
 8. **Offline server:** a banner "Can't reach the music computer. You can still look and take songs off." Adding is disabled.
 
 ### 4.3 Parent / admin mode
@@ -405,7 +406,7 @@ These are pure functions with heavy unit tests.
 3. Strip leading and trailing spaces and dots (FAT rejects or strips trailing dots and spaces).
 4. Reserved device names (case-insensitive, with or without extension): `CON PRN AUX NUL COM1–COM9 LPT1–LPT9`. Append `_`.
 5. Truncate each component to **64 chars** (configurable, hard max 255 UTF-16 units) without splitting surrogate pairs. Keep the extension.
-6. Total path relative to the card root is at most **180 chars**, which keeps Windows under MAX_PATH 260 even with `E:\`. If too long, shorten the album, then the artist, then the title, with a `~N` suffix.
+6. Total path relative to the card root is at most **180 chars**, which keeps Windows under MAX_PATH 260 even with `E:\`. If too long, shorten the album, then the artist, with a `~N` suffix. The album's folder leaves room for its longest song name, so an album stays in one folder; only a longer name that joins later is shortened itself.
 7. Empty result becomes `Unknown`.
 8. **Case-insensitive collision handling** (FAT is case-insensitive): dedupe within each directory by lowercased name, appending ` (2)`.
 9. Paths are decided once at plan time and stored in the manifest, so they stay stable across syncs even if the sanitizer changes. A sanitizer change counts as a manifest schema migration, not a silent rename.
@@ -435,7 +436,7 @@ These are pure functions with heavy unit tests.
   - Files on the card that aren't in the manifest are ignored and count as "Other stuff".
 - **Order:** all deletes first (to free space), then adds album by album, in the kid's basket order.
 - **Write-ahead journal:** before writing file X, set `manifest.inProgress = {path, itemId, startedAt}` and persist. After a successful write, fsync and verify, add X to `files[]`, clear `inProgress` and persist. On startup or resume, if `inProgress` is set, delete that path (if inside the root) and redo it.
-- **Manifest persistence:** write `manifest.tmp.json`, fsync, rename over `manifest.json`. Copy the previous version to `manifest.bak.json` every N=10 files and at the end. FAT rename isn't truly atomic, so on read: if `manifest.json` is missing or invalid, use `.tmp`, then `.bak`, then the `userData` backup.
+- **Manifest persistence:** write `manifest.tmp.json`, fsync, rename over `manifest.json`. Copy the previous version to `manifest.bak.json` every N=10 files and at the end. FAT rename isn't truly atomic, so on read: if `manifest.json` is missing or invalid, use `.tmp`, then `.bak`. If none will do, the `userData` backup is offered, not applied by itself; a list from a newer version, or one that can't be read, is left alone.
 - **Re-running a completed sync is a no-op.** This is tested.
 
 ### 5.5 Write ordering for cheap players
@@ -450,7 +451,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### 5.6 Verification and failure handling
 
-- **After each file:** the `fs.stat` size equals the staged size. Optionally, "deep verify" (parent setting) re-reads the file and compares SHA-1 with the staging hash. On Linux this can hit the page cache, so it's best-effort and documented as such. Transcoded streams have no Content-Length, so the staged file size is the source of truth. A truncated download is caught by comparing the duration (from the MP3 frame count, cheap to parse) with `RunTimeTicks` within ±2 s.
+- **After each file:** the `fs.stat` size equals the staged size. Optionally, "deep verify" (parent setting) re-reads the file and compares SHA-1 with the staging hash. On Linux this can hit the page cache, so it's best-effort and documented as such. Transcoded streams have no Content-Length, so the staged file size is the source of truth. A truncated download is caught by comparing the duration (from the MP3 frame count, cheap to parse) with `RunTimeTicks` within ±2 s. An original that arrives whole (the stated size) is accepted whatever length the server states.
 - **Download errors:** retry 3 times with backoff, then mark the track failed, continue with the rest, and show a summary like "2 songs couldn't be copied, try again later".
 - **Card removed mid-sync:** `ENOENT`, `EIO`, `EROFS`, `ENODEV` or `EBUSY` on a card op, *or* a DeviceWatcher `removed` event, makes the engine pause and emit `cardLost`, and the UI shows "Put the card back". On `added` with the same `cardId`, resume from the journal. A timeout of 10 minutes leaves the job paused but resumable from the Home screen ("Finish putting music on Maya's card?").
 - **ENOSPC:** stop adds, keep the manifest consistent, and tell the kid "Card got full. Some songs didn't fit". Then recompute the space meter from the real `statfs`.

@@ -51,23 +51,23 @@ Findings from a full review of the app, and where each one stands.
 | ID  | Finding                                                     | Status |
 | --- | ----------------------------------------------------------- | ------ |
 | R15 | Small windows wasted space and hid menus                    | done   |
-| R16 | Back lost your place, and keyboard use was weak             | to do  |
+| R16 | Back lost your place, and keyboard use was weak             | done   |
 | R17 | Easy to take the card out with changes not loaded           | done   |
 | R19 | Progress stood still during long downloads                  | done   |
 | R20 | White text was hard to read on most kid colors              | done   |
 | R23 | Some symbols were unclear or invisible in the dark          | done   |
-| R25 | Search didn't work offline                                  | to do  |
-| R31 | A failed playlist rename still showed the new name          | to do  |
+| R25 | Search didn't work offline                                  | done   |
+| R31 | A failed playlist rename still showed the new name          | done   |
 | R34 | Awkward wording ("1 songs", "0.0 GB") and cramped spacing   | done   |
 | R35 | Small buttons, no PIN countdown, noisy screen reader output | done   |
-| R38 | No quick jump in long lists                                 | to do  |
+| R38 | No quick jump in long lists                                 | done   |
 
 ## Docs
 
 | ID  | Finding                                             | Status |
 | --- | --------------------------------------------------- | ------ |
 | R32 | README said kids can pick single songs              | done   |
-| R37 | Docs said long MP3 books without chapters are split | to do  |
+| R37 | Docs said long MP3 books without chapters are split | done   |
 
 ## Deferred: needs real hardware
 
