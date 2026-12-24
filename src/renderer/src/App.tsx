@@ -179,6 +179,11 @@ export function App() {
     </>
   );
 
+  const restore = async (card: CardView) => {
+    await unwrap(api.restoreCard(card.volumeId));
+    await reload();
+  };
+
   const picker = (
     <CardPicker
       cards={cards}
@@ -205,6 +210,7 @@ export function App() {
         onOpen={async () => {
           await unwrap(api.openCard(card.volumeId));
         }}
+        onRestore={() => restore(card)}
         onLookAround={() => setScreen('look-around')}
         onGrownUps={() => setScreen('grown-ups')}
       />
@@ -212,9 +218,11 @@ export function App() {
   if (!card.cardId)
     return (
       <WhoseCard
+        key={card.volumeId}
         card={card}
         profiles={state.profiles}
         onClaimed={() => reload()}
+        onRestore={() => restore(card)}
         onCancel={() => {
           setPickedId(null);
           setScreen('not-now');

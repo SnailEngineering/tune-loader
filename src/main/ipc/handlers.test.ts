@@ -39,6 +39,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     cards: vi.fn(() => []),
     selectCard: vi.fn(async () => null),
     claimCard: vi.fn(async () => null),
+    restoreCard: vi.fn(async () => null),
     ejectCard: vi.fn(async () => null),
     openCard: vi.fn(async () => null),
     cardContents: vi.fn(async () => null),

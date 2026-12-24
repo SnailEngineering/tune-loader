@@ -8,6 +8,7 @@ import type {
   AppError,
   AppState,
   CardContentsView,
+  CardProblem,
   CardView,
   ConnectSourceInput,
   OtherStuffView,
@@ -620,12 +621,16 @@ export class AppServices {
     return this.deps.devices?.watcher.cards() ?? [];
   }
 
-  private usableCard(volumeId: string): { card: CardView; mount: string } {
+  /** `allow`: problems that are what the caller is here to fix. */
+  private usableCard(
+    volumeId: string,
+    allow: CardProblem[] = [],
+  ): { card: CardView; mount: string } {
     const card = this.cards().find((c) => c.volumeId === volumeId);
     if (!card) fail('not-found', 'That card is not inserted any more');
     if (card.problems.some((p) => p === 'holds-music' || p === 'music-unknown'))
       fail('card-protected', 'That drive holds your music library');
-    if (card.problems.length)
+    if (card.problems.some((p) => !allow.includes(p)))
       fail('invalid-input', `This card can't be used: ${card.problems.join(', ')}`);
     return { card, mount: card.mountPoint };
   }
@@ -728,16 +733,57 @@ export class AppServices {
           sanitizerVersion: 1,
         },
       )
-      .catch(async (err: unknown) => {
-        if (!(err instanceof CardListError)) throw err;
-        await watcher.pollAfresh(); // the card list was out of date
-        fail('invalid-input', err.message);
-      });
+      .catch(this.listRefused);
     this.deps.log?.('info', `Card ${volumeId} claimed for profile ${profile.id}`);
     const updated = (await watcher.poll()).find((c) => c.volumeId === volumeId);
     if (!updated?.cardId) fail('internal', 'Claimed the card but could not read it back');
     await this.selectCard(volumeId);
     return updated;
+  }
+
+  /**
+   * Everything about to write a new list onto a card that has none we can use. The drive must
+   * not hold the family's music, whatever it looks like otherwise.
+   */
+  private async listless(volumeId: string) {
+    const { card, mount } = this.usableCard(volumeId, ['damaged-list']);
+    if (card.cardId) fail('invalid-input', 'This card already belongs to someone');
+    if (this.deps.sync?.isRunning(volumeId))
+      fail('card-busy', 'Still loading music onto this card');
+    await this.writable(volumeId);
+    const { watcher, cards } = this.devices();
+    const volume = watcher.volume(volumeId);
+    if (!volume) fail('not-found', 'That card is not inserted any more');
+    return { mount, volume, watcher, cards };
+  }
+
+  /** The card's list could not be written: show the card as it is now. */
+  private listRefused = async (err: unknown): Promise<never> => {
+    if (!(err instanceof CardListError)) throw err;
+    await this.devices().watcher.pollAfresh();
+    return fail('invalid-input', err.message);
+  };
+
+  /** Select a card that just got a list, if its kid is set up here. */
+  private async useCard(volumeId: string): Promise<CardView> {
+    const { watcher } = this.devices();
+    const updated = (await watcher.pollAfresh()).find((c) => c.volumeId === volumeId);
+    if (!updated?.cardId) fail('internal', 'Wrote the card but could not read it back');
+    if (updated.localProfileId)
+      await this.selectCard(volumeId).catch((err: unknown) =>
+        this.deps.log?.('warn', `could not select the card: ${String(err)}`),
+      );
+    return updated;
+  }
+
+  /** "Is this Ava's card?": put its list back from this computer's copy. */
+  async restoreCard(volumeId: string): Promise<null> {
+    const { mount, volume, cards } = await this.listless(volumeId);
+    const restored = await cards.restore(mount, volume).catch(this.listRefused);
+    if (!restored) fail('not-found', 'There is no copy of this card on this computer');
+    this.deps.log?.('info', `Card ${volumeId}: list restored from this computer's copy`);
+    await this.useCard(volumeId);
+    return null;
   }
 
   // ---- What's on the active card, and loading it ----

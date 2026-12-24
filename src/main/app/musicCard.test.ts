@@ -47,6 +47,7 @@ async function make() {
       holdsMusic: await music.check(volumes),
     }),
     inspect: (mount) => cards.inspect(mount),
+    restorable: (mount, volume, found) => cards.restorable(mount, volume, found),
     matchProfile: (owner) => services.matchProfile(owner),
     onChange: (list) => services.onCardsChanged(list),
   });

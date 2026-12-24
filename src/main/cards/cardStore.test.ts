@@ -1,9 +1,22 @@
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
+import { fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import type { VolumeInfo } from '../devices/types';
+import { PRESETS } from '../sync/presets';
+import { runSync } from '../sync/engine';
 import { CardListError, CardStore, CardSwappedError, manifestPath } from './cardStore';
 
 let base: string;
@@ -117,8 +130,8 @@ describe('CardStore', () => {
     );
     await rm(join(mount, '.offline-syncer'), { recursive: true });
     expect(await store.read(mount)).toBeNull();
-    expect((await store.findBackupFor(volume('UUID-9')))?.cardId).toBe(m.cardId);
-    expect(await store.findBackupFor(volume('OTHER'))).toBeNull();
+    expect((await store.findBackupFor(mount, volume('UUID-9')))?.cardId).toBe(m.cardId);
+    expect(await store.findBackupFor(mount, volume('OTHER'))).toBeNull();
   });
 });
 
@@ -239,5 +252,143 @@ describe('never overwriting a list', () => {
     await lists(null);
     await store.save(mount, m);
     expect((await store.inspect(mount)).state).toBe('ok');
+  });
+});
+
+/** Every file on the card but our own list, as path → bytes. */
+async function contents() {
+  const all = await readdir(mount, { recursive: true, withFileTypes: true });
+  const out: Record<string, string> = {};
+  for (const e of all) {
+    const path = join(e.parentPath, e.name);
+    if (e.isFile() && !path.includes('.offline-syncer'))
+      out[path.slice(mount.length + 1)] = await readFile(path, 'base64');
+  }
+  return out;
+}
+
+const albums = Object.fromEntries(
+  ['Keep', 'Gone', 'Redone'].map((a) => [a, [fakeTrack(a, 1), fakeTrack(a, 2)]]),
+);
+const source = fakeSource(albums, { trip: [albums['Keep']![0]!, albums['Gone']![0]!] });
+const pick = (type: 'MusicAlbum' | 'Playlist', id: string) => ({
+  source: 'folder' as const,
+  serverId: 's',
+  type,
+  id,
+  name: id,
+  addedAt: '2026-12-10T00:00:00.000Z',
+});
+
+const load = (store: CardStore, manifest: CardManifest) =>
+  runSync(manifest, {
+    source,
+    cards: store,
+    mount,
+    stagingRoot: join(base, 'staging'),
+    preset: PRESETS['innioasis-y2']!,
+    bitrate: 320_000,
+  });
+
+/** A card with three albums and a playlist loaded on it. */
+async function loaded() {
+  const { store, m } = await claimed();
+  const selections = [
+    ...Object.keys(albums).map((a) => pick('MusicAlbum', a)),
+    pick('Playlist', 'trip'),
+  ];
+  const result = await load(store, { ...m, selections });
+  if (result.status !== 'done') throw new Error(result.status);
+  return { store, manifest: result.manifest };
+}
+
+const backupFile = (m: CardManifest) => join(backups, `${m.cardId}.json`);
+
+describe('restoring a list from this computer', () => {
+  it('deletes and overwrites nothing, then or at the next load', async () => {
+    const { store, manifest } = await loaded();
+    const paths = (album: string) =>
+      manifest.files.filter((f) => f.albumId === album).map((f) => f.path);
+    const [kept, missing] = paths('Keep') as [string, string];
+    const changed = paths('Redone');
+    expect(manifest.artwork?.length).toBe(3);
+
+    // The copy here is from before: it still wants things taken off and a write undone.
+    const taken = pick('MusicAlbum', 'Gone');
+    const stale: CardManifest = {
+      ...manifest,
+      selections: manifest.selections.map((s) =>
+        selectionKey(s) === selectionKey(taken) ? { ...s, remove: true } : s,
+      ),
+      removeOther: ['Music/Mine'],
+      inProgress: { jobId: 'j', startedAt: manifest.updatedAt, pending: ['Music/Mine/half.mp3'] },
+    };
+    await writeFile(backupFile(manifest), JSON.stringify(stale));
+
+    // Since then: another computer's songs, a playlist it changed, and files that differ.
+    await mkdir(join(mount, 'Music/Mine'), { recursive: true });
+    await writeFile(join(mount, 'Music/Mine/half.mp3'), 'theirs');
+    await appendFile(join(mount, 'Playlists/trip.m3u'), '../Music/Mine/half.mp3\r\n');
+    for (const path of changed) await appendFile(join(mount, path), 'changed');
+    await rm(join(mount, missing));
+    await lists('{ broken', '{ also broken');
+    const before = await contents();
+
+    const restored = (await store.restore(mount, volume('U')))!;
+    expect(await contents()).toEqual({ ...before });
+    expect(restored.cardId).toBe(manifest.cardId);
+    expect(restored.files.map((f) => f.path).sort()).toEqual([kept, ...paths('Gone')].sort());
+    expect(restored.selections.some((s) => s.remove)).toBe(false);
+    expect(restored.removeOther).toBeUndefined();
+    expect(restored.inProgress).toBeNull();
+    expect(await readFile(join(mount, '.offline-syncer/manifest.damaged.json'), 'utf8')).toBe(
+      '{ broken',
+    );
+    expect(await readFile(join(mount, '.offline-syncer/manifest.damaged.bak.json'), 'utf8')).toBe(
+      '{ also broken',
+    );
+
+    const result = await load(store, restored);
+    expect(result).toMatchObject({ status: 'done', removed: 0, failed: [] });
+    const after = await contents();
+    for (const [path, bytes] of Object.entries(before))
+      expect([path, after[path]]).toEqual([path, bytes]);
+    // What was missing or different is loaded again, beside what is there.
+    expect(after[missing]).toBeDefined();
+    expect(Object.keys(after).length).toBeGreaterThan(Object.keys(before).length + changed.length);
+  });
+
+  it('takes the copy that matches the card best, not the first', async () => {
+    const { store, manifest } = await loaded();
+    const older = { ...manifest, cardId: '00000000-0000-4000-8000-000000000001', files: [] };
+    await writeFile(backupFile(older), JSON.stringify(older));
+    const some = {
+      ...manifest,
+      cardId: '00000000-0000-4000-8000-000000000002',
+      files: manifest.files.slice(0, 2),
+    };
+    await writeFile(backupFile(some), JSON.stringify(some));
+    await rm(join(mount, '.offline-syncer'), { recursive: true });
+    expect((await store.findBackupFor(mount, volume('U')))?.cardId).toBe(manifest.cardId);
+    // The damaged text says which card it was.
+    expect((await store.findBackupFor(mount, volume('U'), some.cardId))?.cardId).toBe(some.cardId);
+  });
+
+  it('does not offer the list of a card that has been wiped since', async () => {
+    const { store } = await loaded();
+    await rm(join(mount, 'Music'), { recursive: true });
+    await rm(join(mount, '.offline-syncer'), { recursive: true });
+    expect(await store.findBackupFor(mount, volume('U'))).toBeNull();
+    expect(await store.restore(mount, volume('U'))).toBeNull();
+    expect((await store.inspect(mount)).state).toBe('none');
+  });
+
+  it('is refused for a card whose list is readable or newer', async () => {
+    const { store, good } = await claimed();
+    for (const text of [good, good.replace('"schema": 2', '"schema": 3')]) {
+      await lists(text);
+      await expect(store.restore(mount, volume('U'))).rejects.toThrow(CardListError);
+      expect(await readFile(manifestPath(mount), 'utf8')).toBe(text);
+    }
   });
 });

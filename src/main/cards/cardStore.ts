@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, lstat, mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
 import type { SourceKind } from '@shared/schemas/common';
+import type { CardView } from '@shared/ipc';
 import {
   CardManifest,
   MANIFEST_SCHEMA,
   migrateManifest,
+  selectionKey,
   type CardManifest as Manifest,
 } from '@shared/schemas/manifest';
-import { assertInside } from '../devices/confine';
+import { assertInside, cardPath } from '../devices/confine';
 import type { VolumeInfo } from '../devices/types';
 import {
   atomicWriteJson,
@@ -17,6 +19,7 @@ import {
   tmpPath,
   type ReadSource,
 } from '../storage/atomicJson';
+import { scanCard } from '../sync/cardScan';
 
 /**
  * Card identity and manifest I/O (PLAN §3.4, §5.7). A card is "ours" when
@@ -64,6 +67,16 @@ export class CardSwappedError extends Error {
 const SCHEMA_IN_TEXT = /"schema"\s*:\s*(\d+)/;
 const CARD_ID_IN_TEXT = /"cardId"\s*:\s*"([0-9a-f-]{36})"/;
 const HEAD_BYTES = 1024;
+
+/** How many of a copy's songs are looked for on the card before judging it. */
+const CHECKED_FILES = 200;
+
+/** Where the damaged list files are put by, next to where they were. */
+const ASIDE = [
+  [(p: string) => p, 'manifest.damaged.json'],
+  [bakPath, 'manifest.damaged.bak.json'],
+  [tmpPath, 'manifest.damaged.tmp.json'],
+] as const;
 
 const isNewer = (schema: unknown) => typeof schema === 'number' && schema > MANIFEST_SCHEMA;
 
@@ -135,20 +148,118 @@ export class CardStore {
     return { state: 'damaged', cardId };
   }
 
-  /** A backup whose volume UUID matches this volume, for "Restore Kid's card?" (PLAN §3.4). */
-  async findBackupFor(volume: VolumeInfo): Promise<Manifest | null> {
-    if (!volume.volumeUuid) return null;
-    let names: string[];
-    try {
-      names = await readdir(this.backupDir);
-    } catch {
-      return null;
-    }
+  /**
+   * The copy on this computer that best matches the card: by the ID a damaged list still shows,
+   * else by volume UUID. Best is most songs still there, then newest; one that lists songs when
+   * none are there belongs to a card since wiped, or to another.
+   */
+  async findBackupFor(
+    mount: string,
+    volume: VolumeInfo,
+    cardId?: string,
+  ): Promise<Manifest | null> {
+    const names = await readdir(this.backupDir).catch(() => []);
+    const all: Manifest[] = [];
     for (const name of names.filter((n) => n.endsWith('.json'))) {
       const read = await readJsonWithFallback(join(this.backupDir, name), migrateManifest);
-      if (read?.value.volumeHint?.uuid === volume.volumeUuid) return read.value;
+      if (read) all.push(read.value);
     }
-    return null;
+    let candidates = all.filter((m) => m.cardId === cardId);
+    if (!candidates.length && volume.volumeUuid)
+      candidates = all.filter((m) => m.volumeHint?.uuid === volume.volumeUuid);
+
+    let best: { manifest: Manifest; found: number } | null = null;
+    for (const manifest of candidates) {
+      let found = 0;
+      for (const f of manifest.files.slice(0, CHECKED_FILES)) {
+        const st = await lstat(cardPath(mount, f.path)).catch(() => null);
+        if (st?.isFile() && st.size === f.size) found++;
+      }
+      if (manifest.files.length && !found) continue;
+      const better =
+        !best ||
+        found > best.found ||
+        (found === best.found && manifest.updatedAt > best.manifest.updatedAt);
+      if (better) best = { manifest, found };
+    }
+    return best?.manifest ?? null;
+  }
+
+  /** What to ask about a card without a usable list: "Is this Ava's card?" */
+  async restorable(
+    mount: string,
+    volume: VolumeInfo,
+    found: Inspection,
+  ): Promise<CardView['restorable']> {
+    if (found.state !== 'none' && found.state !== 'damaged') return null;
+    const cardId = found.state === 'damaged' ? found.cardId : undefined;
+    const backup = await this.findBackupFor(mount, volume, cardId);
+    if (!backup) return null;
+    const { name, avatar, color } = backup.owner;
+    return { name, avatar, color, songs: backup.files.length };
+  }
+
+  /**
+   * Put a card's list back from this computer's copy; null if there is none for it. The copy may
+   * be older than the card, so it keeps only what is seen on the card and no wish to delete:
+   * loading it afterwards removes and overwrites nothing.
+   */
+  async restore(mount: string, volume: VolumeInfo): Promise<Manifest | null> {
+    const found = await this.inspect(mount);
+    if (found.state !== 'none' && found.state !== 'damaged') throw new CardListError(found.state);
+    const cardId = found.state === 'damaged' ? found.cardId : undefined;
+    const backup = await this.findBackupFor(mount, volume, cardId);
+    if (!backup) return null;
+
+    const card = await scanCard(mount);
+    const picks = new Set(backup.selections.map(selectionKey));
+    // A file no pick asks for would be deleted by the next load: leave it off the list.
+    const files = backup.files
+      .filter((f) => card.get(f.path) === f.size)
+      .map((f) => ({ ...f, ownedBy: f.ownedBy.filter((k) => picks.has(k)) }))
+      .filter((f) => f.ownedBy.length);
+    // So would a folder picture without songs of ours beside it.
+    const folders = new Set(files.map((f) => posix.dirname(f.path)));
+    const manifest = CardManifest.parse({
+      ...backup,
+      updatedAt: this.now().toISOString(),
+      volumeHint: { uuid: volume.volumeUuid, fs: volume.fsType, sizeBytes: volume.sizeBytes },
+      selections: backup.selections.map((s) => ({ ...s, remove: undefined })),
+      files,
+      // A load rewrites or deletes listed playlists, and this computer can't tell whether they
+      // changed. Unlisted, one is taken back only if it already says what we would write.
+      playlists: [],
+      artwork: backup.artwork?.filter(
+        (a) => card.get(a.path) === a.size && folders.has(posix.dirname(a.path)),
+      ),
+      removeOther: undefined,
+      inProgress: null,
+    } satisfies Manifest);
+    await this.setAside(mount);
+    await this.prepareCard(mount);
+    await this.write(mount, manifest);
+    return manifest;
+  }
+
+  /** Copy the unusable list files before writing over them. */
+  private async setAside(mount: string): Promise<void> {
+    const dir = join(mount, MANIFEST_DIR);
+    for (const [from, name] of ASIDE) {
+      const to = join(dir, name);
+      await assertInside([dir], to);
+      try {
+        await copyFile(from(manifestPath(mount)), to);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
+        throw err;
+      }
+      const fh = await open(to, 'r+');
+      try {
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+    }
   }
 
   /** Write a brand-new manifest that makes this card belong to `owner`. */

@@ -42,6 +42,7 @@ export interface HandlerDeps {
     | 'cards'
     | 'selectCard'
     | 'claimCard'
+    | 'restoreCard'
     | 'ejectCard'
     | 'openCard'
     | 'cardContents'
@@ -191,6 +192,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     selectCard: (id) => validated(Id, id, (v) => s.selectCard(v)),
     claimCard: (volumeId, profileId) =>
       validated(z.tuple([Id, Id]), [volumeId, profileId], ([v, p]) => s.claimCard(v, p)),
+    restoreCard: (id) => validated(Id, id, (v) => s.restoreCard(v)),
     ejectCard: (id) => validated(Id, id, (v) => s.ejectCard(v)),
     openCard: (id) => validated(Id, id, (v) => s.openCard(v)),
     cardContents: () => asResult(() => s.cardContents()),

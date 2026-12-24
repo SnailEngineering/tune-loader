@@ -193,6 +193,7 @@ async function start(): Promise<BrowserWindow> {
       holdsMusic: await music.check(volumes),
     }),
     inspect: (mount) => cardStore.inspect(mount),
+    restorable: (mount, volume, found) => cardStore.restorable(mount, volume, found),
     matchProfile: (owner) => services.matchProfile(owner),
     onChange: (cards) => {
       log.info(

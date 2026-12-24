@@ -162,6 +162,8 @@ export interface CardView {
   localProfileId: string | null;
   /** Non-empty when the volume is removable but not usable; such cards are view-only hints. */
   problems: CardProblem[];
+  /** A card with no usable list, but a copy of it on this computer: whose, and how many songs. */
+  restorable: { name: string; avatar: string; color: string; songs: number } | null;
 }
 
 export interface NewKidInput {
@@ -242,6 +244,8 @@ export interface TuneLoaderApi {
   selectCard(volumeId: string): Promise<Result<null>>;
   /** "Whose card is this?": write a manifest making `profileId` the owner. */
   claimCard(volumeId: string, profileId: string): Promise<Result<CardView>>;
+  /** Put a card's list back from this computer's copy. */
+  restoreCard(volumeId: string): Promise<Result<null>>;
   ejectCard(volumeId: string): Promise<Result<null>>;
   /** Mount a card the computer didn't open by itself (Linux without automount). */
   openCard(volumeId: string): Promise<Result<null>>;
@@ -400,6 +404,7 @@ export const IpcChannels = {
   cards: 'cards:list',
   selectCard: 'cards:select',
   claimCard: 'cards:claim',
+  restoreCard: 'cards:restore',
   ejectCard: 'cards:eject',
   openCard: 'cards:open',
   cardContents: 'card:contents',

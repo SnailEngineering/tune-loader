@@ -53,6 +53,15 @@ export function InsertCard({
   );
 }
 
+/** What the picker calls a card. */
+function cardName(c: CardView): string {
+  const name = c.owner?.name ?? c.restorable?.name;
+  if (name) return `${name}'s card`;
+  return c.problems.includes('damaged-list') || c.problems.includes('newer-list')
+    ? 'A card'
+    : 'New card';
+}
+
 /** Several cards (or cards with problems): one big tile each. */
 export function CardPicker({
   cards,
@@ -75,12 +84,13 @@ export function CardPicker({
             className="kid"
             style={{ borderColor: c.owner?.color ?? '#999' }}
             onClick={() => onPick(c)}
-            disabled={c.problems.length > 0}
+            // A damaged list has a screen of its own, to bring it back.
+            disabled={c.problems.some((p) => p !== 'damaged-list')}
           >
             <span className="kid__avatar">
               {c.owner ? (AVATARS[c.owner.avatar] ?? '🙂') : '💾'}
             </span>
-            <span className="kid__name">{c.owner ? `${c.owner.name}'s card` : 'New card'}</span>
+            <span className="kid__name">{cardName(c)}</span>
             <span className="muted">
               {c.label} · {gigabytes(c.sizeBytes)}
             </span>
@@ -104,20 +114,71 @@ export function CardPicker({
   );
 }
 
+/** "Is this Ava's card?": bring its list back from this computer's copy. */
+function RestoreOffer({ card, onRestore }: { card: CardView; onRestore: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { avatar, songs } = card.restorable!;
+  return (
+    <>
+      <div className="hero" aria-hidden>
+        {AVATARS[avatar] ?? '🙂'}
+      </div>
+      <p>
+        Tune Loader remembers {songs} {songs === 1 ? 'song' : 'songs'} on it.
+      </p>
+      <button
+        className="button button--go"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setError(null);
+          void onRestore()
+            .catch((err: unknown) => setError(isAppError(err) ? kidMessage(err) : String(err)))
+            .finally(() => setBusy(false));
+        }}
+      >
+        Yes, bring it back
+      </button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** "New card! Whose card is this?" (PLAN §3.4). */
 export function WhoseCard({
   card,
   profiles,
   onClaimed,
+  onRestore,
   onCancel,
 }: {
   card: CardView;
   profiles: ProfileView[];
   onClaimed: () => void;
+  onRestore: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const [asNew, setAsNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  if (card.restorable && !asNew)
+    return (
+      <main className="panel panel--center">
+        <h1>Is this {card.restorable.name}'s card?</h1>
+        <RestoreOffer card={card} onRestore={onRestore} />
+        <button className="button button--ghost" onClick={() => setAsNew(true)}>
+          No, it's a new card
+        </button>
+        <button className="link" onClick={onCancel}>
+          Not now
+        </button>
+      </main>
+    );
   return (
     <main className="panel panel--center">
       <h1>New card! Whose card is this?</h1>
@@ -164,32 +225,40 @@ export function WhoseCard({
 export function CardProblemNotice({
   card,
   onOpen,
+  onRestore,
   onLookAround,
   onGrownUps,
 }: {
   card: CardView;
   /** Mount the card (offered only when the computer didn't open it by itself). */
   onOpen?: () => Promise<void>;
+  onRestore: () => Promise<void>;
   onLookAround: () => void;
   onGrownUps: () => void;
 }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
   const unmounted = card.problems.includes('not-mounted');
+  const damaged = card.problems.includes('damaged-list');
+  const offer = damaged ? card.restorable : null;
   return (
     <main className="panel panel--center">
       <h1>
-        {card.problems.includes('newer-list')
-          ? 'Tune Loader needs an update'
-          : unmounted
-            ? 'Found a card!'
-            : "This card can't be used yet"}
+        {offer
+          ? `Is this ${offer.name}'s card?`
+          : card.problems.includes('newer-list')
+            ? 'Tune Loader needs an update'
+            : unmounted
+              ? 'Found a card!'
+              : "This card can't be used yet"}
       </h1>
       {card.problems.map((p) => (
         <p key={p} className="warning">
           {PROBLEM_TEXT[p]}
         </p>
       ))}
+      {offer && <RestoreOffer card={card} onRestore={onRestore} />}
+      {damaged && !offer && <p>Ask a grown-up to open Grown-ups and set this card up again.</p>}
       {unmounted && onOpen && (
         <button
           className="button button--go"

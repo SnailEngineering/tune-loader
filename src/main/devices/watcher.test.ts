@@ -118,6 +118,29 @@ describe('DeviceWatcher', () => {
     expect((await w.poll())[0]!.problems).toEqual([]);
   });
 
+  it('looks for a copy of an unusable list once per card', async () => {
+    const list = { current: [vol('sd1')] };
+    const copy = { name: 'Ava', avatar: 'fox', color: '#FF7A00', songs: 4 };
+    const restorable = vi.fn(async () => copy);
+    const w = new DeviceWatcher({
+      provider: { name: 't', list: async () => list.current, eject: async () => {} },
+      safety: () => ctx,
+      inspect: async () => ({ state: 'damaged' }),
+      matchProfile: () => null,
+      restorable,
+      freeBytes: async () => 1e9,
+      onChange: () => {},
+    });
+    expect((await w.poll())[0]!.restorable).toEqual(copy);
+    await w.poll();
+    expect(restorable).toHaveBeenCalledTimes(1);
+    list.current = [];
+    await w.poll();
+    list.current = [vol('sd1')];
+    await w.poll();
+    expect(restorable).toHaveBeenCalledTimes(2);
+  });
+
   it('only emits when membership or identity changes', async () => {
     const { w, list, onChange } = setup([vol('sd1')]);
     await w.poll();

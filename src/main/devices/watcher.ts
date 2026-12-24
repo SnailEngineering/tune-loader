@@ -31,6 +31,11 @@ export interface WatcherDeps {
   safety: (volumes: VolumeInfo[]) => SafetyContext | Promise<SafetyContext>;
   inspect: (mount: string) => Promise<Inspection>;
   matchProfile: (owner: CardManifest['owner']) => string | null;
+  restorable?: (
+    mount: string,
+    volume: VolumeInfo,
+    found: Inspection,
+  ) => Promise<CardView['restorable']>;
   freeBytes?: (mount: string, volume: VolumeInfo) => Promise<number>;
   intervalMs?: number;
   onChange: (cards: CardView[]) => void;
@@ -48,6 +53,8 @@ export class DeviceWatcher {
   private current: CardView[] = [];
   private volumes = new Map<string, VolumeInfo>();
   private listed: VolumeInfo[] = [];
+  /** Looking for a copy reads them all: once per card and state. */
+  private readonly copies = new Map<string, { state: string; value: CardView['restorable'] }>();
   private polling: Promise<CardView[]> | null = null;
 
   constructor(private readonly deps: WatcherDeps) {}
@@ -94,6 +101,26 @@ export class DeviceWatcher {
     return this.poll();
   }
 
+  private async restorable(
+    v: VolumeInfo,
+    mount: string,
+    found: Inspection | null,
+  ): Promise<CardView['restorable']> {
+    if (found?.state !== 'none' && found?.state !== 'damaged') {
+      this.copies.delete(v.id);
+      return null;
+    }
+    const known = this.copies.get(v.id);
+    if (known?.state === found.state) return known.value;
+    const value =
+      (await this.deps.restorable?.(mount, v, found).catch((err: unknown) => {
+        this.deps.onError?.(err);
+        return null;
+      })) ?? null;
+    this.copies.set(v.id, { state: found.state, value });
+    return value;
+  }
+
   private async doPoll(): Promise<CardView[]> {
     try {
       const volumes = await this.deps.provider.list();
@@ -125,6 +152,7 @@ export class DeviceWatcher {
             owner: null,
             localProfileId: null,
             problems: reasons,
+            restorable: null,
           });
           continue;
         }
@@ -153,14 +181,23 @@ export class DeviceWatcher {
             : null,
           localProfileId: manifest ? this.deps.matchProfile(manifest.owner) : null,
           problems: eligible ? (listProblem ? [listProblem] : []) : reasons,
+          restorable: await this.restorable(v, v.mountPoint, found),
         });
       }
       cards.sort((a, b) => a.label.localeCompare(b.label) || a.volumeId.localeCompare(b.volumeId));
+      for (const id of this.copies.keys()) if (!seen.has(id)) this.copies.delete(id);
       this.volumes = seen;
       this.current = cards;
       // Free space changes constantly during a sync; only membership/identity drive events.
       const key = JSON.stringify(
-        cards.map((c) => [c.volumeId, c.cardId, c.owner?.profileId, c.localProfileId, c.problems]),
+        cards.map((c) => [
+          c.volumeId,
+          c.cardId,
+          c.owner?.profileId,
+          c.localProfileId,
+          c.problems,
+          c.restorable,
+        ]),
       );
       if (key !== this.last) {
         this.last = key;

@@ -1,7 +1,15 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { song } from '../unit-helpers';
 import { launch } from './helpers';
 
@@ -48,6 +56,11 @@ const files = (card: string) =>
     .map((e) => [join(e.parentPath, e.name), readFileSync(join(e.parentPath, e.name), 'base64')])
     .sort();
 
+const myCard = async (page: Page) => {
+  await page.locator('.tab', { hasText: 'My card' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Alb' })).toBeVisible();
+};
+
 test('a list from a newer version is left alone', async () => {
   const { page, card, list, close } = await loadedCard();
   try {
@@ -56,6 +69,36 @@ test('a list from a newer version is left alone', async () => {
     await expect(page.getByRole('heading', { name: 'Tune Loader needs an update' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Whose card/ })).toHaveCount(0);
     expect(files(card)).toEqual(before);
+  } finally {
+    await close();
+  }
+});
+
+test('a damaged list is brought back from this computer', async () => {
+  const { page, card, list, close } = await loadedCard();
+  try {
+    const damaged = rewrite(list, (t) => t.slice(0, t.length / 2));
+    await expect(page.getByRole('heading', { name: "Is this Ava's card?" })).toBeVisible();
+    await expect(page.getByText('Tune Loader remembers 1 song on it.')).toBeVisible();
+    await page.getByRole('button', { name: 'Yes, bring it back' }).click();
+    await myCard(page);
+    expect(readFileSync(join(card, '.offline-syncer/manifest.damaged.json'), 'utf8')).toBe(damaged);
+  } finally {
+    await close();
+  }
+});
+
+test('a card whose list was wiped is offered back, or taken as new', async () => {
+  const { page, card, close } = await loadedCard();
+  try {
+    // Pulled out, tidied up elsewhere, and put back.
+    renameSync(card, `${card}-out`);
+    await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+    rmSync(join(`${card}-out`, '.offline-syncer'), { recursive: true });
+    renameSync(`${card}-out`, card);
+    await expect(page.getByRole('heading', { name: "Is this Ava's card?" })).toBeVisible();
+    await page.getByRole('button', { name: "No, it's a new card" }).click();
+    await expect(page.getByRole('heading', { name: /Whose card/ })).toBeVisible();
   } finally {
     await close();
   }
