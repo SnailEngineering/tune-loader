@@ -36,7 +36,7 @@ import { registerIpcHandlers } from './ipc/handlers';
 import { CoverFinder, type ImageEncoder } from './library/coverFinder';
 import { ImageCache, parseCoverUrl } from './library/imageCache';
 import { servePreview } from './library/preview';
-import { initLogging } from './logging';
+import { initLogging, logFile } from './logging';
 import type { FetchLike } from './net/fetch';
 import { hardenSession, hardenWindow } from './security';
 import { electronCipher } from './storage/electronCipher';
@@ -325,6 +325,12 @@ async function start(): Promise<void> {
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     openExternal: (url) => shell.openExternal(url),
+    openLog: async () => {
+      // Never open anything on the screen of a test run.
+      if (hidden) return;
+      const problem = await shell.openPath(logFile());
+      if (problem) throw new Error(problem);
+    },
     deviceId: settings.get().deviceId,
     deviceName: hostname(),
     appVersion: app.getVersion(),

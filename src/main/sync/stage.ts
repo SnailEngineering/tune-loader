@@ -20,6 +20,7 @@ export interface StagedTrack {
   file: string | null;
   size: number;
   error?: string;
+  code?: NetError['code'];
 }
 
 export interface StageOptions {
@@ -184,6 +185,7 @@ async function stageOne(
     file: null,
     size: 0,
     error: lastError instanceof Error ? lastError.message : String(lastError),
+    code: lastError instanceof NetError ? lastError.code : undefined,
   };
 }
 

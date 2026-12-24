@@ -4,7 +4,7 @@
  */
 const PATTERNS: [RegExp, string][] = [
   [/(Token=")[^"]*(")/gi, '$1[redacted]$2'],
-  [/([?&](?:api_key|ApiKey|token)=)[^&\s"']+/gi, '$1[redacted]'],
+  [/([?&](?:api_key|ApiKey|token|pin)=)[^&\s"']+/gi, '$1[redacted]'],
   [
     /("(?:AccessToken|accessToken|refreshToken|token|Pw|password|pin)"\s*:\s*")[^"]*(")/g,
     '$1[redacted]$2',

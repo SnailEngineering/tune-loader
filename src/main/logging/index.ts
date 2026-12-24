@@ -11,9 +11,13 @@ export function logsDir(): string {
   return join(app.getPath('userData'), 'logs');
 }
 
+export function logFile(): string {
+  return join(logsDir(), 'main.log');
+}
+
 /** Configure electron-log: file in userData/logs, 5 x 2 MB rotation, secrets scrubbed. */
 export function initLogging(): typeof log {
-  log.transports.file.resolvePathFn = () => join(logsDir(), 'main.log');
+  log.transports.file.resolvePathFn = () => logFile();
   log.transports.file.maxSize = LOG_MAX_BYTES;
   log.transports.file.archiveLogFn = (file) => rotateLogs(file.path, LOG_KEEP_FILES);
   log.transports.console.level = app.isPackaged ? false : 'debug';

@@ -3,6 +3,7 @@ import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } fro
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { Confirm } from '../components/Confirm';
 import { CardTools } from './CardTools';
+import { Help } from './Help';
 import { KidBooks } from './KidBooks';
 import { KidSignIn } from './KidSignIn';
 import { PinSettings } from './PinPad';
@@ -131,6 +132,7 @@ export function GrownUps({
         Add music or audiobooks
       </button>
       <CardTools cards={cards} profiles={state.profiles} />
+      <Help lastLoad={state.lastLoad} />
       <h2>Light or dark</h2>
       <div className="row" role="group" aria-label="Light or dark">
         {THEMES.map(([theme, label]) => (

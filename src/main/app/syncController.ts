@@ -10,6 +10,7 @@ import type {
   SyncOutcome,
   SyncProgressView,
   SyncStatusView,
+  LastLoad,
 } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import type { SourceKind } from '@shared/schemas/common';
@@ -89,6 +90,7 @@ export class SyncController {
   private done: Promise<void> = Promise.resolve();
   private lostListeners: (() => void)[] = [];
   private finishedListeners: ((outcome: SyncOutcome) => void)[] = [];
+  private last: LastLoad | null = null;
   /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
   private otherScans = new Map<string, OtherScan>();
   /** Picks change the manifest one at a time: two quick taps must not undo each other. */
@@ -110,6 +112,10 @@ export class SyncController {
   /** Stop waiting for a pulled card (the kid gave up, or picked another card). */
   forgetLost(): void {
     this.lost = null;
+  }
+
+  lastLoad(): LastLoad | null {
+    return this.last;
   }
 
   /** How each load ended, before the screen hears of it. */
@@ -515,7 +521,7 @@ export class SyncController {
                   status: result.status,
                   added: added + result.added,
                   removed: takenOff + otherRemoved,
-                  failed: result.failed.map(({ title, album }) => ({ title, album })),
+                  failed: result.failed.map(({ title, album, code }) => ({ title, album, code })),
                 };
         if (result.status === 'server-lost')
           log('warn', `sync: server lost: ${result.error.code} ${result.error.message}`);
@@ -562,6 +568,7 @@ export class SyncController {
         'info',
         `sync finished: ${outcome.status} (main lag p99 ${Math.round(lag.percentile(99) / 1e6)} ms, max ${Math.round(lag.max / 1e6)} ms)`,
       );
+      this.last = { at: new Date().toISOString(), outcome };
       for (const l of this.finishedListeners) l(outcome);
       push({ type: 'finished', outcome });
       if (this.lost) for (const l of this.lostListeners) l();

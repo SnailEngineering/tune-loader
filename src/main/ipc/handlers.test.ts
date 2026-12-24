@@ -25,6 +25,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     addKid: vi.fn(),
     removeKid: vi.fn(async () => null),
     signInKid: vi.fn(),
+    openLog: vi.fn(),
     setTheme: vi.fn(async () => null),
     setActiveProfile: vi.fn(async () => null),
     library: vi.fn(),

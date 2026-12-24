@@ -52,6 +52,22 @@ async function card(source = fakeSource(ALBUMS)) {
   return { ...c, at, put, read, onSave, pick: c.picking(fakePick('MusicAlbum', 'alb')) };
 }
 
+describe('a song that fails', () => {
+  it('is reported with why, for the screen', async () => {
+    const source = fakeSource(ALBUMS);
+    const fetch = source.fetchAudio.bind(source);
+    source.fetchAudio = async (id, ...rest) => {
+      if (id === ALBUMS.alb[1]!.id) throw new NetError('not-found', 'Download 404');
+      return fetch(id, ...rest);
+    };
+    const c = await card(source);
+    expect(await runSync(c.pick, c.deps)).toMatchObject({
+      added: 2,
+      failed: [{ title: 'Song 2', album: 'alb', code: 'not-found' }],
+    });
+  });
+});
+
 describe("files that aren't ours", () => {
   it('keeps one that appears at a song’s path mid-load, and loads the rest', async () => {
     const source = fakeSource(ALBUMS);

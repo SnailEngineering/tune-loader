@@ -1,5 +1,6 @@
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { kidMessage } from '../api';
+import { couldNotCopy } from '../loadText';
 import { gigabytes } from './Cards';
 
 const PHASE: Record<SyncProgressView['phase'], string> = {
@@ -71,9 +72,6 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       if (outcome.failed.length) {
         icon = '😅';
         title = 'Mostly done!';
-        lines.push(
-          `${outcome.failed.length} song${outcome.failed.length === 1 ? '' : 's'} couldn't be copied. Try again later.`,
-        );
       }
       break;
     }
@@ -130,6 +128,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       lines = [kidMessage(outcome.error)];
       break;
   }
+  if ('failed' in outcome && outcome.failed.length) lines.push(couldNotCopy(outcome.failed));
   return (
     <main className="panel panel--center syncscreen" role="status">
       <div className="hero" aria-hidden>

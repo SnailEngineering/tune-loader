@@ -90,6 +90,8 @@ export interface ServicesDeps {
   covers?: CoverFinder;
   pickFolder?: () => Promise<string | null>;
   openExternal?: (url: string) => Promise<void>;
+  /** Show the log file to whoever asked. */
+  openLog?: () => Promise<void>;
   deviceId: string;
   deviceName: string;
   appVersion: string;
@@ -246,6 +248,7 @@ export class AppServices {
       activeCardVolumeId: this.activeCardVolumeId,
       sync: this.deps.sync?.status() ?? { running: false, progress: null, waitingFor: null },
       theme: s.ui.theme,
+      lastLoad: this.deps.sync?.lastLoad() ?? null,
     };
   }
 
@@ -655,6 +658,12 @@ export class AppServices {
     // For a kid who only has audiobooks, this is their one sign-in.
     if (input) this.expired.delete(profileId);
     return { profile: this.profileView(profileId)!, warnings };
+  }
+
+  async openLog(): Promise<null> {
+    this.grownUp();
+    await this.deps.openLog?.();
+    return null;
   }
 
   async setTheme(theme: Theme): Promise<null> {

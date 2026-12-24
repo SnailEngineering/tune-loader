@@ -186,11 +186,13 @@ describe('removing', () => {
   let parent: ParentLock;
   let services: AppServices;
   let running: boolean;
+  let opened: number;
   let kid: string;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'accounts-'));
     running = false;
+    opened = 0;
     settings = new SettingsStore(join(dir, 'settings.json'));
     await settings.load();
     const secrets = new SecretStore(join(dir, 'secrets.json'), plaintextCipher);
@@ -211,6 +213,7 @@ describe('removing', () => {
         status: () => ({ running, progress: null, waitingFor: null }),
         onLost: () => undefined,
         onFinished: () => undefined,
+        lastLoad: () => null,
       } as unknown as SyncController,
       fetch,
       cacheRoot: join(dir, 'cache'),
@@ -220,6 +223,7 @@ describe('removing', () => {
       deviceId: 'tl-test-device',
       deviceName: 'test',
       appVersion: '0.0.1',
+      openLog: async () => void opened++,
     });
     const source = await services.connectSource({ kind: 'folder', path: dir });
     kid = (
@@ -243,6 +247,18 @@ describe('removing', () => {
     running = false;
     await services.removeKid(kid);
     expect(services.state().profiles).toEqual([]);
+  });
+
+  it('opens the log only for a grown-up', async () => {
+    await parent.setPin('2468');
+    parent.lock();
+    await expect(services.openLog()).rejects.toMatchObject({
+      appError: { code: 'parent-locked' },
+    });
+    expect(opened).toBe(0);
+    await parent.unlock('2468');
+    await services.openLog();
+    expect(opened).toBe(1);
   });
 
   it('needs the PIN for every kind of removal', async () => {

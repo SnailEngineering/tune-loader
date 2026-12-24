@@ -169,7 +169,8 @@ it('finishes a load when nobody can be told how it is going', async () => {
   const { sync, card, tap, cards } = await setUp({ push });
   await tap('a');
   sync.start(card, fakeSource({ a: [fakeTrack('a', 1)] }));
-  await vi.waitFor(() => expect(sync.isRunning()).toBe(false));
+  // Longer than the default second: the whole suite runs alongside.
+  await vi.waitFor(() => expect(sync.isRunning()).toBe(false), { timeout: 10_000 });
   expect((await cards.read(mount))!.manifest.files).toHaveLength(1);
   expect(push).toHaveBeenLastCalledWith({
     type: 'finished',

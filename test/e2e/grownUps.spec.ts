@@ -1,13 +1,16 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { copyFixture } from '../unit-helpers';
 import { launch } from './helpers';
 
 /** A kid on a folder of music: no server needed. */
-async function folderKid(page: Page) {
+async function folderKid(page: Page, music = resolve('test/fixtures/music')) {
   await page.getByRole('button', { name: /Folder/ }).click();
-  await page.getByLabel('Folder', { exact: true }).fill(resolve('test/fixtures/music'));
+  await page.getByLabel('Folder', { exact: true }).fill(music);
   await page.getByRole('button', { name: 'Use this folder' }).click();
   await page.getByLabel("Kid's name").fill('Ava');
   await page.getByRole('button', { name: 'Add kid' }).click();
@@ -85,5 +88,48 @@ test('an address without http:// is tried with https, and http only when asked',
     await close();
     server.closeAllConnections();
     server.close();
+  }
+});
+
+test('a song that fails is named, and the log can be asked for', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const card = join(userData, 'fake-card');
+  const music = join(userData, 'music');
+  copyFixture('tone.mp3', music, 'Band/Album/01 Sunrise.mp3');
+  writeFileSync(join(music, 'Band/Album/02 Broken.mp3'), 'not really a song');
+  const { app, page, close } = await launch({ userData, fakeCards: [card] });
+  try {
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as unknown as { opened: string[] }).opened = opened;
+      shell.openPath = async (path) => (opened.push(path), '');
+    });
+    await folderKid(page, music);
+    await page.getByRole('button', { name: 'Done' }).click();
+    mkdirSync(card);
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await page.getByRole('button', { name: /Album Band/ }).click();
+    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: '← Back' }).click();
+    await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
+    await expect(page.getByRole('heading', { name: 'Mostly done!' })).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.getByText("Couldn't copy: Broken.")).toBeVisible();
+    await page.getByRole('button', { name: 'OK' }).click();
+
+    renameSync(card, join(userData, 'card-taken-out'));
+    await page.getByRole('button', { name: 'Grown-ups' }).click();
+    await expect(page.getByText("Last load: 1 song couldn't be copied.")).toBeVisible();
+    await expect(page.getByText("Broken (Album): the download didn't work")).toBeVisible();
+    await page.getByRole('button', { name: 'Open the log' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    // A test run opens nothing.
+    expect(
+      await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened),
+    ).toEqual([]);
+    expect(readFileSync(join(userData, 'logs', 'main.log'), 'utf8')).toContain('sync: 1 failed');
+  } finally {
+    await close();
   }
 });

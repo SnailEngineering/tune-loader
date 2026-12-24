@@ -39,6 +39,7 @@ export type ErrorCode =
   | 'source-in-use'
   | 'wrong-account'
   | 'plex-signed-out'
+  | 'in-the-way'
   | 'read-only'
   | 'convert-failed'
   | 'no-converter'
@@ -127,6 +128,7 @@ export interface AppState {
   activeCardVolumeId: string | null;
   sync: SyncStatusView;
   theme: Theme;
+  lastLoad: LastLoad | null;
 }
 
 /** The background sync, for screens that open while it runs (PLAN §5.6). */
@@ -252,6 +254,8 @@ export interface TuneLoaderApi {
   updateStatus(): Promise<UpdateView | null>;
   /** Open that release's download in the browser. */
   openUpdate(): Promise<Result<null>>;
+  /** Show the log file, for working out what went wrong (grown-ups only). */
+  openLog(): Promise<Result<null>>;
   /** Browse-only mode without a card ("just look around"). */
   setActiveProfile(profileId: string): Promise<Result<null>>;
 
@@ -380,18 +384,31 @@ export interface SyncProgressView {
   current?: { title: string; album: string };
 }
 
+/** A song a load couldn't get onto the card, and why if that is known. */
+export interface FailedSong {
+  title: string;
+  album: string;
+  code?: ErrorCode;
+}
+
 export type SyncOutcome =
   | {
       status: 'done' | 'card-full' | 'cancelled';
       added: number;
       removed: number;
-      failed: { title: string; album: string }[];
+      failed: FailedSong[];
     }
   | { status: 'server-lost'; added: number; removed: number; failed: never[]; error: AppError }
   | { status: 'too-big'; shortByBytes: number; removed: number }
   | { status: 'card-lost' }
   | { status: 'card-failing' }
   | { status: 'error'; error: AppError; removed: number };
+
+/** How the last load went, kept until Tune Loader is closed, for the Help section. */
+export interface LastLoad {
+  at: string;
+  outcome: SyncOutcome;
+}
 
 export type SyncEvent =
   { type: 'progress'; progress: SyncProgressView } | { type: 'finished'; outcome: SyncOutcome };
@@ -428,6 +445,7 @@ export const IpcChannels = {
   setParentPin: 'parent:set-pin',
   updateStatus: 'app:update-status',
   openUpdate: 'app:open-update',
+  openLog: 'app:open-log',
   library: 'library:get',
   refreshLibrary: 'library:refresh',
   albumTracks: 'library:album-tracks',

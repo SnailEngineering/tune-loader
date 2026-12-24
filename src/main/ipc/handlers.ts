@@ -29,6 +29,7 @@ export interface HandlerDeps {
     | 'setTheme'
     | 'setKidBooks'
     | 'signInKid'
+    | 'openLog'
     | 'setActiveProfile'
     | 'parentStatus'
     | 'unlockParent'
@@ -188,6 +189,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     search: (term) => validated(z.string().max(200), term, (v) => s.search(v)),
     updateStatus: () => deps.updates.status(),
     openUpdate: () => asResult(() => deps.updates.open()),
+    openLog: () => asResult(() => s.openLog()),
     parentStatus: () => s.parentStatus(),
     // Any string is "a wrong try" for unlock; length-capped so it can't be a huge payload.
     unlockParent: (pin) => validated(z.string().max(32), pin, (v) => s.unlockParent(v)),

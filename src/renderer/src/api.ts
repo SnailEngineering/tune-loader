@@ -20,6 +20,7 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   'source-in-use': 'A kid still uses this music. Remove them first.',
   'wrong-account': "That's a different account.",
   'plex-signed-out': 'Sign in to Plex again first: press Change next to your Plex server.',
+  'in-the-way': 'Another file is in the way on the card.',
   'read-only': "That playlist can't be changed here.",
   'convert-failed': "A song couldn't be converted to MP3.",
   'no-converter': 'Converting songs needs ffmpeg, and it is not installed on this computer.',

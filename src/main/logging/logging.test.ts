@@ -15,6 +15,7 @@ describe('redact', () => {
     ['{"AccessToken":"tok","User":{}}', '{"AccessToken":"[redacted]","User":{}}'],
     ['{"Username":"kid","Pw":"hunter2"}', '{"Username":"kid","Pw":"[redacted]"}'],
     ['Authorization: Bearer eyJhbGciOi.abc', 'Authorization: Bearer [redacted]'],
+    ['/home/users/u/switch?pin=1234', '/home/users/u/switch?pin=[redacted]'],
   ])('scrubs %s', (input, expected) => {
     expect(redact(input)).toBe(expected);
   });

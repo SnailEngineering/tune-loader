@@ -13,6 +13,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { FailedSong } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import { selectionKey, type CardManifest, type ManifestFile } from '@shared/schemas/manifest';
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
@@ -27,6 +28,11 @@ import { finishedPick, pickState, startedPick } from './picks';
 import type { PlayerPreset } from './presets';
 import { PLAYLIST_DIR, writePlaylists, type DesiredPlaylist } from './playlists';
 import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
+
+/** A song that didn't make it. `reason` is for the log, `code` for the screen. */
+export interface FailedTrack extends FailedSong {
+  reason: string;
+}
 
 /**
  * The sync engine (PLAN §5.4–5.6). Plain module with injected dependencies so it can move into
@@ -51,7 +57,7 @@ export type SyncResult =
       status: 'done' | 'card-full' | 'cancelled';
       added: number;
       removed: number;
-      failed: { title: string; album: string; reason: string }[];
+      failed: FailedTrack[];
       manifest: CardManifest;
     }
   | {
@@ -488,7 +494,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     bytesTotal: 0,
   };
   const emit = (p: Partial<SyncProgress> = {}) => deps.onProgress?.(Object.assign(progress, p));
-  const failed: { title: string; album: string; reason: string }[] = [];
+  const failed: FailedTrack[] = [];
   let added = 0;
   let removed = 0;
 
@@ -662,6 +668,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
               title: track.name,
               album: track.album,
               reason: s.error ?? 'download failed',
+              code: s.code,
             });
             emit({ filesDone: ++progress.filesDone });
             continue;
@@ -670,7 +677,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           const dest = cardPath(mount, s.add.path);
           await assertInside(roots, dest);
           const inTheWayOfIt = () => {
-            failed.push({ title: track.name, album: track.album, reason: 'a file is in the way' });
+            const reason = 'a file is in the way';
+            failed.push({ title: track.name, album: track.album, reason, code: 'in-the-way' });
             emit({ filesDone: ++progress.filesDone });
           };
           if (!s.add.readd && (await exists(dest))) {
