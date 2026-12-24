@@ -92,8 +92,12 @@ export interface SyncDeps {
 
 /** The card went away or failed under us (PLAN §5.6): pause and wait for it to come back. */
 export class CardLostError extends Error {
-  constructor(cause: unknown) {
-    super(`card lost: ${cause instanceof Error ? cause.message : String(cause)}`);
+  constructor(
+    cause: unknown,
+    /** Songs copied before it went. */
+    readonly added = 0,
+  ) {
+    super(`card lost: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
     this.name = 'CardLostError';
   }
 }
@@ -101,11 +105,11 @@ export class CardLostError extends Error {
 const CARD_LOST_CODES = new Set(['EIO', 'EROFS', 'ENODEV', 'EBUSY', 'ENXIO']);
 const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code;
 
-function cardError(err: unknown, mount: string): unknown {
-  if (err instanceof CardSwappedError) return new CardLostError(err);
+function cardError(err: unknown, mount: string, added: number): unknown {
+  if (err instanceof CardSwappedError) return new CardLostError(err, added);
   const code = codeOf(err);
   if ((code && CARD_LOST_CODES.has(code)) || (code === 'ENOENT' && !existsSync(mount)))
-    return new CardLostError(err);
+    return new CardLostError(err, added);
   return err;
 }
 
@@ -798,6 +802,6 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       const m = read ? await recover(read.manifest, deps).catch(() => read.manifest) : start;
       return { status: 'cancelled', added, removed, failed, manifest: m };
     }
-    throw cardError(err, mount);
+    throw cardError(err, mount, added);
   }
 }

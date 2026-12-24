@@ -31,7 +31,7 @@ Findings from a full review of the app, and where each one stands.
 | R5  | "Just look around" ignored a card put in later               | to do  |
 | R6  | An unusable drive blocked the whole app                      | to do  |
 | R8  | A silent server left loading stuck                           | done   |
-| R12 | A failing card was retried without end                       | to do  |
+| R12 | A failing card was retried without end                       | done   |
 | R28 | Sleep or closing the window could interrupt a load           | to do  |
 | R36 | Dead ends when a card can't be read or a kid isn't signed in | to do  |
 

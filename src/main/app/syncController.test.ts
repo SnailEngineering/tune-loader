@@ -1,13 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { CardView } from '@shared/ipc';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CardView, SyncOutcome } from '@shared/ipc';
 import { selectionKey } from '@shared/schemas/manifest';
-import { fakeTrack } from '../../../test/unit-helpers';
+import { fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import { CardStore, CardSwappedError } from '../cards/cardStore';
 import type { VolumeInfo } from '../devices/types';
-import { SyncBusyError, SyncController } from './syncController';
+import { SyncBusyError, SyncController, type SyncControllerDeps } from './syncController';
 
 let base: string;
 let mount: string;
@@ -18,7 +18,7 @@ beforeEach(async () => {
 });
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-async function setUp() {
+async function setUp(deps: Partial<SyncControllerDeps> = {}) {
   const cards = new CardStore(join(base, 'backups'), '0.0.1');
   const manifest = await cards.claim(
     mount,
@@ -34,6 +34,7 @@ async function setUp() {
     log: () => undefined,
     player: () => ({ preset: 'innioasis-y2', bitrate: 320_000 }),
     toError: () => ({ code: 'internal', message: '' }),
+    ...deps,
   });
   const card = {
     volumeId: 'v',
@@ -105,4 +106,58 @@ it('quick taps all count', async () => {
   await Promise.all([tap('a'), tap('b'), tap('c'), tap('b', false), tap('d')]);
   const { selections } = await sync.contents(card);
   expect(selections.map((s) => s.id)).toEqual(['a', 'c', 'd']);
+});
+
+describe('a card that errors during a load', () => {
+  /** A load of one album whose every write to the card fails. */
+  async function broken(deps: Partial<SyncControllerDeps>) {
+    let ended: (o: SyncOutcome) => void = () => undefined;
+    const s = await setUp({
+      ...deps,
+      push: (e) => {
+        if (e.type === 'finished') ended(e.outcome);
+      },
+    });
+    await s.tap('a');
+    const save = vi
+      .spyOn(s.cards, 'save')
+      .mockRejectedValue(Object.assign(new Error('EIO'), { code: 'EIO' }));
+    const source = fakeSource({ a: [fakeTrack('a', 1)] });
+    const load = () =>
+      new Promise<SyncOutcome>((resolve) => {
+        ended = resolve;
+        s.sync.start(s.card, source);
+      });
+    return { ...s, load, save };
+  }
+
+  it('says the card is failing, once, when the card is still there', async () => {
+    const cardGone = vi.fn(async () => false);
+    const c = await broken({ cardGone });
+    expect(await c.load()).toEqual({ status: 'card-failing' });
+    expect(c.sync.waitingFor()).toBeNull();
+    expect(cardGone).toHaveBeenCalledWith('v');
+    expect(c.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a card that has gone, and gives up on one that keeps going', async () => {
+    const c = await broken({ cardGone: async () => true });
+    // The kid's load, then two resumes that copy nothing; the third gives up.
+    for (let n = 0; n < 3; n++) {
+      expect(await c.load()).toEqual({ status: 'card-lost' });
+      expect(c.sync.waitingFor()).toBe(c.card.cardId);
+    }
+    expect(await c.load()).toEqual({ status: 'card-failing' });
+    expect(c.sync.waitingFor()).toBeNull();
+    // A load the kid starts is counted afresh.
+    expect(await c.load()).toEqual({ status: 'card-lost' });
+  });
+
+  it('can be stopped while that is being decided', async () => {
+    const c: Awaited<ReturnType<typeof broken>> = await broken({
+      cardGone: () => new Promise(() => c.sync.cancel()),
+    });
+    expect(await c.load()).toMatchObject({ status: 'cancelled', added: 0 });
+    expect(c.sync.waitingFor()).toBeNull();
+  });
 });

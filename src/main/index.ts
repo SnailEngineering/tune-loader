@@ -14,6 +14,7 @@ import {
   shell,
 } from 'electron';
 import { PushChannels } from '@shared/ipc';
+import { cardGone } from './app/cardGone';
 import { AppServices, imagesDir, toAppError } from './app/services';
 import { ParentLock } from './app/parentLock';
 import { runSmokeTest } from './app/smokeTest';
@@ -253,6 +254,7 @@ async function start(): Promise<BrowserWindow> {
     devices: { watcher, provider, cards: cardStore, music },
     sync: new SyncController({
       cards: cardStore,
+      cardGone: (volumeId) => cardGone(watcher, volumeId),
       stagingRoot,
       push: (event) => window?.webContents.send(PushChannels.sync, event),
       log: (level, message) => log[level](message),

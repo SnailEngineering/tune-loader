@@ -374,6 +374,7 @@ export type SyncOutcome =
   | { status: 'server-lost'; added: number; removed: number; failed: never[]; error: AppError }
   | { status: 'too-big'; shortByBytes: number; removed: number }
   | { status: 'card-lost' }
+  | { status: 'card-failing' }
   | { status: 'error'; error: AppError; removed: number };
 
 export type SyncEvent =

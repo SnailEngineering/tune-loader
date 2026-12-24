@@ -16,6 +16,7 @@ import type { SourceKind } from '@shared/schemas/common';
 import { selectionKey, type CardManifest, type ManifestSelection } from '@shared/schemas/manifest';
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
+import { unlessAborted } from '../net/idle';
 import type { ContentSource } from '../sources/contentSource';
 import { neededBytes, overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
@@ -69,12 +70,18 @@ export interface SyncControllerDeps {
   toError: (err: unknown) => Extract<SyncOutcome, { status: 'error' }>['error'];
   /** Dev/test only: slow each card write down so tests can pull the card mid-file. */
   copyDelayMs?: number;
+  /** After a card error: whether the card has gone, as opposed to failing where it is. */
+  cardGone?: (volumeId: string) => Promise<boolean>;
 }
+
+/** Resumes in a row that copy nothing before a card that comes and goes is called failing. */
+const EMPTY_RESUMES = 3;
 
 export class SyncController {
   private running: { volumeId: string; abort: AbortController } | null = null;
   private progress: SyncProgressView | null = null;
   private lost: { cardId: string; name: string } | null = null;
+  private emptyResumes = 0;
   private lostListeners: (() => void)[] = [];
   /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
   private otherScans = new Map<string, OtherScan>();
@@ -389,6 +396,9 @@ export class SyncController {
     if (this.running) throw new SyncBusyError();
     const abort = new AbortController();
     this.running = { volumeId: card.volumeId, abort };
+    // Loading the card we were waiting for carries on the same load.
+    const resumed = !!card.cardId && this.lost?.cardId === card.cardId;
+    if (!resumed) this.emptyResumes = 0;
     this.lost = null;
     this.progress = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
     const { push, log } = this.deps;
@@ -463,8 +473,27 @@ export class SyncController {
       } catch (err) {
         if (err instanceof CardLostError || err instanceof CardSwappedError) {
           log('warn', err.message);
-          outcome = { status: 'card-lost' };
-          if (card.cardId) this.lost = { cardId: card.cardId, name: card.owner?.name ?? '' };
+          // Another card in its place is certainly gone.
+          const swapped = err instanceof CardSwappedError || err.cause instanceof CardSwappedError;
+          const gone = swapped
+            ? true
+            : await unlessAborted(
+                this.deps.cardGone?.(card.volumeId) ?? Promise.resolve(true),
+                abort.signal,
+              ).catch(() => true);
+          const added = err instanceof CardLostError ? err.added : 0;
+          if (added) this.emptyResumes = 0;
+          else if (resumed) this.emptyResumes++;
+          if (abort.signal.aborted) {
+            const removed = takenOff + otherRemoved;
+            outcome = { status: 'cancelled', added, removed, failed: [] };
+          } else if (gone && this.emptyResumes < EMPTY_RESUMES) {
+            outcome = { status: 'card-lost' };
+            if (card.cardId) this.lost = { cardId: card.cardId, name: card.owner?.name ?? '' };
+          } else {
+            this.emptyResumes = 0;
+            outcome = { status: 'card-failing' };
+          }
         } else {
           log(
             'error',

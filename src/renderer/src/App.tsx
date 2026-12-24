@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { AppState, CardView, SourceView } from '@shared/ipc';
+import type { AppState, CardView, SourceView, SyncOutcome } from '@shared/ipc';
 import { api, isAppError, kidMessage, unwrap } from './api';
 import { AddKid } from './screens/AddKid';
 import { Browse } from './screens/Browse';
 import { CardPicker, CardProblemNotice, InsertCard, WhoseCard } from './screens/Cards';
 import { GrownUps } from './screens/GrownUps';
-import { PutCardBack } from './screens/SyncScreen';
+import { PutCardBack, SyncResult } from './screens/SyncScreen';
 import { PickKid } from './screens/PickKid';
 import { GrownUpsGate } from './screens/PinPad';
 import { SourceSetup } from './screens/SourceSetup';
@@ -21,6 +21,8 @@ export function App() {
   const [editing, setEditing] = useState<SourceView | null>(null);
   /** The card chosen under "Which card?", so a new one gets its owner question next. */
   const [pickedId, setPickedId] = useState<string | null>(null);
+  /** Kept here: a card that comes and goes takes the card's own screens away with it. */
+  const [failing, setFailing] = useState<SyncOutcome | null>(null);
   const cards = useCards();
 
   const reload = async (next: Screen = 'auto') => {
@@ -41,7 +43,9 @@ export function App() {
   useEffect(
     () =>
       api.onSyncEvent((e) => {
-        if (e.type === 'finished') void api.getState().then(setState);
+        if (e.type !== 'finished') return;
+        if (e.outcome.status === 'card-failing') setFailing(e.outcome);
+        void api.getState().then(setState);
       }),
     [],
   );
@@ -72,6 +76,8 @@ export function App() {
   }, [autoCard, state?.sources.length, state?.activeCardVolumeId, screen]);
 
   if (!state || !cards) return <p className="muted panel">Starting…</p>;
+
+  if (failing) return <SyncResult outcome={failing} onDone={() => setFailing(null)} />;
 
   if (screen === 'source' || !state.sources.length) {
     return (

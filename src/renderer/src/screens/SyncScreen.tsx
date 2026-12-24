@@ -116,6 +116,14 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       title = 'Where did the card go?';
       lines = ['Put the card back in and loading will keep going.'];
       break;
+    case 'card-failing':
+      icon = '🩹';
+      title = "This card isn't working";
+      lines = [
+        'Songs that are already on it are listed under My card.',
+        'Ask a grown-up. It may be time for a new card.',
+      ];
+      break;
     case 'error':
       icon = '😕';
       title = 'Something went wrong';
