@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -106,5 +106,36 @@ describe('writePlaylists', () => {
       PRESETS['very-basic']!,
     );
     expect(out).toEqual([]);
+  });
+});
+
+describe('playlist files that are not ours', () => {
+  const car = { source: 'jellyfin' as const, serverId: 's', id: 'p', name: 'Car' };
+  const wanted = [{ ...car, tracks: [track('t1', 'One')] }];
+  const preset = PRESETS['innioasis-y2']!;
+  const at = (name: string) => join(mount, 'Playlists', name);
+
+  it('are never written over, whatever their case', async () => {
+    await mkdir(join(mount, 'Playlists'));
+    await writeFile(at('car.M3U'), 'the family made this');
+    const result = await writePlaylists(manifest(), wanted, mount, preset);
+    expect(result.map((p) => p.path)).toEqual(['Playlists/Car (2).m3u']);
+    expect(readFileSync(at('car.M3U'), 'utf8')).toBe('the family made this');
+  });
+
+  it('are taken as ours when they already say exactly what we would write', async () => {
+    // A load cut off after writing the playlist, before the card's list recorded it.
+    await writePlaylists(manifest(), wanted, mount, preset);
+    const result = await writePlaylists(manifest(), wanted, mount, preset);
+    expect(result.map((p) => p.path)).toEqual(['Playlists/Car.m3u']);
+    expect(existsSync(at('Car (2).m3u'))).toBe(false);
+  });
+
+  it('do not push a playlist off its own file', async () => {
+    const [first] = await writePlaylists(manifest(), wanted, mount, preset);
+    const twin = { ...car, id: 'q', tracks: [track('t2', 'Two')] };
+    const listed = manifest({ playlists: [first!] });
+    const result = await writePlaylists(listed, [twin, ...wanted], mount, preset);
+    expect(result.map((p) => p.path)).toEqual(['Playlists/Car (2).m3u', 'Playlists/Car.m3u']);
   });
 });

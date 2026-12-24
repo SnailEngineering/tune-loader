@@ -1,4 +1,4 @@
-import { mkdir, open, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Track } from '@shared/library';
 import type { SourceKind } from '@shared/schemas/common';
@@ -34,7 +34,21 @@ export function renderM3u(
   return `${lines.join('\r\n')}\r\n`;
 }
 
-/** Write wanted playlists and remove ones we wrote before that aren't wanted any more. */
+const spelled = (name: string) => name.normalize('NFC').toLowerCase();
+
+/** Names in `Playlists/` that the card's list doesn't call ours: the family's own, mostly. */
+async function othersIn(root: string, listed: Set<string>): Promise<string[]> {
+  const names = await readdir(root).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  });
+  return names.filter((n) => !listed.has(spelled(n)));
+}
+
+/**
+ * Write wanted playlists and remove ones we wrote before that aren't wanted any more. A new one
+ * never takes the name of a file that isn't ours, unless that file already says the same.
+ */
 export async function writePlaylists(
   manifest: CardManifest,
   wanted: DesiredPlaylist[],
@@ -46,7 +60,9 @@ export async function writePlaylists(
   const keep = preset.playlists === 'none' ? [] : wanted;
   const previous = new Map(manifest.playlists.map((p) => [`${p.serverId}:${p.id}`, p.path]));
   const byItem = new Map(manifest.files.map((f) => [f.itemId, f.path]));
-  const taken = new Set<string>();
+  // Names spoken for: our earlier files, then each one chosen below.
+  const taken = new Set(manifest.playlists.map((p) => spelled(p.path.split('/').pop()!)));
+  const others = keep.length ? await othersIn(root, taken) : [];
   const result: CardManifest['playlists'] = [];
 
   for (const pl of keep) {
@@ -58,23 +74,31 @@ export async function writePlaylists(
         artist: t.artists.join(', ') || t.albumArtist,
         title: t.name,
       }));
-    const before = previous.get(`${pl.serverId}:${pl.id}`);
-    const fileName =
-      before?.split('/').pop() ??
-      dedupe(
+    const text = renderM3u(entries);
+    let fileName = previous.get(`${pl.serverId}:${pl.id}`)?.split('/').pop();
+    if (!fileName) {
+      const differing = new Set(taken);
+      for (const name of others) {
+        const theirs = await readFile(cardPath(mount, `${PLAYLIST_DIR}/${name}`), 'utf8').catch(
+          () => null,
+        );
+        if (theirs !== text) differing.add(spelled(name));
+      }
+      fileName = dedupe(
         sanitizeFilename(pl.name, ext, {
           asciiOnly: manifest.layout.asciiOnly || preset.asciiOnly,
         }),
-        taken,
+        differing,
       );
-    taken.add(fileName.toLowerCase());
+    }
+    taken.add(spelled(fileName));
     const rel = `${PLAYLIST_DIR}/${fileName}`;
     const abs = cardPath(mount, rel);
     await assertInside([root], abs);
     await mkdir(dirname(abs), { recursive: true });
     const fh = await open(abs, 'w');
     try {
-      await fh.writeFile(renderM3u(entries), 'utf8');
+      await fh.writeFile(text, 'utf8');
       await fh.sync();
     } finally {
       await fh.close();
