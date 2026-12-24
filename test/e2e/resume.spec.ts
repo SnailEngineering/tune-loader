@@ -20,7 +20,11 @@ function walk(dir: string, out: string[] = []): string[] {
 function expectCleanCard(card: string): void {
   const manifest = JSON.parse(
     readFileSync(join(card, '.offline-syncer', 'manifest.json'), 'utf8'),
-  ) as { files: { path: string; size: number }[]; inProgress: unknown };
+  ) as {
+    files: { path: string; size: number }[];
+    artwork?: { path: string }[];
+    inProgress: unknown;
+  };
   expect(manifest.inProgress).toBeNull();
   const onCard = walk(join(card, 'Music')).map((p) => relative(card, p).split('\\').join('/'));
   const paths = manifest.files.map((f) => f.path).sort();
