@@ -66,7 +66,7 @@ Findings from a full review of the app, and where each one stands.
 
 | ID  | Finding                                             | Status |
 | --- | --------------------------------------------------- | ------ |
-| R32 | README said kids can pick single songs              | to do  |
+| R32 | README said kids can pick single songs              | done   |
 | R37 | Docs said long MP3 books without chapters are split | to do  |
 
 ## Deferred: needs real hardware
