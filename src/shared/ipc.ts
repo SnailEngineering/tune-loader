@@ -345,8 +345,11 @@ export interface CardContentsView {
   freeBytes: number;
   sizeBytes: number;
   pendingChanges: number;
-  /** Something is waiting that a load might still do: worth asking before the card comes out. */
-  worthLoading: boolean;
+  /**
+   * What is waiting that a load might still do, worth asking about before the card comes out;
+   * null if nothing is.
+   */
+  worthLoading: 'additions' | 'removals' | 'both' | null;
   lastSyncAt: string | null;
   /** Estimated bytes the next load adds, and bytes it frees by taking things off. */
   pendingAddBytes: number;

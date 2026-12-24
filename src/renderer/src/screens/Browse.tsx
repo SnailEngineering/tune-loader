@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
+  CardContentsView,
   CardSelectionView,
   CardView,
   LibraryView,
@@ -15,7 +16,7 @@ import type {
 } from '@shared/library';
 import { Modal } from '../components/Modal';
 import { kidStyle } from '../colors';
-import { finishHint, loadLabel, pickLine } from '../pickText';
+import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { about, count, fullness, size } from '../words';
 import { Cover } from '../components/Cover';
@@ -66,11 +67,11 @@ export function Browse(props: BrowseProps) {
  * anyone from taking it.
  */
 function TakeOut({
-  ask,
+  waiting,
   onLoad,
   onTakeOut,
 }: {
-  ask: boolean;
+  waiting: CardContentsView['worthLoading'];
   onLoad: () => void;
   onTakeOut: () => void;
 }) {
@@ -81,7 +82,7 @@ function TakeOut({
       <button
         className="button button--ghost button--small"
         title="Take my card out"
-        onClick={() => (ask ? setAsking(true) : onTakeOut())}
+        onClick={() => (waiting ? setAsking(true) : onTakeOut())}
       >
         <span aria-hidden>⏏</span>
         {/* Only the symbol shows in a narrow window. */}
@@ -91,7 +92,7 @@ function TakeOut({
         <Modal label="Load your card first?" onClose={close}>
           <div className="picker">
             <h3>Load your card first?</h3>
-            <p>You picked things that aren't on your card yet.</p>
+            <p>{takeOutQuestion(waiting)}</p>
             <button
               className="button button--go"
               onClick={() => {
@@ -212,7 +213,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
                 </button>
               )}
               <TakeOut
-                ask={!!contents?.worthLoading}
+                waiting={contents?.worthLoading ?? null}
                 onLoad={() => void cardCtx?.startSync()}
                 onTakeOut={() => onEject(card)}
               />

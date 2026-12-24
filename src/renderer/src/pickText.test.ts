@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardContentsView, CardSelectionView } from '@shared/ipc';
-import { finishHint, loadLabel, pickLine } from './pickText';
+import { finishHint, loadLabel, pickLine, takeOutQuestion } from './pickText';
 
 const pick = (over: Partial<CardSelectionView>): CardSelectionView => ({
   key: 'jellyfin:s:MusicAlbum:a',
@@ -56,5 +56,13 @@ describe('finishHint', () => {
     const finish = pick({ pending: 'finish' });
     expect(finishHint(card([finish]))).toContain('Press Finish loading.');
     expect(finishHint(card([finish, pick({ pending: 'add' })]))).toContain('Press Load my card.');
+  });
+});
+
+describe('takeOutQuestion', () => {
+  it('says what is still waiting', () => {
+    expect(takeOutQuestion('additions')).toBe("You picked things that aren't on your card yet.");
+    expect(takeOutQuestion('removals')).toBe('Some music is still waiting to come off your card.');
+    expect(takeOutQuestion('both')).toBe("Your card isn't up to date yet.");
   });
 });

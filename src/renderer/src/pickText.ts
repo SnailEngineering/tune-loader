@@ -44,3 +44,11 @@ export function pickLine(s: CardSelectionView): string {
       return count(s.filesOnCard, unit);
   }
 }
+
+/** Under "Load your card first?". */
+export const takeOutQuestion = (waiting: CardContentsView['worthLoading']) =>
+  waiting === 'removals'
+    ? 'Some music is still waiting to come off your card.'
+    : waiting === 'both'
+      ? "Your card isn't up to date yet."
+      : "You picked things that aren't on your card yet.";

@@ -80,6 +80,21 @@ export interface SyncControllerDeps {
 
 /** Resumes in a row that copy nothing before a card that comes and goes is called failing. */
 const EMPTY_RESUMES = 3;
+/** Songs that failed already would only fail again: don't keep asking about those. */
+function worthLoading(
+  selections: CardSelectionView[],
+  otherRemovals: number,
+): CardContentsView['worthLoading'] {
+  const waiting = selections.flatMap((s) =>
+    s.pending && (s.pending === 'remove' || !s.failedSongs) ? [s.pending] : [],
+  );
+  const off = otherRemovals > 0 || waiting.includes('remove');
+  const on = waiting.includes('add') || waiting.includes('finish');
+  // A pick that changed may gain songs, lose them, or both.
+  if (waiting.includes('update') || (on && off)) return 'both';
+  return on ? 'additions' : off ? 'removals' : null;
+}
+
 /** Goes one load has at a card that errors but is still there: a nudged card is back at once. */
 const STAYED_RETRIES = 3;
 
@@ -237,10 +252,7 @@ export class SyncController {
       pendingAddBytes: pending.adding,
       pendingFreeBytes: pending.freeing + otherFreeing,
       pendingChanges: selections.filter((s) => s.pending).length + removeOther.length,
-      // Songs that failed already would only fail again: don't keep asking about those.
-      worthLoading:
-        removeOther.length > 0 ||
-        selections.some((s) => s.pending && (s.pending === 'remove' || !s.failedSongs)),
+      worthLoading: worthLoading(selections, removeOther.length),
       lastSyncAt: lastWrite,
       interrupted: !!manifest.inProgress,
     };

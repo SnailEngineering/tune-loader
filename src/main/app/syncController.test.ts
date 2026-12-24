@@ -325,9 +325,9 @@ describe('progress of a load that carries on', () => {
 describe('what is worth loading before the card comes out', () => {
   it('is not a song that failed already', async () => {
     const { sync, card, tap, cards } = await setUp();
-    expect((await sync.contents(card)).worthLoading).toBe(false);
+    expect((await sync.contents(card)).worthLoading).toBeNull();
     await tap('a');
-    expect((await sync.contents(card)).worthLoading).toBe(true);
+    expect((await sync.contents(card)).worthLoading).toBe('additions');
 
     const failed = async (content: { hash: string; songs: number } | undefined) => {
       const m = (await cards.read(mount))!.manifest;
@@ -335,6 +335,24 @@ describe('what is worth loading before the card comes out', () => {
     };
     const listed = { hash: 'x', songs: 1 };
     const after = await sync.contents(card, await failed(listed));
-    expect(after).toMatchObject({ pendingChanges: 1, worthLoading: false });
+    expect(after).toMatchObject({ pendingChanges: 1, worthLoading: null });
   });
+});
+
+it('says what kind of change is waiting', async () => {
+  const { sync, card, tap, cards } = await setUp();
+  await tap('a');
+  const m = (await cards.read(mount))!.manifest;
+  const kind = async (changes: Partial<(typeof m.selections)[number]>[], other: string[] = []) => {
+    const selections = changes.map((c, n) => ({ ...m.selections[0]!, id: `p${n}`, ...c }));
+    return (await sync.contents(card, { ...m, selections, removeOther: other })).worthLoading;
+  };
+  const changed = { content: { hash: 'new', songs: 2 }, loaded: 'old' };
+  expect(await kind([{ remove: true }])).toBe('removals');
+  expect(await kind([], ['Music/Theirs'])).toBe('removals');
+  expect(await kind([{}])).toBe('additions');
+  expect(await kind([{}, { remove: true }])).toBe('both');
+  expect(await kind([{}], ['Music/Theirs'])).toBe('both');
+  // A pick that changed may gain songs, lose them, or both.
+  expect(await kind([changed])).toBe('both');
 });
