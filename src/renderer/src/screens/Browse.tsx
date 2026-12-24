@@ -16,11 +16,11 @@ import type {
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
+import { count, fullness, size } from '../words';
 import { Cover } from '../components/Cover';
 import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { CardProvider, useCard } from '../cardContext';
 import { MiniPlayer, PlayerProvider, PlayButton, usePlayer } from '../player';
-import { gigabytes } from './Cards';
 import { AddToPlaylist, NewPlaylist, PlaylistEditor } from './Playlists';
 import { SyncProgress, SyncResult } from './SyncScreen';
 
@@ -126,14 +126,14 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
         </button>
         {card && (
           <span className="cardinfo" data-testid="card-info">
-            <CardIcon /> {gigabytes(contents?.freeBytes ?? card.freeBytes)} free
+            <CardIcon /> {size(contents?.freeBytes ?? card.freeBytes)} free
             {contents && loadLabel(contents) && (
               <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
                 {loadLabel(contents)}
               </button>
             )}
             <button className="button button--ghost button--small" onClick={() => onEject(card)}>
-              ⏏ Eject
+              ⏏ Take my card out
             </button>
           </span>
         )}
@@ -299,7 +299,7 @@ function ViewBody({
                       <Cover id={p.id} tag={p.imageTag} label={p.name} />
                       <span className="tile__title">{p.name}</span>
                       {p.trackCount !== undefined && (
-                        <span className="tile__sub">{p.trackCount} songs</span>
+                        <span className="tile__sub">{count(p.trackCount, 'song')}</span>
                       )}
                     </button>
                   ))}
@@ -733,8 +733,8 @@ function MyCard({ library }: { library: LibraryView }) {
         <div className="meter__bar meter__bar--coming" style={{ width: `${coming}%` }} />
       </div>
       <p className="muted">
-        {gigabytes(used)} used · {gigabytes(contents.freeBytes)} free
-        {contents.pendingAddBytes > 0 && ` · about ${gigabytes(contents.pendingAddBytes)} coming`}
+        {fullness(staying + coming)} · {size(contents.freeBytes)} free
+        {contents.pendingAddBytes > 0 && ` · about ${size(contents.pendingAddBytes)} coming`}
       </p>
       {loadLabel(contents) && (
         <button className="button button--go" onClick={() => void card.startSync()}>
@@ -815,9 +815,9 @@ function OtherStuff() {
               <span className="muted">
                 {i.artist ? ` · ${i.artist}` : ''}
                 {i.songs > 0
-                  ? ` · ${i.songs} song${i.songs === 1 ? '' : 's'}`
+                  ? ` · ${count(i.songs, 'song')}`
                   : i.kind === 'folder'
-                    ? ` · ${i.files} file${i.files === 1 ? '' : 's'}`
+                    ? ` · ${count(i.files, 'file')}`
                     : ''}
                 {i.removing ? ' · Coming off' : ''}
               </span>

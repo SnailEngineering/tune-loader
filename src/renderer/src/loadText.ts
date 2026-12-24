@@ -1,9 +1,8 @@
 import type { ErrorCode, FailedSong, SyncOutcome } from '@shared/ipc';
 import { parentMessage } from './api';
+import { count } from './words';
 
 const MOST_NAMED = 5;
-
-const songs = (n: number) => `${n} song${n === 1 ? '' : 's'}`;
 
 /** For the end of a load: which songs didn't make it. */
 export function couldNotCopy(failed: FailedSong[]): string {
@@ -28,7 +27,7 @@ export function failedReason(code: ErrorCode | undefined): string {
 
 function problem(outcome: SyncOutcome): string {
   if ('failed' in outcome && outcome.failed.length)
-    return `${songs(outcome.failed.length)} couldn't be copied.`;
+    return `${count(outcome.failed.length, 'song')} couldn't be copied.`;
   switch (outcome.status) {
     case 'done':
       return 'all fine.';

@@ -3,6 +3,7 @@ import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
 import { ignoredNote, kindOf, ownerOf } from '../cardChoice';
 import { CardIcon, NoteIcon } from '../components/icons';
+import { count, size } from '../words';
 
 export const PROBLEM_TEXT: Record<CardProblem, string> = {
   'unsupported-fs':
@@ -23,10 +24,6 @@ export const PROBLEM_TEXT: Record<CardProblem, string> = {
   'music-unknown':
     "Tune Loader can't tell if your music library is on this drive. Ask a grown-up to connect the music folder once, or remove it in Grown-ups.",
 };
-
-export function gigabytes(bytes: number): string {
-  return `${(bytes / 1e9).toFixed(bytes < 10e9 ? 1 : 0)} GB`;
-}
 
 type ExitProps = { onLookAround: () => void; onGrownUps: () => void };
 
@@ -83,9 +80,8 @@ export function InsertCard({
 export function cardName(c: CardView, kids: ProfileView[] = []): string {
   const name = ownerOf(c, kids)?.name ?? c.restorable?.name;
   if (name) return `${name}'s card`;
-  return c.problems.includes('damaged-list') || c.problems.includes('newer-list')
-    ? 'A card'
-    : 'New card';
+  // "New card" only for one that can be made a card now.
+  return c.problems.length ? c.label || 'A card' : 'New card';
 }
 
 /** Several cards (or cards with problems): one big tile each. */
@@ -120,7 +116,9 @@ export function CardPicker({
             </span>
             <span className="kid__name">{cardName(c, profiles)}</span>
             <span className="muted">
-              {c.label} · {gigabytes(c.sizeBytes)}
+              {/* Not twice, when the label is all the drive can be called. */}
+              {cardName(c, profiles) === c.label ? '' : `${c.label} · `}
+              {size(c.sizeBytes)}
             </span>
             {c.problems.map((p) => (
               <span key={p} className="warning">
@@ -145,11 +143,7 @@ function RestoreOffer({ card, onRestore }: { card: CardView; onRestore: () => Pr
       <div className="hero" aria-hidden>
         {AVATARS[avatar] ?? '🙂'}
       </div>
-      {songs > 0 && (
-        <p>
-          Tune Loader remembers {songs} {songs === 1 ? 'song' : 'songs'} on it.
-        </p>
-      )}
+      {songs > 0 && <p>Tune Loader remembers {count(songs, 'song')} on it.</p>}
       <button
         className="button button--go"
         disabled={busy}
@@ -208,7 +202,7 @@ export function WhoseCard({
     <main className="panel panel--center">
       <h1>New card! Whose card is this?</h1>
       <p className="muted">
-        {card.label} · {gigabytes(card.sizeBytes)}
+        {card.label} · {size(card.sizeBytes)}
       </p>
       <div className="kids">
         {profiles.map((p) => (

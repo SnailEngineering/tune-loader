@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ParentStatusView } from '@shared/ipc';
 import { Confirm } from '../components/Confirm';
+import { count } from '../words';
 import { api, isAppError, parentMessage, unwrap } from '../api';
 
 const why = (err: unknown) => (isAppError(err) ? parentMessage(err) : String(err));
@@ -46,7 +47,7 @@ export function PinPad({
     <main className="panel panel--center pinpad">
       <h1>{title}</h1>
       {hint && <p className="muted">{hint}</p>}
-      <div className="pinpad__dots" aria-label={`${pin.length} digits entered`}>
+      <div className="pinpad__dots" aria-label={`${count(pin.length, 'digit')} entered`}>
         {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
           <span key={i} className={i < pin.length ? 'on' : ''} />
         ))}

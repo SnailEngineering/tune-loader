@@ -49,7 +49,7 @@ test('a card put in while looking around opens, and so does one put back after e
     await press(page, /Ava/);
     await expect(page.getByRole('button', { name: /Ava's card/ })).toBeVisible();
 
-    await press(page, /Eject/);
+    await press(page, /Take my card out/);
     await expect(insert).toBeVisible();
     // Out and in again: a new folder with the same things in it.
     const copy = join(userData, 'copy');
@@ -124,7 +124,7 @@ test('a card that cannot be opened or read says why, and can be tried again', as
   try {
     mkdirSync(card);
     await press(page, /Ava/);
-    await press(page, /Eject/);
+    await press(page, /Take my card out/);
     await expect(heading(page, 'Put your music card in!')).toBeVisible();
 
     await fail('cards:select', 'unauthorized');

@@ -31,7 +31,7 @@ test('insert a new card, claim it for a kid, browse as them, eject, re-insert', 
     expect(manifest.owner.name).toBe('Ben');
     expect(existsSync(join(card, '.offline-syncer', 'README.txt'))).toBe(true);
 
-    await page.getByRole('button', { name: /Eject/ }).click();
+    await page.getByRole('button', { name: /Take my card out/ }).click();
     await expect(page.getByText('You can take the card out now!')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
 

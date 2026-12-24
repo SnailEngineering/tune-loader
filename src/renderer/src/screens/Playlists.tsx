@@ -6,6 +6,7 @@ import { PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { useCard } from '../cardContext';
 import { PlayButton } from '../player';
+import { count } from '../words';
 
 /**
  * The kid-friendly playlist maker (PLAN §4.2 step 5b): make a playlist, add songs from albums
@@ -138,7 +139,7 @@ export function AddToPlaylist({
       setNote(
         n === 0
           ? `Already in ${name}!`
-          : `Added ${n === 1 ? 'a song' : `${n} songs`} to ${name} 🎉`,
+          : `Added ${n === 1 ? 'a song' : count(n, 'song')} to ${name} 🎉`,
       );
       onChanged();
     } catch (err) {
@@ -339,7 +340,7 @@ export function PlaylistEditor({
           </button>
         )}
         <span className="muted">
-          {entries.length} song{entries.length === 1 ? '' : 's'} · {formatDuration(total)}
+          {count(entries.length, 'song')} · {formatDuration(total)}
         </span>
         {!readOnly && (
           <Confirm

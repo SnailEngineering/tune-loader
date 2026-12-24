@@ -1,4 +1,5 @@
 import type { CardContentsView, CardSelectionView } from '@shared/ipc';
+import { count } from './words';
 
 /** What the card says about each pick, in the kid's words. */
 
@@ -19,15 +20,15 @@ export function finishHint(c: CardContentsView): string {
 
 /** The line under a pick's name on "My card". */
 export function pickLine(s: CardSelectionView): string {
-  const unit = s.key.startsWith('audiobookshelf:') ? 'parts' : 'songs';
+  const unit = s.key.startsWith('audiobookshelf:') ? 'part' : 'song';
   // All the songs can be there with the load still to end: a count of them would look wrong.
-  const count =
+  const here =
     s.songs !== undefined && s.filesOnCard < s.songs
-      ? `${s.filesOnCard} of ${s.songs} ${unit}`
-      : `${s.songs ?? s.filesOnCard} ${unit}`;
+      ? `${s.filesOnCard} of ${count(s.songs, unit)}`
+      : count(s.songs ?? s.filesOnCard, unit);
   // The kid may never have used it: a card can change hands.
   if (s.unused && s.pending !== 'remove')
-    return `${s.filesOnCard ? count : 'Never loaded'} · from other music`;
+    return `${s.filesOnCard ? here : 'Never loaded'} · from other music`;
   switch (s.pending) {
     case 'add':
       return 'Waiting to load';
@@ -37,9 +38,9 @@ export function pickLine(s: CardSelectionView): string {
       return 'Changed · Load to update';
     case 'finish':
       return s.failedSongs
-        ? `${count} · ${s.failedSongs} couldn't be copied`
-        : `${count} · Not finished`;
+        ? `${here} · ${s.failedSongs} couldn't be copied`
+        : `${here} · Not finished`;
     default:
-      return `${s.filesOnCard} ${unit}`;
+      return count(s.filesOnCard, unit);
   }
 }

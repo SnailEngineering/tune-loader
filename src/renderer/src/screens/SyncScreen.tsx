@@ -3,7 +3,7 @@ import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { kidMessage } from '../api';
 import { CardIcon, NoteIcon } from '../components/icons';
 import { couldNotCopy } from '../loadText';
-import { gigabytes } from './Cards';
+import { count, size } from '../words';
 
 const PHASE: Record<SyncProgressView['phase'], string> = {
   preparing: 'Getting ready…',
@@ -58,7 +58,7 @@ export function SyncProgress({
   );
 }
 
-const takenOff = (n: number) => `${n} song${n === 1 ? '' : 's'} taken off.`;
+const takenOff = (n: number) => `${count(n, 'song')} taken off.`;
 
 export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: () => void }) {
   let icon: ReactNode = '🎉';
@@ -67,8 +67,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
   switch (outcome.status) {
     case 'done': {
       const parts = [];
-      if (outcome.added)
-        parts.push(`${outcome.added} new song${outcome.added === 1 ? '' : 's'} on your card`);
+      if (outcome.added) parts.push(`${count(outcome.added, 'new song')} on your card`);
       if (outcome.removed) parts.push(`${outcome.removed} taken off`);
       lines = parts.length ? parts : ['Your card already had everything.'];
       if (outcome.failed.length) {
@@ -80,13 +79,15 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
     case 'card-full':
       icon = '📦';
       title = 'Your card got full';
-      lines = [`${outcome.added} songs fit. Take something off to make room.`];
+      lines = [
+        `${count(outcome.added, 'song')} fit${outcome.added === 1 ? 's' : ''}. Take something off to make room.`,
+      ];
       break;
     case 'too-big':
       icon = '📦';
       title = "That won't fit";
       lines = [
-        `You picked about ${gigabytes(outcome.shortByBytes)} too much. Take something off and try again.`,
+        `You picked about ${size(outcome.shortByBytes)} too much. Take something off and try again.`,
         ...(outcome.removed ? [takenOff(outcome.removed)] : []),
       ];
       break;
@@ -94,7 +95,9 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       icon = '✋';
       title = 'Stopped';
       lines = [
-        outcome.added ? `${outcome.added} songs made it onto your card.` : 'Nothing changed.',
+        outcome.added
+          ? `${count(outcome.added, 'song')} made it onto your card.`
+          : 'Nothing changed.',
       ];
       break;
     case 'server-lost': {
@@ -103,10 +106,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       title = signIn
         ? 'Ask a grown-up to sign you in again'
         : 'The music computer stopped answering';
-      if (outcome.added)
-        lines.push(
-          `${outcome.added} song${outcome.added === 1 ? '' : 's'} made it onto your card.`,
-        );
+      if (outcome.added) lines.push(`${count(outcome.added, 'song')} made it onto your card.`);
       if (outcome.removed) lines.push(takenOff(outcome.removed));
       if (!signIn) lines.push(kidMessage(outcome.error), "Load again when it's back.");
       break;

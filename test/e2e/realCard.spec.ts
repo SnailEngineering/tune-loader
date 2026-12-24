@@ -53,7 +53,7 @@ test('macOS: a real FAT32 volume is detected, claimed, loaded and ejected', asyn
     expect(readdirSync(albumDir).filter((f) => f.startsWith('._'))).toEqual([]);
     await page.getByRole('button', { name: 'OK' }).click();
 
-    await page.getByRole('button', { name: /Eject/ }).click();
+    await page.getByRole('button', { name: /Take my card out/ }).click();
     await expect(page.getByText('You can take the card out now!')).toBeVisible({ timeout: 15_000 });
     expect(existsSync(mount)).toBe(false);
     disk = null;
