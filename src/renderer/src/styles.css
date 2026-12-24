@@ -415,8 +415,32 @@ select {
   list-style: none;
   padding: 0;
 }
-.panel .plainlist > li {
-  margin-bottom: 0.6rem;
+/* The groups on the Grown-ups screen. */
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 1rem;
+  padding: 1rem;
+  margin-top: 1rem;
+  background: var(--card);
+  border-radius: var(--radius);
+}
+.section h2,
+.section p,
+.section .plainlist {
+  margin: 0;
+}
+.section .plainlist {
+  display: grid;
+  gap: 1rem;
+  justify-self: stretch;
+}
+/* What a row is about on the left, what can be done with it on the right. */
+.section .plainlist > .row > span:first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .hero {
   font-size: 5rem;

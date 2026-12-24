@@ -7,14 +7,14 @@ import { PROBLEM_TEXT, cardName } from './Cards';
 export function CardTools({ cards, profiles }: { cards: CardView[]; profiles: ProfileView[] }) {
   if (!cards.length) return null;
   return (
-    <>
+    <section className="section">
       <h2>Cards</h2>
       <ul className="plainlist">
         {cards.map((c) => (
           <CardRow key={c.volumeId} card={c} profiles={profiles} />
         ))}
       </ul>
-    </>
+    </section>
   );
 }
 

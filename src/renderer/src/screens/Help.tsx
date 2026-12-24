@@ -8,7 +8,7 @@ export function Help({ lastLoad }: { lastLoad: LastLoad | null }) {
   const [error, setError] = useState<string | null>(null);
   const failed = lastLoad && 'failed' in lastLoad.outcome ? lastLoad.outcome.failed : [];
   return (
-    <>
+    <section className="section">
       <h2>Help</h2>
       <p>{lastLoadSummary(lastLoad?.outcome ?? null)}</p>
       {failed.length > 0 && (
@@ -36,6 +36,6 @@ export function Help({ lastLoad }: { lastLoad: LastLoad | null }) {
           {error}
         </p>
       )}
-    </>
+    </section>
   );
 }
