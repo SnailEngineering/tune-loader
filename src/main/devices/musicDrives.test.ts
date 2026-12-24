@@ -152,6 +152,19 @@ describe('which volumes hold the music', () => {
     expect(s.saved).toEqual([]);
   });
 
+  it('keeps the remembered volume when a leftover folder sits at the old mount point', async () => {
+    // The drive is unplugged, but `drive` stayed behind as a plain folder with something in it.
+    const sources = [folder(await dir('drive/Family'), 'U')];
+    const s = setup(sources);
+    const volumes = [vol(base, { hostsSystem: true, volumeUuid: 'SYS' })];
+    await s.music.check(volumes);
+    s.clock.t = 5000;
+    await s.music.fresh(volumes[0]!, volumes);
+    expect(s.saved).toEqual([]);
+    const back = vol(await dir('drive 1'), { volumeUuid: 'U' });
+    expect(await s.music.fresh(back, [...volumes, back])).toBe('yes');
+  });
+
   it('answers in time when a check never returns, with only one in flight', async () => {
     let started = 0;
     const s = setup([folder(join(base, 'nas'), null)], {

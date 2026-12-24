@@ -127,13 +127,15 @@ export class MusicDrives {
       this.unlisted.delete(key);
       if (!holding.volumeUuid) return;
       found = holding.volumeUuid;
-    } else if (source.onVolume !== null) {
+    } else if (source.onVolume === undefined) {
       const since = this.unlisted.get(key);
       if (since === undefined) this.unlisted.set(key, this.now());
       if (since === undefined || this.now() - since < CONFIRM_MS) return;
     }
     this.unlisted.delete(key);
-    if (found === source.onVolume) return;
+    // A remembered ID only gives way to another: a leftover folder at an unplugged drive's
+    // mount point looks like "on no volume". Changing the source's path clears it.
+    if (found === source.onVolume || (found === null && source.onVolume)) return;
     source.onVolume = found;
     await this.deps
       .remember(source, found)
