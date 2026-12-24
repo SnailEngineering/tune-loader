@@ -13,6 +13,7 @@ import type {
   SearchResults,
   Track,
 } from '@shared/library';
+import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
@@ -117,7 +118,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   const tabs = [...TABS, ...(hasBooks ? [BOOKS_TAB] : []), ...(card ? [CARD_TAB] : [])];
 
   return (
-    <div className="browse" style={{ ['--kid-color' as string]: profile.color }}>
+    <div className="browse" style={kidStyle(profile.color)}>
       <header className="topbar">
         <button className="kidchip" onClick={onSwitchKid} title="Switch kid">
           <span>{AVATARS[profile.avatar] ?? '🙂'}</span> {profile.name}'s {card ? 'card' : 'music'}

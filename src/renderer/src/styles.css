@@ -5,6 +5,8 @@
   --muted: #5d5d66;
   --card: #ffffff;
   --line: #e7dcc4;
+  /* Edges of things to press or type in; --line only divides. */
+  --outline: #93835f;
   --accent: #ff7a00;
   --on-ink: #ffffff;
   --error: #b00020;
@@ -12,6 +14,7 @@
   --notice: #fff1c2;
   --track: rgb(0 0 0 / 0.08);
   --kid-color: var(--accent);
+  --on-kid: #1b1b1f;
   --radius: 18px;
   font-family:
     system-ui,
@@ -32,6 +35,7 @@
     --muted: #b8b0a3;
     --card: #2a2621;
     --line: #4d463b;
+    --outline: #857a68;
     --on-ink: #1b1916;
     --error: #ff97a3;
     --error-bg: #5c1f2a;
@@ -92,7 +96,7 @@ h2 {
 input {
   font: inherit;
   padding: 0.7rem 0.9rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--outline);
   border-radius: 12px;
   background: var(--card);
 }
@@ -124,7 +128,7 @@ legend {
   border: 0;
   border-radius: var(--radius);
   background: var(--kid-color);
-  color: white;
+  color: var(--on-kid);
   cursor: pointer;
 }
 .button:disabled {
@@ -134,7 +138,7 @@ legend {
 .button--ghost {
   background: transparent;
   color: var(--ink);
-  border: 2px solid var(--line);
+  border: 2px solid var(--outline);
 }
 .link {
   font: inherit;
@@ -155,7 +159,7 @@ legend {
   height: 64px;
   font-size: 2rem;
   border-radius: 16px;
-  border: 3px solid var(--line);
+  border: 3px solid var(--outline);
   background: var(--card);
   cursor: pointer;
 }
@@ -166,7 +170,7 @@ legend {
 select {
   font: inherit;
   padding: 0.7rem 0.9rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--outline);
   border-radius: 12px;
   background: var(--card);
 }
@@ -185,7 +189,7 @@ select {
   text-align: left;
   color: var(--ink);
   background: var(--card);
-  border: 3px solid var(--line);
+  border: 3px solid var(--outline);
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -274,7 +278,7 @@ select {
   font-weight: 800;
   border: 0;
   background: var(--kid-color);
-  color: white;
+  color: var(--on-kid);
   border-radius: 999px;
   padding: 0.6rem 1.1rem;
   min-height: 56px;
@@ -291,7 +295,7 @@ select {
   min-height: 56px;
   padding: 0 1rem;
   border-radius: 999px;
-  border: 2px solid var(--line);
+  border: 2px solid var(--outline);
   background: var(--bg);
   cursor: pointer;
 }
@@ -435,7 +439,7 @@ select {
 }
 .button--go {
   background: var(--kid-color, #2a9d8f);
-  color: white;
+  color: var(--on-kid);
   border-color: transparent;
 }
 .tile {
@@ -452,13 +456,13 @@ select {
   display: grid;
   place-items: center;
   background: var(--kid-color, #2a9d8f);
-  color: white;
+  color: var(--on-kid);
   font-weight: 800;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 .badge--new {
   background: var(--card);
-  color: var(--kid-color, #2a9d8f);
+  color: var(--ink);
   border: 2px solid var(--kid-color, #2a9d8f);
 }
 .putoncard {
@@ -528,7 +532,7 @@ select {
   min-width: 2.6rem;
   min-height: 2.6rem;
   border-radius: 50%;
-  border: 2px solid var(--line);
+  border: 2px solid var(--outline);
   background: var(--card);
   font-size: 1rem;
   cursor: pointer;
@@ -641,7 +645,7 @@ select {
 .iconbutton--on {
   background: var(--kid-color);
   border-color: var(--kid-color);
-  color: #fff;
+  color: var(--on-kid);
 }
 .miniplayer {
   position: fixed;
@@ -696,7 +700,7 @@ select {
   font-size: 1.8rem;
   font-weight: 700;
   border-radius: 50%;
-  border: 2px solid var(--line);
+  border: 2px solid var(--outline);
   background: var(--card);
   cursor: pointer;
 }
@@ -707,6 +711,6 @@ select {
 .pinpad__key--ok {
   font-size: 1.3rem;
   background: var(--kid-color);
-  color: #fff;
+  color: var(--on-kid);
   border-color: var(--kid-color);
 }

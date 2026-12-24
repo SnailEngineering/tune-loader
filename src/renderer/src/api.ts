@@ -113,7 +113,7 @@ export const AVATARS: Record<string, string> = {
   pig: '🐷',
 };
 
-export const COLORS = ['#FF7A00', '#E0245E', '#7B3FE4', '#1D9BF0', '#00A86B', '#F5B800'];
+export { COLORS } from './colors';
 
 export function formatDuration(ms: number | undefined): string {
   if (!ms) return '';

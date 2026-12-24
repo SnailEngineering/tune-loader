@@ -42,3 +42,24 @@ test('a grown-up picks dark, and it is still dark next time', async () => {
     await close();
   }
 });
+
+test("text on a kid's yellow button is dark", async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  song(join(userData, 'music'), 'Band/Sunshine/01 - One.mp3');
+  const { page, close } = await launch({ userData });
+  try {
+    await page.getByRole('button', { name: /Folder/ }).click();
+    await page.getByLabel('Folder', { exact: true }).fill(join(userData, 'music'));
+    await page.getByRole('button', { name: 'Use this folder' }).click();
+    await page.getByLabel("Kid's name").fill('Ava');
+    await page.getByRole('button', { name: 'color #F5B800' }).click();
+    await page.getByRole('button', { name: 'Add kid' }).click();
+    await page.getByRole('button', { name: 'Just look around' }).click();
+    await page.getByRole('button', { name: /Ava/ }).click();
+    const chip = page.getByRole('button', { name: /Ava's music/ });
+    await expect(chip).toHaveCSS('background-color', 'rgb(245, 184, 0)');
+    await expect(chip).toHaveCSS('color', 'rgb(27, 27, 31)');
+  } finally {
+    await close();
+  }
+});
