@@ -38,7 +38,7 @@ test('the drive the music is on is never used as a card', async () => {
     await page.getByRole('button', { name: /Folder/ }).click();
     await addFolder(page, join(drive, 'Family'));
     await addKid(page);
-    await expect(page.getByText('Your music library is on this drive')).toBeVisible();
+    await expect(page.getByText('your music library is on it')).toBeVisible();
     await expect(page.getByRole('heading', { name: /Whose card/ })).toHaveCount(0);
     expect(await claim(page)).toBe('card-protected');
     expect(existsSync(join(drive, '.offline-syncer'))).toBe(false);
@@ -79,7 +79,7 @@ test('a drive claimed before its music folder was added stops being a card', asy
       join(drive, 'Family'),
     );
     expect(added).toBe(true);
-    await expect(page.getByText('Your music library is on this drive')).toBeVisible();
+    await expect(page.getByText('your music library is on it')).toBeVisible();
     await expect(page.getByTestId('card-info')).toHaveCount(0);
     expect(existsSync(join(drive, 'Family/Band/Alb/01.mp3'))).toBe(true);
   } finally {

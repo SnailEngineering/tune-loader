@@ -6,10 +6,12 @@ export function PickKid({
   profiles,
   onPick,
   onGrownUps,
+  onBack,
 }: {
   profiles: ProfileView[];
   onPick: (id: string) => void;
   onGrownUps: () => void;
+  onBack: () => void;
 }) {
   return (
     <main className="panel panel--center">
@@ -28,6 +30,11 @@ export function PickKid({
             {!p.signedIn && <span className="muted">Needs a grown-up</span>}
           </button>
         ))}
+      </div>
+      <div className="row row--center">
+        <button className="button button--ghost" onClick={onBack}>
+          Back
+        </button>
       </div>
       <button className="link" onClick={onGrownUps}>
         Grown-ups

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
+import { ignoredNote, kindOf } from '../cardChoice';
 
 export const PROBLEM_TEXT: Record<CardProblem, string> = {
   'unsupported-fs':
@@ -26,21 +27,12 @@ export function gigabytes(bytes: number): string {
   return `${(bytes / 1e9).toFixed(bytes < 10e9 ? 1 : 0)} GB`;
 }
 
-/** "Put your music card in!" (PLAN §4.2 step 1), plus browse-only and grown-ups exits. */
-export function InsertCard({
-  onLookAround,
-  onGrownUps,
-}: {
-  onLookAround: () => void;
-  onGrownUps: () => void;
-}) {
+type ExitProps = { onLookAround: () => void; onGrownUps: () => void };
+
+/** The way out of a screen about a card: no card screen is a dead end. */
+export function Exits({ onLookAround, onGrownUps }: ExitProps) {
   return (
-    <main className="panel panel--center">
-      <div className="hero" aria-hidden>
-        💾➡️🎵
-      </div>
-      <h1>Put your music card in!</h1>
-      <p className="muted">Use the card reader, or plug in your music player.</p>
+    <>
       <div className="row row--center">
         <button className="button button--ghost" onClick={onLookAround}>
           Just look around
@@ -49,6 +41,39 @@ export function InsertCard({
       <button className="link" onClick={onGrownUps}>
         Grown-ups
       </button>
+    </>
+  );
+}
+
+/** "Put your music card in!" (PLAN §4.2 step 1), plus browse-only and grown-ups exits. */
+export function InsertCard({
+  ignored = [],
+  onOpen,
+  ...exits
+}: ExitProps & {
+  /** Drives that are in but can't be cards. */
+  ignored?: CardView[];
+  /** Open the card that is in (ejected and left there, or never opened). */
+  onOpen?: () => void;
+}) {
+  return (
+    <main className="panel panel--center">
+      <div className="hero" aria-hidden>
+        💾➡️🎵
+      </div>
+      <h1>Put your music card in!</h1>
+      <p className="muted">Use the card reader, or plug in your music player.</p>
+      {ignored.map((c) => (
+        <p key={c.volumeId} className="muted">
+          {ignoredNote(c)}
+        </p>
+      ))}
+      {onOpen && (
+        <button className="button button--go" onClick={onOpen}>
+          📂 Open the card that's in
+        </button>
+      )}
+      <Exits {...exits} />
     </main>
   );
 }
@@ -84,8 +109,8 @@ export function CardPicker({
             className="kid"
             style={{ borderColor: c.owner?.color ?? '#999' }}
             onClick={() => onPick(c)}
-            // A damaged list has a screen of its own, to bring it back.
-            disabled={c.problems.some((p) => p !== 'damaged-list')}
+            // Anything wrong that can be put right has a screen of its own.
+            disabled={kindOf(c) === 'ignore'}
           >
             <span className="kid__avatar">
               {c.owner ? (AVATARS[c.owner.avatar] ?? '🙂') : '💾'}
@@ -102,14 +127,7 @@ export function CardPicker({
           </button>
         ))}
       </div>
-      <div className="row row--center">
-        <button className="button button--ghost" onClick={onLookAround}>
-          Just look around
-        </button>
-      </div>
-      <button className="link" onClick={onGrownUps}>
-        Grown-ups
-      </button>
+      <Exits onLookAround={onLookAround} onGrownUps={onGrownUps} />
     </main>
   );
 }
@@ -158,7 +176,8 @@ export function WhoseCard({
   onClaimed,
   onRestore,
   onCancel,
-}: {
+  ...exits
+}: ExitProps & {
   card: CardView;
   profiles: ProfileView[];
   onClaimed: () => void;
@@ -179,6 +198,7 @@ export function WhoseCard({
         <button className="link" onClick={onCancel}>
           Not now
         </button>
+        <Exits {...exits} />
       </main>
     );
   return (
@@ -209,6 +229,7 @@ export function WhoseCard({
           >
             <span className="kid__avatar">{AVATARS[p.avatar] ?? '🙂'}</span>
             <span className="kid__name">{p.name}</span>
+            {!p.signedIn && <span className="muted">Needs a grown-up</span>}
           </button>
         ))}
       </div>
@@ -220,6 +241,7 @@ export function WhoseCard({
       <button className="link" onClick={onCancel}>
         Not now
       </button>
+      <Exits {...exits} />
     </main>
   );
 }
@@ -277,14 +299,7 @@ export function CardProblemNotice({
         </button>
       )}
       {failed && <p className="warning">That didn't work. Ask a grown-up to help.</p>}
-      <div className="row row--center">
-        <button className="button button--ghost" onClick={onLookAround}>
-          Just look around
-        </button>
-      </div>
-      <button className="link" onClick={onGrownUps}>
-        Grown-ups
-      </button>
+      <Exits onLookAround={onLookAround} onGrownUps={onGrownUps} />
     </main>
   );
 }

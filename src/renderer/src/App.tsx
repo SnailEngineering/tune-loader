@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { AppState, CardView, SourceView, SyncOutcome } from '@shared/ipc';
+import type { AppError, AppState, CardView, SourceView, SyncOutcome } from '@shared/ipc';
 import { api, isAppError, kidMessage, unwrap } from './api';
 import { AddKid } from './screens/AddKid';
 import { Browse } from './screens/Browse';
-import { CardPicker, CardProblemNotice, InsertCard, WhoseCard } from './screens/Cards';
+import { choose, kindOf, newlyInserted } from './cardChoice';
+import { CardPicker, CardProblemNotice, Exits, InsertCard, WhoseCard } from './screens/Cards';
 import { GrownUps } from './screens/GrownUps';
 import { PutCardBack, SyncResult } from './screens/SyncScreen';
 import { PickKid } from './screens/PickKid';
@@ -24,6 +25,23 @@ export function App() {
   /** Kept here: a card that comes and goes takes the card's own screens away with it. */
   const [failing, setFailing] = useState<SyncOutcome | null>(null);
   const cards = useCards();
+  /** Where "Back" from looking around goes. */
+  const [before, setBefore] = useState<Screen>('auto');
+  /** Why a card didn't open. It goes with that view of the card: any change tries again. */
+  const [openError, setOpenError] = useState<{ card: CardView; error: AppError } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  // A card put in while looking around, or after "not now", gets opened.
+  const [seen, setSeen] = useState(cards);
+  if (cards !== seen) {
+    setSeen(cards);
+    const before = seen?.map((c) => c.volumeId);
+    const waiting = screen === 'look-around' || screen === 'not-now';
+    if (cards && before && waiting && newlyInserted(before, cards).length) {
+      setPickedId(null);
+      setScreen('auto');
+    }
+  }
 
   const reload = async (next: Screen = 'auto') => {
     setState(await api.getState());
@@ -50,14 +68,11 @@ export function App() {
     [],
   );
 
-  // Exactly one card that belongs to a kid on this computer: go straight to it.
+  // The one card in question, when it belongs to a kid on this computer: go straight to it.
+  const choice = cards ? choose(cards, pickedId) : null;
+  const chosen = choice?.card;
   const autoCard =
-    cards?.length === 1 &&
-    cards[0]!.cardId &&
-    cards[0]!.localProfileId &&
-    !cards[0]!.problems.length
-      ? cards[0]!
-      : null;
+    chosen && kindOf(chosen) === 'ready' && chosen.cardId && chosen.localProfileId ? chosen : null;
   useEffect(() => {
     if (
       !autoCard ||
@@ -67,15 +82,16 @@ export function App() {
     )
       return;
     let live = true;
-    void api
-      .selectCard(autoCard.volumeId)
-      .then(() => api.getState().then((s) => live && setState(s)));
+    void unwrap(api.selectCard(autoCard.volumeId))
+      .then(() => api.getState())
+      .then((s) => live && setState(s))
+      .catch((err: unknown) => live && setOpenError({ card: autoCard, error: appError(err) }));
     return () => {
       live = false;
     };
-  }, [autoCard, state?.sources.length, state?.activeCardVolumeId, screen]);
+  }, [autoCard, state?.sources.length, state?.activeCardVolumeId, screen, attempt]);
 
-  if (!state || !cards) return <p className="muted panel">Starting…</p>;
+  if (!state || !cards || !choice) return <p className="muted panel">Starting…</p>;
 
   if (failing) return <SyncResult outcome={failing} onDone={() => setFailing(null)} />;
 
@@ -163,26 +179,38 @@ export function App() {
     );
   }
 
+  const shout = (err: unknown) => setToast(kidMessage(appError(err)));
+  const notice = toast && <Toast text={toast} onDone={() => setToast(null)} />;
+  const exits = {
+    onLookAround: () => {
+      setBefore(screen === 'not-now' ? 'not-now' : 'auto');
+      setScreen('look-around');
+    },
+    onGrownUps: () => setScreen('grown-ups'),
+  };
+
   if (screen === 'look-around') {
     return (
-      <PickKid
-        profiles={state.profiles}
-        onGrownUps={() => setScreen('grown-ups')}
-        onPick={async (id) => {
-          await unwrap(api.setActiveProfile(id));
-          await reload('look-around');
-        }}
-      />
+      <>
+        {notice}
+        <PickKid
+          profiles={state.profiles}
+          onGrownUps={exits.onGrownUps}
+          onBack={() => setScreen(before)}
+          onPick={(id) =>
+            void unwrap(api.setActiveProfile(id))
+              .then(() => reload('look-around'))
+              .catch(shout)
+          }
+        />
+      </>
     );
   }
 
-  const insert = (
+  const insert = (onOpen?: () => void) => (
     <>
-      {toast && <Toast text={toast} onDone={() => setToast(null)} />}
-      <InsertCard
-        onLookAround={() => setScreen('look-around')}
-        onGrownUps={() => setScreen('grown-ups')}
-      />
+      {notice}
+      <InsertCard ignored={choice.ignored} onOpen={onOpen} {...exits} />
     </>
   );
 
@@ -195,20 +223,34 @@ export function App() {
     <CardPicker
       cards={cards}
       onPick={async (card) => {
-        if (card.cardId && card.localProfileId) await unwrap(api.selectCard(card.volumeId));
+        if (kindOf(card) === 'ready' && card.cardId && card.localProfileId) {
+          try {
+            await unwrap(api.selectCard(card.volumeId));
+          } catch (err) {
+            setOpenError({ card, error: appError(err) });
+          }
+        }
         setPickedId(card.volumeId);
         await reload('auto');
       }}
-      onLookAround={() => setScreen('look-around')}
-      onGrownUps={() => setScreen('grown-ups')}
+      {...exits}
     />
   );
 
-  if (cards.length === 0 || screen === 'not-now') {
-    return cards.length ? picker : insert;
+  if (screen === 'not-now') {
+    const usable = cards.filter((c) => kindOf(c) !== 'ignore');
+    if (usable.length !== 1 || kindOf(usable[0]!) !== 'closed')
+      return usable.length ? picker : insert();
+    return insert(
+      () =>
+        void unwrap(api.openCard(usable[0]!.volumeId))
+          .then(() => reload('auto'))
+          .catch(shout),
+    );
   }
 
-  const card = cards.length === 1 ? cards[0]! : cards.find((c) => c.volumeId === pickedId);
+  if (choice.show === 'insert') return insert();
+  const card = choice.card;
   if (!card) return picker;
   if (card.problems.length)
     return (
@@ -218,8 +260,7 @@ export function App() {
           await unwrap(api.openCard(card.volumeId));
         }}
         onRestore={() => restore(card)}
-        onLookAround={() => setScreen('look-around')}
-        onGrownUps={() => setScreen('grown-ups')}
+        {...exits}
       />
     );
   if (!card.cardId)
@@ -234,6 +275,7 @@ export function App() {
           setPickedId(null);
           setScreen('not-now');
         }}
+        {...exits}
       />
     );
   if (!card.localProfileId) {
@@ -241,14 +283,45 @@ export function App() {
       <main className="panel panel--center">
         <h1>{card.owner?.name}'s card</h1>
         <p>This kid isn't set up on this computer yet. Ask a grown-up to add them.</p>
-        <button className="link" onClick={() => setScreen('grown-ups')}>
-          Grown-ups
-        </button>
+        <Exits {...exits} />
       </main>
     );
   }
-  return <p className="muted panel">Opening {card.owner?.name}'s card…</p>;
+  if (openError?.card === card) {
+    const signIn = openError.error.code === 'unauthorized';
+    return (
+      <main className="panel panel--center" role="alert">
+        <h1>{card.owner?.name}'s card</h1>
+        {signIn ? (
+          <p>This card opened, but {card.owner?.name} needs to sign in again. Ask a grown-up.</p>
+        ) : (
+          <>
+            <p>{kidMessage(openError.error)}</p>
+            <button
+              className="button button--go"
+              onClick={() => {
+                setOpenError(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </>
+        )}
+        <Exits {...exits} />
+      </main>
+    );
+  }
+  return (
+    <main className="panel panel--center">
+      <p className="muted">Opening {card.owner?.name}'s card…</p>
+      <Exits {...exits} />
+    </main>
+  );
 }
+
+const appError = (err: unknown): AppError =>
+  isAppError(err) ? err : { code: 'internal', message: String(err) };
 
 function Toast({ text, onDone }: { text: string; onDone: () => void }) {
   useEffect(() => {
