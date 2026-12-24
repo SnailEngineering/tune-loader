@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CardContentsView,
   CardSelectionView,
@@ -15,6 +15,7 @@ import type {
   SearchResults,
   Track,
 } from '@shared/library';
+import { searchIndex, searchLibrary } from '@shared/search';
 import { Grid } from '../components/Grid';
 import { Modal } from '../components/Modal';
 import { usePlaces } from '../place';
@@ -345,8 +346,9 @@ function ViewBody({
       readOnly: p.readOnly,
       from: view,
     });
-  // Kept here so Back from an album or artist returns to the same search.
+  // Kept here so Back from a page returns to the same search, with what the server found.
   const [term, setTerm] = useState('');
+  const [asked, setAsked] = useState<Asked | null>(null);
   switch (view.kind) {
     case 'album':
       return (
@@ -421,8 +423,11 @@ function ViewBody({
             <SearchView
               term={term}
               setTerm={setTerm}
+              asked={asked}
+              setAsked={setAsked}
               onOpen={openAlbum}
               onOpenArtist={openArtist}
+              onOpenPlaylist={openPlaylist}
               library={library}
               onLibraryChanged={onLibraryChanged}
             />
@@ -674,55 +679,67 @@ function PlaylistPage({
   );
 }
 
+/** What the server said about a search, or that it couldn't be asked. */
+type Asked = { q: string; results: SearchResults | null };
+
 function SearchView({
   term,
   setTerm,
+  asked,
+  setAsked,
   onOpen,
   onOpenArtist,
+  onOpenPlaylist,
   library,
   onLibraryChanged,
 }: {
   term: string;
   setTerm: (term: string) => void;
+  asked: Asked | null;
+  setAsked: (a: Asked) => void;
   onOpen: (a: AlbumSummary) => void;
   onOpenArtist: (a: ArtistSummary) => void;
+  onOpenPlaylist: (p: PlaylistSummary) => void;
   library: LibraryView;
   onLibraryChanged: () => void;
 }) {
-  const [found, setFound] = useState<{
-    q: string;
-    results: SearchResults | null;
-    error: string | null;
-  }>({
-    q: '',
-    results: null,
-    error: null,
-  });
-  const q = term.trim();
+  // A key press shows first; the results follow, on a slow computer a moment later.
+  const q = useDeferredValue(term.trim());
+  const index = useMemo(() => searchIndex(library), [library]);
+  const here = useMemo(() => searchLibrary(index, q), [index, q]);
 
+  // The server is asked too, for songs and anything saved here doesn't know about.
   useEffect(() => {
     if (!q) return;
     let live = true;
     const t = setTimeout(() => {
-      unwrap(api.search(q))
-        .then((results) => live && setFound({ q, results, error: null }))
-        .catch(
-          (err) =>
-            live &&
-            setFound({ q, results: null, error: isAppError(err) ? kidMessage(err) : String(err) }),
-        );
+      void api.search(q).then((r) => live && setAsked({ q, results: r.ok ? r.value : null }));
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, setAsked]);
 
-  // Only show results for what's typed right now.
-  const results = q && found.q === q ? found.results : null;
-  const error = q && found.q === q ? found.error : null;
-  const empty =
-    results && !results.albums.length && !results.artists.length && !results.tracks.length;
+  // Only what was said about what's typed right now.
+  const answer = q && asked?.q === q ? asked : null;
+  const songs = answer?.results?.tracks ?? [];
+  const extra = <T extends { id: string }>(theirs: T[] = [], ours: T[]) => {
+    const have = new Set(ours.map((o) => o.id));
+    return theirs.filter((t) => !have.has(t.id));
+  };
+  const moreAlbums = extra(answer?.results?.albums, here.albums);
+  const moreArtists = extra(answer?.results?.artists, here.artists);
+  const nothing =
+    answer &&
+    !songs.length &&
+    !moreAlbums.length &&
+    !moreArtists.length &&
+    !here.albums.length &&
+    !here.artists.length &&
+    !here.playlists.length;
+  const books = here.albums.filter(isBook);
+  const music = here.albums.filter((a) => !isBook(a));
 
   return (
     <div>
@@ -735,31 +752,48 @@ function SearchView({
         autoFocus
         aria-label="Search"
       />
-      {error && <p className="error">{error}</p>}
-      {empty && <p className="muted">No music found for "{term}".</p>}
-      {results?.albums.some((a) => !isBook(a)) && (
+      {music.length > 0 && (
         <>
           <h3>Albums</h3>
-          <AlbumGrid albums={results.albums.filter((a) => !isBook(a))} onOpen={onOpen} />
+          <AlbumGrid albums={music} onOpen={onOpen} />
         </>
       )}
-      {results?.albums.some(isBook) && (
+      {books.length > 0 && (
         <>
           <h3>Audiobooks</h3>
-          <AlbumGrid albums={results.albums.filter(isBook)} onOpen={onOpen} />
+          <AlbumGrid albums={books} onOpen={onOpen} />
         </>
       )}
-      {results && results.artists.length > 0 && (
+      {here.artists.length > 0 && (
         <>
           <h3>Artists</h3>
-          <ArtistGrid artists={results.artists} onOpen={onOpenArtist} />
+          <ArtistGrid artists={here.artists} onOpen={onOpenArtist} />
         </>
       )}
-      {results && results.tracks.length > 0 && (
+      {here.playlists.length > 0 && (
+        <>
+          <h3>Playlists</h3>
+          <PlaylistGrid playlists={here.playlists} onOpen={onOpenPlaylist} />
+        </>
+      )}
+      {/* The server's answer comes later, so it goes underneath: nothing above may move. */}
+      {moreAlbums.length > 0 && (
+        <>
+          <h3>More albums</h3>
+          <AlbumGrid albums={moreAlbums} onOpen={onOpen} />
+        </>
+      )}
+      {moreArtists.length > 0 && (
+        <>
+          <h3>More artists</h3>
+          <ArtistGrid artists={moreArtists} onOpen={onOpenArtist} />
+        </>
+      )}
+      {songs.length > 0 && (
         <>
           <h3>Songs</h3>
           <TrackList
-            tracks={results.tracks}
+            tracks={songs}
             extra={(t) => (
               <AddToPlaylist
                 trackIds={[t.id]}
@@ -772,6 +806,19 @@ function SearchView({
             )}
           />
         </>
+      )}
+      {answer && !answer.results && !nothing && (
+        <p className="muted" role="status">
+          Songs can't be searched right now. These are the albums, artists and playlists Tune Loader
+          remembers.
+        </p>
+      )}
+      {nothing && (
+        <p className="muted">
+          {answer.results
+            ? `No music found for "${q}".`
+            : `Nothing found for “${q}” in the music Tune Loader remembers.`}
+        </p>
       )}
     </div>
   );

@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import type { AlbumSummary, SearchResults, Track } from '@shared/library';
 import type { AudioConverter } from '../convert/ffmpeg';
-import { fold } from '../library/fold';
+import { fold } from '@shared/fold';
 import { NetError } from '../net/errors';
 import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { bookParts, parseBookId, toBook, toTracks, type AbsFile, type AbsItem } from './book';

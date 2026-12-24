@@ -1,5 +1,5 @@
 import type { Track } from '@shared/library';
-import { fold } from '../library/fold';
+import { fold } from '@shared/fold';
 import type { PlayerPreset } from './presets';
 import {
   dedupe,

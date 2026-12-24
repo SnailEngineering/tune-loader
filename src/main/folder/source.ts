@@ -13,7 +13,7 @@ import type {
 } from '@shared/library';
 import type { AudioConverter } from '../convert/ffmpeg';
 import type { CoverFinder, ImageEncoder } from '../library/coverFinder';
-import { fold } from '../library/fold';
+import { fold } from '@shared/fold';
 import { NetError } from '../net/errors';
 import { idleBody, IDLE_MS } from '../net/idle';
 import type { AudioRequest, ContentSource } from '../sources/contentSource';

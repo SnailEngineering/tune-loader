@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -94,6 +94,11 @@ test('Back returns to the same tile, also after the library has changed', async 
     await tab(page, 'Playlists');
     await thereAndBack(page, tile(page, '🌙 Bedtime'), '📜 🌙 Bedtime');
 
+    await tab(page, 'Search');
+    await page.getByLabel('Search', { exact: true }).fill('album 1');
+    await thereAndBack(page, tile(page, numbered(115)), numbered(115));
+    await expect(page.getByLabel('Search', { exact: true })).toHaveValue('album 1');
+
     await tab(page, 'Albums');
     const album = tile(page, numbered(80));
     await thereAndBack(page, album, numbered(80), async () => {
@@ -173,3 +178,66 @@ const answer = (app: Awaited<ReturnType<typeof setUp>>['app'], channel: string, 
     },
     [channel, script],
   );
+
+test('search finds what is saved, with typos, and with the music gone', async () => {
+  const { page, app, music, close } = await setUp();
+  try {
+    await tab(page, 'Search');
+    const box = page.getByLabel('Search', { exact: true });
+    await box.fill('dinasaur');
+    await expect(tile(page, 'Dinosaur Stomp')).toBeVisible();
+
+    renameSync(music, `${music}-away`);
+    await box.fill('eclair');
+    await expect(tile(page, 'Éclair')).toBeVisible();
+    await expect(page.locator('.error')).toHaveCount(0);
+
+    await answer(
+      app,
+      'library:search',
+      `return { ok: false, error: { code: 'unreachable', message: 'gone' } };`,
+    );
+    await box.fill('tractor');
+    await expect(page.getByText(/^Songs can't be searched right now/)).toBeVisible();
+    await expect(tile(page, 'The Tractor Song')).toBeVisible();
+    await expect(page.locator('.error')).toHaveCount(0);
+    await box.fill('xyzzy');
+    await expect(
+      page.getByText('Nothing found for “xyzzy” in the music Tune Loader remembers.'),
+    ).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test('what the server answers late goes underneath', async () => {
+  const { page, app, close } = await setUp();
+  try {
+    await tab(page, 'Search');
+    const extra = {
+      source: 'folder',
+      serverId: 's',
+      id: 'late-1',
+      name: 'Only On The Server',
+      sortName: 'only on the server',
+      albumArtist: 'Friends',
+      albumArtistIds: [],
+    };
+    await answer(
+      app,
+      'library:search',
+      `return new Promise((done) => setTimeout(() => done({ ok: true, value: {
+        albums: [${JSON.stringify(extra)}], artists: [], tracks: [] } }), 1500));`,
+    );
+    await page.getByLabel('Search', { exact: true }).fill('friends');
+    const artist = tile(page, 'Friends');
+    await expect(artist).toBeVisible();
+    await expect(tile(page, 'Only On The Server')).toHaveCount(0);
+    const before = await top(artist);
+    await expect(tile(page, 'Only On The Server')).toBeVisible();
+    expect(await top(artist)).toBe(before);
+    await expect(heading(page, 'More albums')).toBeVisible();
+  } finally {
+    await close();
+  }
+});
