@@ -26,6 +26,7 @@ export interface HandlerDeps {
     | 'accountChoices'
     | 'addKid'
     | 'removeKid'
+    | 'editKid'
     | 'setTheme'
     | 'setKidBooks'
     | 'signInKid'
@@ -92,6 +93,13 @@ const SignInKid = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('plex'), pin: PlexPin }),
 ]);
+const Folders = z.array(z.string().min(1).max(500)).max(500);
+const EditKid = z.object({
+  name: z.string().max(40),
+  avatar: z.string().min(1).max(40),
+  color: z.string().max(10),
+  folders: Folders.optional(),
+});
 const NewKid = z.object({
   name: z.string().max(40),
   avatar: z.string().min(1).max(40),
@@ -112,7 +120,7 @@ const NewKid = z.object({
     z.object({
       kind: z.literal('folder'),
       sourceId: Id,
-      folders: z.array(z.string().min(1).max(500)).max(500),
+      folders: Folders,
     }),
     BooksAccount.extend({ kind: z.literal('audiobookshelf') }),
   ]),
@@ -173,6 +181,8 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     pollPlexSignIn: () => asResult(() => s.pollPlexSignIn()),
     accountChoices: (id) => validated(Id, id, (v) => s.accountChoices(v)),
     addKid: (input) => validated(NewKid, input, (v) => s.addKid(v)),
+    editKid: (id, changes) =>
+      validated(z.tuple([Id, EditKid]), [id, changes], ([p, c]) => s.editKid(p, c)),
     removeKid: (id) => validated(Id, id, (v) => s.removeKid(v)),
     setTheme: (theme) => validated(Theme, theme, (v) => s.setTheme(v)),
     setKidBooks: (id, account) =>

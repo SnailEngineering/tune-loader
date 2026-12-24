@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
-import { ignoredNote, kindOf } from '../cardChoice';
+import { ignoredNote, kindOf, ownerOf } from '../cardChoice';
 
 export const PROBLEM_TEXT: Record<CardProblem, string> = {
   'unsupported-fs':
@@ -79,8 +79,8 @@ export function InsertCard({
 }
 
 /** What the picker calls a card. */
-export function cardName(c: CardView): string {
-  const name = c.owner?.name ?? c.restorable?.name;
+export function cardName(c: CardView, kids: ProfileView[] = []): string {
+  const name = ownerOf(c, kids)?.name ?? c.restorable?.name;
   if (name) return `${name}'s card`;
   return c.problems.includes('damaged-list') || c.problems.includes('newer-list')
     ? 'A card'
@@ -90,11 +90,13 @@ export function cardName(c: CardView): string {
 /** Several cards (or cards with problems): one big tile each. */
 export function CardPicker({
   cards,
+  profiles,
   onPick,
   onLookAround,
   onGrownUps,
 }: {
   cards: CardView[];
+  profiles: ProfileView[];
   onPick: (card: CardView) => void;
   onLookAround: () => void;
   onGrownUps: () => void;
@@ -107,15 +109,15 @@ export function CardPicker({
           <button
             key={c.volumeId}
             className="kid"
-            style={{ borderColor: c.owner?.color ?? '#999' }}
+            style={{ borderColor: ownerOf(c, profiles)?.color ?? '#999' }}
             onClick={() => onPick(c)}
             // Anything wrong that can be put right has a screen of its own.
             disabled={kindOf(c) === 'ignore'}
           >
             <span className="kid__avatar">
-              {c.owner ? (AVATARS[c.owner.avatar] ?? '🙂') : '💾'}
+              {c.owner ? (AVATARS[ownerOf(c, profiles)!.avatar] ?? '🙂') : '💾'}
             </span>
-            <span className="kid__name">{cardName(c)}</span>
+            <span className="kid__name">{cardName(c, profiles)}</span>
             <span className="muted">
               {c.label} · {gigabytes(c.sizeBytes)}
             </span>

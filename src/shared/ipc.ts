@@ -107,6 +107,8 @@ export interface ProfileView {
   /** Their user name on the source, or the folders they can see. */
   accountName?: string;
   signedIn: boolean;
+  /** The folders a folder kid may see; empty = all of them. */
+  folders?: string[];
   /** The server has stopped accepting their sign-in. They can still look around. */
   expired?: boolean;
   /** Audiobooks on top of their music. */
@@ -173,6 +175,15 @@ export interface CardView {
   restorable: { name: string; avatar: string; color: string; songs: number } | null;
 }
 
+/** What a grown-up can change about a kid. Their account stays. */
+export interface EditKidInput {
+  name: string;
+  avatar: string;
+  color: string;
+  /** Folder kids only; empty = all the music. */
+  folders?: string[];
+}
+
 /** Which account is the kid's own is already known: only what proves it is asked for. */
 export type SignInKidInput =
   { kind: 'jellyfin'; userName: string; password: string } | { kind: 'plex'; pin?: string };
@@ -234,6 +245,7 @@ export interface TuneLoaderApi {
   accountChoices(sourceId: string): Promise<Result<AccountChoices>>;
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
+  editKid(profileId: string, changes: EditKidInput): Promise<Result<ProfileView>>;
   setTheme(theme: Theme): Promise<Result<null>>;
   /** A new sign-in for the same account, when the server stopped accepting the old one. */
   signInKid(
@@ -435,6 +447,7 @@ export const IpcChannels = {
   accountChoices: 'setup:account-choices',
   addKid: 'setup:add-kid',
   removeKid: 'setup:remove-kid',
+  editKid: 'setup:edit-kid',
   setTheme: 'setup:theme',
   setKidBooks: 'setup:kid-books',
   signInKid: 'setup:sign-in-kid',

@@ -3,6 +3,7 @@ import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } fro
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { Confirm } from '../components/Confirm';
 import { CardTools } from './CardTools';
+import { EditKid } from './EditKid';
 import { Help } from './Help';
 import { KidBooks } from './KidBooks';
 import { KidSignIn } from './KidSignIn';
@@ -36,12 +37,26 @@ export function GrownUps({
   useEffect(() => void api.updateStatus().then(setUpdate), []);
   const [error, setError] = useState<string | null>(null);
   const [kidError, setKidError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const describe = (p: AppState['profiles'][number]) => {
     const source = state.sources.find((s) => s.id === p.sourceId);
     if (!source) return 'not signed in';
     const trouble = p.expired ? ' needs to sign in again' : p.signedIn ? '' : ' (not signed in)';
     return `${source.name}: ${p.accountName ?? 'all the music'}${trouble}`;
   };
+  const kid = state.profiles.find((p) => p.id === editing);
+  if (kid)
+    return (
+      <EditKid
+        kid={kid}
+        sources={state.sources}
+        onSaved={() => {
+          setEditing(null);
+          onChanged();
+        }}
+        onCancel={() => setEditing(null)}
+      />
+    );
   return (
     <main className="panel">
       <h1>Grown-ups</h1>
@@ -73,6 +88,9 @@ export function GrownUps({
             <span>
               {p.name} <span className="muted">{describe(p)}</span>
             </span>
+            <button className="button button--ghost button--small" onClick={() => setEditing(p.id)}>
+              Change
+            </button>
             <Confirm
               label="Remove"
               question={`Remove ${p.name}? The music on ${p.name}'s cards stays. To change those cards again, add ${p.name} back with the same account.`}

@@ -3,7 +3,7 @@ import type { AppError, AppState, CardView, SourceView, SyncOutcome } from '@sha
 import { api, isAppError, kidMessage, unwrap } from './api';
 import { AddKid } from './screens/AddKid';
 import { Browse } from './screens/Browse';
-import { choose, kindOf, newlyInserted } from './cardChoice';
+import { choose, kindOf, newlyInserted, ownerOf } from './cardChoice';
 import { CardPicker, CardProblemNotice, Exits, InsertCard, WhoseCard } from './screens/Cards';
 import { GrownUps } from './screens/GrownUps';
 import { PutCardBack, SyncResult } from './screens/SyncScreen';
@@ -112,6 +112,7 @@ export function App() {
       <GrownUpsGate onCancel={() => setScreen('auto')}>
         <AddKid
           sources={state.sources}
+          kids={state.profiles}
           onDone={() => reload()}
           onCancel={state.profiles.length ? () => setScreen('grown-ups') : undefined}
         />
@@ -222,6 +223,7 @@ export function App() {
   const picker = (
     <CardPicker
       cards={cards}
+      profiles={state.profiles}
       onPick={async (card) => {
         if (kindOf(card) === 'ready' && card.cardId && card.localProfileId) {
           try {
@@ -287,13 +289,14 @@ export function App() {
       </main>
     );
   }
+  const ownerName = ownerOf(card, state.profiles)?.name;
   if (openError?.card === card) {
     const signIn = openError.error.code === 'unauthorized';
     return (
       <main className="panel panel--center" role="alert">
-        <h1>{card.owner?.name}'s card</h1>
+        <h1>{ownerName}'s card</h1>
         {signIn ? (
-          <p>This card opened, but {card.owner?.name} needs to sign in again. Ask a grown-up.</p>
+          <p>This card opened, but {ownerName} needs to sign in again. Ask a grown-up.</p>
         ) : (
           <>
             <p>{kidMessage(openError.error)}</p>
@@ -314,7 +317,7 @@ export function App() {
   }
   return (
     <main className="panel panel--center">
-      <p className="muted">Opening {card.owner?.name}'s card…</p>
+      <p className="muted">Opening {ownerName}'s card…</p>
       <Exits {...exits} />
     </main>
   );

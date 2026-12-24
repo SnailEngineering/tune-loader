@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardProblem, CardView } from '@shared/ipc';
-import { choose, ignoredNote, kindOf, newlyInserted } from './cardChoice';
+import { choose, firstUnused, ignoredNote, kindOf, newlyInserted, ownerOf } from './cardChoice';
 
 const card = (volumeId: string, ...problems: CardProblem[]) =>
   ({ volumeId, label: volumeId.toUpperCase(), problems }) as CardView;
@@ -67,5 +67,26 @@ describe('newlyInserted', () => {
     ['a backup drive', [], [big, music], []],
   ])('%s', (_l, before, cards, ids) => {
     expect(newlyInserted(before, cards).map((c) => c.volumeId)).toEqual(ids);
+  });
+});
+
+describe('how a kid and their card look', () => {
+  const kid = { id: 'p1', name: 'Bea', avatar: 'owl', color: '#00A86B', signedIn: true };
+  const owner = { profileId: 'p0', name: 'Ava', avatar: 'fox', color: '#FF7A00' };
+
+  it('gives a new kid the first picture nobody has, then starts again', () => {
+    expect(firstUnused(['fox', 'cat', 'owl'], ['fox', 'owl'])).toBe('cat');
+    expect(firstUnused(['fox', 'cat'], ['cat', 'fox'])).toBe('fox');
+  });
+
+  it("shows a card under this computer's name for its kid", () => {
+    const card = { owner, localProfileId: 'p1' } as CardView;
+    expect(ownerOf(card, [kid])).toEqual({
+      ...owner,
+      name: 'Bea',
+      avatar: 'owl',
+      color: kid.color,
+    });
+    expect(ownerOf({ owner } as CardView, [kid])).toEqual(owner);
   });
 });

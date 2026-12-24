@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncEvent } from '@shared/ipc';
+import type { CardManifest } from '@shared/schemas/manifest';
 import { song } from '../../../test/unit-helpers';
 import { CardStore } from '../cards/cardStore';
 import { FfmpegConverter } from '../convert/ffmpeg';
@@ -129,7 +130,7 @@ async function make() {
       const account = s.profiles[0]!.account!;
       s.profiles[0]!.account = { ...account, sourceId };
     });
-  return { services, album, load, picks, check, putAlbum, forget, moveKid, source };
+  return { services, watcher, album, load, picks, check, putAlbum, forget, moveKid, source };
 }
 
 describe('checking picks against their source', () => {
@@ -234,5 +235,59 @@ describe('removing a kid', () => {
       account: { kind: 'folder', sourceId: m.source.id, folders: [] },
     });
     expect(m.services.cards()[0]!.localProfileId).toBe(again.profile.id);
+  });
+});
+
+describe('editing a kid', () => {
+  const changes = { name: 'Bea', avatar: 'owl', color: '#00A86B' };
+  const owner = () =>
+    (JSON.parse(readFileSync(join(card, '.offline-syncer/manifest.json'), 'utf8')) as CardManifest)
+      .owner;
+
+  it('keeps their ID, account and playlists, and renames them on their card', async () => {
+    const m = await make();
+    const [kid] = m.services.state().profiles;
+    await m.services.setActiveProfile(kid!.id);
+    const made = await m.services.editPlaylist({ op: 'create', name: 'Mine', trackIds: [] });
+    const before = owner();
+    expect(await m.services.editKid(kid!.id, changes)).toMatchObject({ id: kid!.id, ...changes });
+    expect(owner()).toEqual({ ...before, ...changes });
+    expect(owner().account!.userId).toBe('ava');
+    await m.services.setActiveProfile(kid!.id);
+    expect((await m.services.refreshLibrary()).playlists.map((p) => p.id)).toContain(
+      made.playlistId,
+    );
+  });
+
+  it('leaves a card that another computer wrote its own ID on alone', async () => {
+    const m = await make();
+    const [kid] = m.services.state().profiles;
+    // Recognised by the account, but the profile ID on the card is not ours.
+    const file = join(card, '.offline-syncer/manifest.json');
+    const other = JSON.parse(readFileSync(file, 'utf8')) as CardManifest;
+    other.owner = { ...other.owner, profileId: 'p-elsewhere' };
+    for (const f of [file, `${file}.bak`]) writeFileSync(f, JSON.stringify(other));
+    await m.watcher.pollAfresh();
+    expect(m.services.cards()[0]!.localProfileId).toBe(kid!.id);
+    const bytes = readFileSync(file, 'utf8');
+    await m.services.editKid(kid!.id, changes);
+    await m.services.selectCard(m.services.cards()[0]!.volumeId);
+    expect(readFileSync(file, 'utf8')).toBe(bytes);
+  });
+
+  it('forgets what the old folders showed, and asks for the PIN', async () => {
+    mkdirSync(join(base, 'music', 'Other'), { recursive: true });
+    const m = await make();
+    const [kid] = m.services.state().profiles;
+    await m.services.setActiveProfile(kid!.id);
+    const session = m.services.session(kid!.id);
+    await m.services.editKid(kid!.id, { ...changes, folders: [] });
+    expect(m.services.session(kid!.id)).toBe(session);
+    const edited = await m.services.editKid(kid!.id, { ...changes, folders: ['Other'] });
+    expect(edited.folders).toEqual(['Other']);
+    expect(m.services.session(kid!.id)).not.toBe(session);
+    await expect(
+      m.services.editKid(kid!.id, { ...changes, folders: ['Nope'] }),
+    ).rejects.toMatchObject({ appError: { code: 'invalid-input' } });
   });
 });

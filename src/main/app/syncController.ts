@@ -349,6 +349,24 @@ export class SyncController {
     });
   }
 
+  /** Update how the card shows its owner, if it still has the same one. */
+  showOwner(
+    card: CardView,
+    look: Pick<CardManifest['owner'], 'profileId' | 'name' | 'avatar' | 'color'>,
+    guard?: () => Promise<void>,
+  ): Promise<void> {
+    return this.edit(card, async () => {
+      await guard?.();
+      const manifest = await this.manifest(card);
+      if (manifest.cardId !== card.cardId) throw new CardSwappedError();
+      if (manifest.owner.profileId !== look.profileId) return;
+      await this.deps.cards.save(card.mountPoint, {
+        ...manifest,
+        owner: { ...manifest.owner, ...look },
+      });
+    });
+  }
+
   private otherView(scan: OtherScan, manifest: CardManifest): OtherStuffView[] {
     const removing = new Set(manifest.removeOther ?? []);
     return scan.items.map((i) => ({ ...i, removing: removing.has(i.path) }));

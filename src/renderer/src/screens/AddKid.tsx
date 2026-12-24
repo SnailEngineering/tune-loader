@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { AccountChoices, AccountWarning, NewKidInput, SourceView } from '@shared/ipc';
+import type {
+  AccountChoices,
+  AccountWarning,
+  NewKidInput,
+  ProfileView,
+  SourceView,
+} from '@shared/ipc';
+import { firstUnused } from '../cardChoice';
 import { AVATARS, COLORS, SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 
 export const WARNING_TEXT: Record<AccountWarning['code'], string> = {
@@ -12,12 +19,69 @@ export const WARNING_TEXT: Record<AccountWarning['code'], string> = {
     "This computer has no ffmpeg. MP3s will load, but FLAC and other songs can't be converted until you install it.",
 };
 
+type Look = { name: string; avatar: string; color: string };
+
+/** A kid's name, picture and color: the same fields when adding one and when changing one. */
+export function KidLook({ look, onChange }: { look: Look; onChange: (look: Look) => void }) {
+  return (
+    <>
+      <label>
+        Kid's name
+        <input
+          name="kid-name"
+          value={look.name}
+          onChange={(e) => onChange({ ...look, name: e.target.value })}
+          maxLength={40}
+          required
+          autoFocus
+        />
+      </label>
+      <fieldset>
+        <legend>Picture</legend>
+        <div className="choices">
+          {Object.entries(AVATARS).map(([key, emoji]) => (
+            <button
+              type="button"
+              key={key}
+              className={`choice ${look.avatar === key ? 'choice--on' : ''}`}
+              aria-pressed={look.avatar === key}
+              aria-label={key}
+              onClick={() => onChange({ ...look, avatar: key })}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Color</legend>
+        <div className="choices">
+          {COLORS.map((c) => (
+            <button
+              type="button"
+              key={c}
+              className={`choice choice--color ${look.color === c ? 'choice--on' : ''}`}
+              style={{ background: c }}
+              aria-pressed={look.color === c}
+              aria-label={`color ${c}`}
+              onClick={() => onChange({ ...look, color: c })}
+            />
+          ))}
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
 export function AddKid({
   sources,
+  kids,
   onDone,
   onCancel,
 }: {
   sources: SourceView[];
+  /** The kids there are, so a new one gets a picture and color of their own. */
+  kids: ProfileView[];
   onDone: () => void;
   onCancel?: () => void;
 }) {
@@ -27,8 +91,18 @@ export function AddKid({
   const source = sources.find((s) => s.id === sourceId) ?? first;
   const [account, setAccount] = useState<NewKidInput['account'] | null>(null);
   const [name, setName] = useState('');
-  const [avatar, setAvatar] = useState('fox');
-  const [color, setColor] = useState(COLORS[0]!);
+  const [avatar, setAvatar] = useState(() =>
+    firstUnused(
+      Object.keys(AVATARS),
+      kids.map((k) => k.avatar),
+    ),
+  );
+  const [color, setColor] = useState(() =>
+    firstUnused(
+      COLORS,
+      kids.map((k) => k.color),
+    ),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<AccountWarning[]>([]);
@@ -74,50 +148,14 @@ export function AddKid({
     <main className="panel">
       <h1>Add a kid</h1>
       <form onSubmit={submit} className="form">
-        <label>
-          Kid's name
-          <input
-            name="kid-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={40}
-            required
-            autoFocus
-          />
-        </label>
-        <fieldset>
-          <legend>Picture</legend>
-          <div className="choices">
-            {Object.entries(AVATARS).map(([key, emoji]) => (
-              <button
-                type="button"
-                key={key}
-                className={`choice ${avatar === key ? 'choice--on' : ''}`}
-                aria-pressed={avatar === key}
-                aria-label={key}
-                onClick={() => setAvatar(key)}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Color</legend>
-          <div className="choices">
-            {COLORS.map((c) => (
-              <button
-                type="button"
-                key={c}
-                className={`choice choice--color ${color === c ? 'choice--on' : ''}`}
-                style={{ background: c }}
-                aria-pressed={color === c}
-                aria-label={`color ${c}`}
-                onClick={() => setColor(c)}
-              />
-            ))}
-          </div>
-        </fieldset>
+        <KidLook
+          look={{ name, avatar, color }}
+          onChange={(look) => {
+            setName(look.name);
+            setAvatar(look.avatar);
+            setColor(look.color);
+          }}
+        />
         {sources.length > 1 && (
           <label>
             Music from
@@ -311,9 +349,14 @@ function PlexFields({
   );
 }
 
-function FolderFields({ folders, source, onChange }: FieldsProps & { folders: string[] }) {
-  const [all, setAll] = useState(true);
-  const [picked, setPicked] = useState<string[]>([]);
+export function FolderFields({
+  folders,
+  source,
+  onChange,
+  initial = [],
+}: FieldsProps & { folders: string[]; initial?: string[] }) {
+  const [all, setAll] = useState(!initial.length);
+  const [picked, setPicked] = useState(initial);
   const update = (everything: boolean, list: string[]) => {
     setAll(everything);
     setPicked(list);

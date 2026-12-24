@@ -1,4 +1,4 @@
-import type { CardView } from '@shared/ipc';
+import type { CardView, ProfileView } from '@shared/ipc';
 
 /** Which of the drives that are in gets the screen. */
 
@@ -45,4 +45,16 @@ export function ignoredNote({ label, problems }: CardView): string {
     ? 'your music library is on it'
     : 'this drive is too big';
   return `${label || 'A drive'} can't be a music card: ${why}.`;
+}
+
+/** The first choice no kid has taken yet; the first of all once they all are. */
+export function firstUnused(choices: string[], used: string[]): string {
+  return choices.find((c) => !used.includes(c)) ?? choices[0]!;
+}
+
+/** Who a card belongs to, as this computer knows them when it does. */
+export function ownerOf(card: CardView, kids: ProfileView[]): CardView['owner'] {
+  const local = kids.find((k) => k.id === card.localProfileId);
+  if (!local || !card.owner) return card.owner;
+  return { ...card.owner, name: local.name, avatar: local.avatar, color: local.color };
 }

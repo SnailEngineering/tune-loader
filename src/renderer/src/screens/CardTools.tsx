@@ -40,7 +40,7 @@ function CardRow({ card, profiles }: { card: CardView; profiles: ProfileView[] }
   return (
     <li className="row">
       <span>
-        {cardName(card)} <span className="muted">{card.label}</span>
+        {cardName(card, profiles)} <span className="muted">{card.label}</span>
       </span>
       {card.problems.map((p) => (
         <span key={p} className="muted">

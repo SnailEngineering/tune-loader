@@ -11,6 +11,7 @@ import type {
   CardProblem,
   CardView,
   ConnectSourceInput,
+  EditKidInput,
   OtherStuffView,
   ParentStatusView,
   PlaylistEdit,
@@ -274,6 +275,7 @@ export class AppServices {
       accountName:
         account?.kind === 'folder' ? account.folders.join(', ') || undefined : account?.userName,
       signedIn: this.signedIn(p),
+      folders: account?.kind === 'folder' ? account.folders : undefined,
       expired: this.expired.has(p.id) || undefined,
       books: p.books && {
         sourceId: p.books.sourceId,
@@ -675,6 +677,60 @@ export class AppServices {
     return null;
   }
 
+  /** Change how a kid looks here, or which folders they see. Their account stays theirs. */
+  async editKid(profileId: string, input: EditKidInput): Promise<ProfileView> {
+    this.grownUp();
+    const name = input.name.trim();
+    if (!name || name.length > 40) fail('invalid-input', 'Name must be 1 to 40 characters');
+    if (!HexColor.safeParse(input.color).success) fail('invalid-input', 'Pick a color');
+    const kid = this.deps.settings.get().profiles.find((p) => p.id === profileId);
+    if (!kid) fail('no-profile', 'Unknown profile');
+    let { account } = kid;
+    let foldersChanged = false;
+    if (input.folders) {
+      if (account?.kind !== 'folder') fail('invalid-input', 'Only folder kids choose folders');
+      const held = account.folders;
+      const config = this.sourceConfig(account.sourceId) as SourceOf<'folder'>;
+      // One they have already may be missing just now.
+      const known = await this.folderIndex(config).topFolders();
+      if (input.folders.some((f) => !known.includes(f) && !held.includes(f)))
+        fail('invalid-input', 'One of those folders is not there any more');
+      foldersChanged =
+        JSON.stringify([...held].sort()) !== JSON.stringify(input.folders.toSorted());
+      // The name they were added with stays as their ID: playlists and cards go by it.
+      account = { ...account, folders: input.folders };
+    }
+    await this.deps.settings.update((s) => {
+      s.profiles = s.profiles.map((p) =>
+        p.id === profileId ? { ...p, name, avatar: input.avatar, color: input.color, account } : p,
+      );
+    });
+    if (foldersChanged) this.sessions.delete(profileId);
+    for (const card of this.cards()) if (!card.problems.length) await this.showOwner(card);
+    return this.profileView(profileId)!;
+  }
+
+  /**
+   * A card says who it belongs to, for the screen: keep that as this computer has the kid. Only
+   * under our own profile ID: two computers writing each other's would never stop, and the first
+   * could lose track of the card.
+   */
+  private async showOwner(card: CardView): Promise<void> {
+    const { owner, volumeId } = card;
+    const kid = this.deps.settings.get().profiles.find((p) => p.id === owner?.profileId);
+    if (!owner || !kid || !this.deps.sync) return;
+    const { name, avatar, color } = kid;
+    if (owner.name === name && owner.avatar === avatar && owner.color === color) return;
+    try {
+      const look = { profileId: kid.id, name, avatar, color };
+      await this.deps.sync.showOwner(card, look, this.guard(volumeId));
+      await this.deps.devices?.watcher.pollAfresh();
+    } catch (err) {
+      // Loading, pulled out or full: the next time it is opened will do.
+      this.deps.log?.('info', `Card owner not updated: ${String(err)}`);
+    }
+  }
+
   async removeKid(profileId: string): Promise<null> {
     this.grownUp();
     if (this.deps.sync?.status().running) fail('card-busy', 'Still loading music onto a card');
@@ -801,6 +857,7 @@ export class AppServices {
     if (waiting && waiting !== card.cardId) this.deps.sync?.forgetLost();
     this.activeProfileId = card.localProfileId;
     this.activeCardVolumeId = volumeId;
+    await this.showOwner(card);
     return null;
   }
 
