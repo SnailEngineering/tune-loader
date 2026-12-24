@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextIndex } from './grid';
+import { letterOf, nextIndex } from './grid';
 
 describe('nextIndex', () => {
   // Three columns, seven tiles: the last row holds one.
@@ -28,5 +28,23 @@ describe('nextIndex', () => {
     expect(at('Tab', 0)).toBeNull();
     expect(at('Enter', 0)).toBeNull();
     expect(at(' ', 0)).toBeNull();
+  });
+});
+
+describe('letterOf', () => {
+  it('goes by the sort name', () => {
+    expect(letterOf('Éa')).toBe('E');
+    expect(letterOf('beatles')).toBe('B'); // "The Beatles"
+    expect(letterOf('Zebra')).toBe('Z');
+  });
+
+  it('skips what is not a letter or number at the start', () => {
+    expect(letterOf("'round midnight")).toBe('R');
+    expect(letterOf('(a) quiet one')).toBe('A');
+  });
+
+  it('puts numbers, other alphabets and nothing under #', () => {
+    for (const name of ['2Pac', '0000000002pac', 'Песни', 'こども', 'Øya', '🌙', ''])
+      expect(letterOf(name)).toBe('#');
   });
 });

@@ -17,6 +17,7 @@ import type {
 } from '@shared/library';
 import { searchIndex, searchLibrary } from '@shared/search';
 import { Grid } from '../components/Grid';
+import { JumpToLetter } from '../components/JumpToLetter';
 import { Modal } from '../components/Modal';
 import { usePlaces } from '../place';
 import { kidStyle } from '../colors';
@@ -388,9 +389,15 @@ function ViewBody({
     case 'tab':
       switch (view.tab) {
         case 'albums':
-          return <AlbumGrid albums={library.albums.filter((a) => !isBook(a))} onOpen={openAlbum} />;
-        case 'books':
-          return <AlbumGrid albums={library.albums.filter(isBook)} onOpen={openAlbum} />;
+        case 'books': {
+          const albums = library.albums.filter((a) => isBook(a) === (view.tab === 'books'));
+          return (
+            <>
+              <LongList kind="album" items={albums} />
+              <AlbumGrid albums={albums} onOpen={openAlbum} />
+            </>
+          );
+        }
         case 'new':
           return (
             <AlbumGrid
@@ -401,7 +408,12 @@ function ViewBody({
             />
           );
         case 'artists':
-          return <ArtistGrid artists={library.artists} onOpen={openArtist} />;
+          return (
+            <>
+              <LongList kind="artist" items={library.artists} />
+              <ArtistGrid artists={library.artists} onOpen={openArtist} />
+            </>
+          );
         case 'playlists':
           return (
             <PlaylistsTab
@@ -522,6 +534,18 @@ function PlaylistGrid({
       ))}
     </Grid>
   );
+}
+
+/** A way to jump about, for a list too long to scroll through. */
+function LongList({
+  kind,
+  items,
+}: {
+  kind: 'album' | 'artist';
+  items: { id: string; sortName: string }[];
+}) {
+  if (items.length <= 100) return null;
+  return <JumpToLetter items={items.map((i) => ({ ...i, key: `${kind}:${i.id}` }))} />;
 }
 
 /** A page's heading: where its reader starts. */

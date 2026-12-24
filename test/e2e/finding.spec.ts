@@ -169,6 +169,39 @@ test('the keyboard walks the tiles, and Escape does one thing at a time', async 
   }
 });
 
+test('a long list can be jumped through by letter', async () => {
+  const { page, close } = await setUp();
+  try {
+    await press(page, 'A–Z');
+    const dialog = page.getByRole('dialog', { name: 'Jump to a letter' });
+    await expect(dialog.getByRole('button', { name: 'Q', exact: true })).toBeDisabled();
+    for (const button of await dialog.locator('.letter').all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(64);
+      expect(box.y + box.height).toBeLessThanOrEqual(600);
+    }
+    await dialog.getByRole('button', { name: 'T', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const tractor = tile(page, 'The Tractor Song');
+    await expect(tractor).toBeFocused();
+    // Seen as well as focused, although a mouse did the pressing.
+    await expect(tractor).toHaveCSS('outline-style', 'solid');
+    await inSight(page, tractor);
+
+    await press(page, 'A–Z');
+    await dialog.getByRole('button', { name: '#', exact: true }).click();
+    await inSight(page, tile(page, '2 Little Ducks'));
+
+    // Short lists and New! have no button.
+    await tab(page, 'New!');
+    await expect(page.getByRole('button', { name: 'A–Z' })).toHaveCount(0);
+    await tab(page, 'Artists');
+    await expect(page.getByRole('button', { name: 'A–Z' })).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
 /** Stand in for what the app's main side answers on a channel. */
 const answer = (app: Awaited<ReturnType<typeof setUp>>['app'], channel: string, script: string) =>
   app.evaluate(

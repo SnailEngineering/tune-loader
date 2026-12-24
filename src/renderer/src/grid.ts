@@ -1,3 +1,5 @@
+import { fold } from '@shared/fold';
+
 /**
  * Where an arrow, Home or End takes the focus in a grid of `count` tiles; null for other keys.
  */
@@ -26,4 +28,14 @@ export function nextIndex(
     default:
       return null;
   }
+}
+
+export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
+
+/** The letter a name is filed under; "#" for numbers and other alphabets. */
+export function letterOf(sortName: string): string {
+  const first = fold(sortName)
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .charAt(0);
+  return /[a-z]/.test(first) ? first.toUpperCase() : '#';
 }
