@@ -106,12 +106,29 @@ export async function setUpKids(page: Page, creds: DevCreds): Promise<void> {
   }
 }
 
-/** A way to a server that can be cut: `down` drops every request. */
+/**
+ * A way to a server that can be cut: `down` drops every request. `revoke` turns every sign-in
+ * made so far into an expired one.
+ */
 export async function proxy(target: string) {
   const to = new URL(target);
-  const state = { url: '', down: false, close: () => {} };
+  const tokens = new Set<string>();
+  const revoked = new Set<string>();
+  const state = {
+    url: '',
+    down: false,
+    /** Every sign-in token that has come through. */
+    tokens,
+    revoke: () => tokens.forEach((t) => revoked.add(t)),
+    close: () => {},
+  };
   const server = createServer((req, res) => {
     if (state.down) return void req.socket.destroy();
+    const token = /Token="([^"]+)"/.exec(req.headers.authorization ?? '')?.[1];
+    if (token) {
+      tokens.add(token);
+      if (revoked.has(token)) return void res.writeHead(401).end();
+    }
     const up = request(
       {
         host: to.hostname,

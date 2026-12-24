@@ -39,7 +39,7 @@ Findings from a full review of the app, and where each one stands.
 
 | ID  | Finding                                                      | Status |
 | --- | ------------------------------------------------------------ | ------ |
-| R11 | No way to sign a Jellyfin or Plex kid in again               | to do  |
+| R11 | No way to sign a Jellyfin or Plex kid in again               | done   |
 | R14 | Remove buttons acted without asking                          | to do  |
 | R18 | Misleading error for an address without `http://`            | to do  |
 | R21 | No way to change whose card it is                            | to do  |
@@ -80,6 +80,9 @@ Findings from a full review of the app, and where each one stands.
 - **R29: the card's list is rewritten twice per song.** Test on a real card with about 3,000 songs:
   time loading 20 songs, and compare with an almost empty card. If it matters, write a small journal
   file per song and the full list per album, keeping recovery after a pulled card as good as today.
+- **R11: signing a Plex kid in again has only been tried against a stand-in.** It needs a real try
+  with plex.tv: a kid with a Home PIN and one without, and once after the grown-up's own Plex
+  sign-in has run out.
 
 ## Needs the owner
 

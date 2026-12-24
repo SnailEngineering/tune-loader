@@ -28,6 +28,7 @@ export interface HandlerDeps {
     | 'removeKid'
     | 'setTheme'
     | 'setKidBooks'
+    | 'signInKid'
     | 'setActiveProfile'
     | 'parentStatus'
     | 'unlockParent'
@@ -78,6 +79,18 @@ const BooksAccount = z.object({
   userName: z.string().min(1).max(200),
   password: z.string().max(500),
 });
+const PlexPin = z
+  .string()
+  .regex(/^\d{4}$/)
+  .optional();
+const SignInKid = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('jellyfin'),
+    userName: z.string().min(1).max(200),
+    password: z.string().max(500),
+  }),
+  z.object({ kind: z.literal('plex'), pin: PlexPin }),
+]);
 const NewKid = z.object({
   name: z.string().max(40),
   avatar: z.string().min(1).max(40),
@@ -93,10 +106,7 @@ const NewKid = z.object({
       kind: z.literal('plex'),
       sourceId: Id,
       userId: Id,
-      pin: z
-        .string()
-        .regex(/^\d{4}$/)
-        .optional(),
+      pin: PlexPin,
     }),
     z.object({
       kind: z.literal('folder'),
@@ -168,6 +178,8 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       validated(z.tuple([Id, BooksAccount.nullable()]), [id, account], ([p, a]) =>
         s.setKidBooks(p, a),
       ),
+    signInKid: (id, account) =>
+      validated(z.tuple([Id, SignInKid]), [id, account], ([p, a]) => s.signInKid(p, a)),
     setActiveProfile: (id) => validated(Id, id, (v) => s.setActiveProfile(v)),
     library: () => asResult(() => s.library()),
     refreshLibrary: () => asResult(() => s.refreshLibrary()),

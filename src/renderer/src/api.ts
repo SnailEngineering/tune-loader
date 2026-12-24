@@ -17,6 +17,8 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   'bad-response': 'The server sent something unexpected.',
   'no-server': 'Set up a music source first.',
   'source-in-use': 'A kid still uses this music. Remove them first.',
+  'wrong-account': "That's a different account.",
+  'plex-signed-out': 'Sign in to Plex again first: press Change next to your Plex server.',
   'read-only': "That playlist can't be changed here.",
   'convert-failed': "A song couldn't be converted to MP3.",
   'no-converter': 'Converting songs needs ffmpeg, and it is not installed on this computer.',

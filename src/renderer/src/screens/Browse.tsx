@@ -94,7 +94,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
       .then(() => api.refreshLibrary())
       .then((r) => {
         show(r);
-        if (live && r.ok && !r.value.offline) setRefreshed((n) => n + 1);
+        if (live && r.ok && !r.value.offline && !r.value.signedOut) setRefreshed((n) => n + 1);
       });
     return () => {
       live = false;
@@ -153,6 +153,11 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
           Can't reach the music computer. You can still look around.
         </p>
       )}
+      {library?.signedOut && (
+        <p className="banner" role="status">
+          Ask a grown-up to sign you in again. You can still look around.
+        </p>
+      )}
       {library?.booksProblem && (
         <p className="banner" role="status">
           {library.booksProblem === 'signed-out'
@@ -188,7 +193,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
               void api.refreshLibrary().then((r) => {
                 if (!r.ok) return;
                 setLibrary(r.value);
-                if (!r.value.offline) setRefreshed((n) => n + 1);
+                if (!r.value.offline && !r.value.signedOut) setRefreshed((n) => n + 1);
               })
             }
           />

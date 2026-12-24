@@ -3,6 +3,7 @@ import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } fro
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { CardTools } from './CardTools';
 import { KidBooks } from './KidBooks';
+import { KidSignIn } from './KidSignIn';
 import { PinSettings } from './PinPad';
 
 const THEMES = [
@@ -35,7 +36,8 @@ export function GrownUps({
   const describe = (p: AppState['profiles'][number]) => {
     const source = state.sources.find((s) => s.id === p.sourceId);
     if (!source) return 'not signed in';
-    return `${source.name}: ${p.accountName ?? 'all the music'}${p.signedIn ? '' : ' (not signed in)'}`;
+    const trouble = p.expired ? ' needs to sign in again' : p.signedIn ? '' : ' (not signed in)';
+    return `${source.name}: ${p.accountName ?? 'all the music'}${trouble}`;
   };
   return (
     <main className="panel">
@@ -77,6 +79,7 @@ export function GrownUps({
             >
               Remove
             </button>
+            <KidSignIn kid={p} sources={state.sources} onChanged={onChanged} />
             <KidBooks kid={p} sources={state.sources} onChanged={onChanged} />
           </li>
         ))}

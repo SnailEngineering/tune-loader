@@ -36,6 +36,8 @@ export type ErrorCode =
   | 'bad-response'
   | 'no-server'
   | 'source-in-use'
+  | 'wrong-account'
+  | 'plex-signed-out'
   | 'read-only'
   | 'convert-failed'
   | 'no-converter'
@@ -103,6 +105,8 @@ export interface ProfileView {
   /** Their user name on the source, or the folders they can see. */
   accountName?: string;
   signedIn: boolean;
+  /** The server has stopped accepting their sign-in. They can still look around. */
+  expired?: boolean;
   /** Audiobooks on top of their music. */
   books?: { sourceId: string; accountName: string; signedIn: boolean };
 }
@@ -166,6 +170,10 @@ export interface CardView {
   restorable: { name: string; avatar: string; color: string; songs: number } | null;
 }
 
+/** Which account is the kid's own is already known: only what proves it is asked for. */
+export type SignInKidInput =
+  { kind: 'jellyfin'; userName: string; password: string } | { kind: 'plex'; pin?: string };
+
 export interface NewKidInput {
   name: string;
   avatar: string;
@@ -186,6 +194,8 @@ export interface LibraryView {
   fetchedAt: string | null;
   /** True when the server couldn't be reached and this is the cached copy. */
   offline: boolean;
+  /** The saved copy, because the server no longer accepts this kid's sign-in. */
+  signedOut?: boolean;
   /** The music is fine but the audiobooks aren't (they may be the cached copy). */
   booksProblem?: 'offline' | 'signed-out';
   albums: AlbumSummary[];
@@ -222,6 +232,11 @@ export interface TuneLoaderApi {
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
   setTheme(theme: Theme): Promise<Result<null>>;
+  /** A new sign-in for the same account, when the server stopped accepting the old one. */
+  signInKid(
+    profileId: string,
+    account: SignInKidInput,
+  ): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   /** Give a kid audiobooks as well as music, sign them in again, or (null) take them away. */
   setKidBooks(
     profileId: string,
@@ -404,6 +419,7 @@ export const IpcChannels = {
   removeKid: 'setup:remove-kid',
   setTheme: 'setup:theme',
   setKidBooks: 'setup:kid-books',
+  signInKid: 'setup:sign-in-kid',
   setActiveProfile: 'setup:set-active-profile',
   parentStatus: 'parent:status',
   unlockParent: 'parent:unlock',

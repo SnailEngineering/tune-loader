@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,6 +15,8 @@ function fakePlex() {
     signedIn: false,
     host: 'https://10-0-0-2.abc.plex.direct:32400',
     downloads: true,
+    /** The token plex.tv accepts for the grown-up's account. */
+    account: 'account',
     calls: [] as { url: URL; token: string | null; method: string }[],
   };
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -31,7 +33,7 @@ function fakePlex() {
       const path = url.pathname.replace('/api/v2', '');
       if (path === '/pins') return json({ id: 7, code: 'CODE' }, 201);
       if (path === '/pins/7') return json({ authToken: state.signedIn ? 'account' : null });
-      if (path === '/home/users') return token === 'account' ? json({ users }) : json({}, 401);
+      if (path === '/home/users') return token === state.account ? json({ users }) : json({}, 401);
       const who = /^\/home\/users\/(.+)\/switch$/.exec(path)?.[1];
       if (who) {
         const locked = users.find((u) => u.uuid === who)?.protected;
@@ -177,6 +179,33 @@ describe('Plex through AppServices', () => {
     hasFfmpeg = false;
     const { warnings } = await services.addKid(kid('u-admin', '1234'));
     expect(warnings.map((w) => w.code).sort()).toEqual(['is-admin', 'no-converter', 'no-download']);
+  });
+
+  it('signs a kid in again with their PIN, or leaves everything as it was', async () => {
+    await connect();
+    const { profile } = await services.addKid(kid('u-ava', '1234'));
+    const secrets = () => readFile(join(dir, 'secrets.json'), 'utf8');
+    const before = await secrets();
+
+    await expect(
+      services.signInKid(profile.id, { kind: 'plex', pin: '0000' }),
+    ).rejects.toMatchObject({ code: 'unauthorized' });
+    plex.state.account = 'another';
+    await expect(
+      services.signInKid(profile.id, { kind: 'plex', pin: '1234' }),
+    ).rejects.toMatchObject({ appError: { code: 'plex-signed-out' } });
+    await expect(
+      services.signInKid(profile.id, { kind: 'jellyfin', userName: 'Ava', password: 'x' }),
+    ).rejects.toMatchObject({ appError: { code: 'invalid-input' } });
+    expect(await secrets()).toBe(before);
+
+    plex.state.account = 'account';
+    plex.state.calls.length = 0;
+    const again = await services.signInKid(profile.id, { kind: 'plex', pin: '1234' });
+    expect(again.profile).toMatchObject({ id: profile.id, accountName: 'Ava', signedIn: true });
+    // Only ever the kid's own Home user.
+    const switched = plex.state.calls.filter((c) => c.url.pathname.endsWith('/switch'));
+    expect(switched.map((c) => c.url.pathname)).toEqual(['/api/v2/home/users/u-ava/switch']);
   });
 
   it('finds the server again when its address changes', async () => {

@@ -21,6 +21,8 @@ import type {
   PlexSignInStatus,
   ProfileView,
   Result,
+  SignInKidInput,
+  SyncOutcome,
   SourceView,
 } from '@shared/ipc';
 import type { PlaylistEntry, SearchResults, Track } from '@shared/library';
@@ -165,9 +167,14 @@ export class AppServices {
   private resuming = false;
   private readonly indexes = new Map<string, FolderIndex>();
   private plexSignIn: { id: number; startedAt: number } | null = null;
+  /** Kids whose server has stopped accepting their sign-in. */
+  private readonly expired = new Set<string>();
+  /** Whose load is running, or ran last. */
+  private loading: string | null = null;
 
   constructor(private readonly deps: ServicesDeps) {
     if (deps.sync) deps.sync.inUse = (s) => this.kidUses(s.serverId);
+    deps.sync?.onFinished((outcome) => this.noteExpired(outcome));
     // The cached card list may still show the card that just failed: look again first.
     deps.sync?.onLost(() => {
       const watcher = this.deps.devices?.watcher;
@@ -177,6 +184,15 @@ export class AppServices {
           () => undefined,
         );
     });
+  }
+
+  /** A load is often the first to find that a sign-in has run out. */
+  private noteExpired(outcome: SyncOutcome): void {
+    const error = outcome.status === 'server-lost' || outcome.status === 'error' ? outcome : null;
+    if (error?.error.code !== 'unauthorized' || !this.loading) return;
+    const kid = this.deps.settings.get().profiles.find((p) => p.id === this.loading);
+    // With audiobooks too it could be either sign-in: the next refresh says which.
+    if (kid && !kid.books) this.expired.add(kid.id);
   }
 
   /** Whether the active kid's music or audiobooks still come from this source. */
@@ -255,6 +271,7 @@ export class AppServices {
       accountName:
         account?.kind === 'folder' ? account.folders.join(', ') || undefined : account?.userName,
       signedIn: this.signedIn(p),
+      expired: this.expired.has(p.id) || undefined,
       books: p.books && {
         sourceId: p.books.sourceId,
         accountName: p.books.userName,
@@ -549,6 +566,64 @@ export class AppServices {
     };
   }
 
+  /**
+   * A new sign-in for a Jellyfin or Plex kid. Only ever for the account they already have:
+   * another one would mean other music and playlists on the same cards. Audiobookshelf kids
+   * sign in again with `setKidBooks`.
+   */
+  async signInKid(
+    profileId: string,
+    input: SignInKidInput,
+  ): Promise<{ profile: ProfileView; warnings: AccountWarning[] }> {
+    this.grownUp();
+    const profiles = this.deps.settings.get().profiles;
+    const kid = profiles.find((p) => p.id === profileId);
+    if (!kid) fail('no-profile', 'Unknown profile');
+    const { account: old } = kid;
+    if (!old || old.kind !== input.kind || (old.kind !== 'jellyfin' && old.kind !== 'plex'))
+      fail('invalid-input', 'This kid does not sign in that way');
+    if (this.loading === profileId && this.deps.sync?.status().running)
+      fail('card-busy', 'Still loading music for this kid');
+    const otherAccount = () => fail('wrong-account', 'That is a different account');
+
+    let request: NewKidInput['account'];
+    if (input.kind === 'jellyfin') {
+      // Signing in ends this computer's earlier sign-in of that account, so another kid's name
+      // is turned down before the server hears it.
+      const typed = input.userName.trim().toLowerCase();
+      const another = profiles.some(
+        ({ account: a }) =>
+          a?.kind === 'jellyfin' &&
+          a.sourceId === old.sourceId &&
+          a.userId !== old.userId &&
+          a.userName.toLowerCase() === typed,
+      );
+      if (another) otherAccount();
+      request = { ...input, sourceId: old.sourceId };
+    } else {
+      // The grown-up's own sign-in looks up who's who: say so if that is what ran out.
+      await this.plexTv()
+        .homeUsers(this.plexAccount())
+        .catch((err: unknown) => {
+          if (toAppError(err).code !== 'unauthorized') throw err;
+          fail('plex-signed-out', 'The Plex sign-in has run out');
+        });
+      request = { kind: 'plex', sourceId: old.sourceId, userId: old.userId, pin: input.pin };
+    }
+
+    const { account, token, warnings } = await this.checkAccount(kid.name, request);
+    if (account.kind !== old.kind || account.userId !== old.userId) otherAccount();
+    if (!this.profileView(profileId)) fail('no-profile', 'Unknown profile');
+    await this.deps.secrets.set(tokenKey(old.kind, profileId), token!);
+    await this.deps.settings.update((s) => {
+      s.profiles = s.profiles.map((p) => (p.id === profileId ? { ...p, account } : p));
+    });
+    this.sessions.delete(profileId);
+    this.expired.delete(profileId);
+    this.deps.log?.('info', `Signed kid profile ${profileId} in again`);
+    return { profile: this.profileView(profileId)!, warnings };
+  }
+
   /** Give a kid audiobooks as well as music, sign them in again, or (null) take them away. */
   async setKidBooks(
     profileId: string,
@@ -575,6 +650,8 @@ export class AppServices {
       });
     });
     this.sessions.delete(profileId);
+    // For a kid who only has audiobooks, this is their one sign-in.
+    if (input) this.expired.delete(profileId);
     return { profile: this.profileView(profileId)!, warnings };
   }
 
@@ -596,6 +673,7 @@ export class AppServices {
       s.profiles = s.profiles.filter((p) => p.id !== profileId);
     });
     this.sessions.delete(profileId);
+    this.expired.delete(profileId);
     if (this.activeProfileId === profileId) this.activeProfileId = null;
     return null;
   }
@@ -857,8 +935,10 @@ export class AppServices {
     const { source, books } = this.activeSession();
     const guard = this.guard(card.volumeId);
     await guard();
+    const profileId = this.activeProfileId;
     try {
       this.syncer().start(card, source, books?.source, guard);
+      this.loading = profileId;
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       throw err;
@@ -1064,7 +1144,9 @@ export class AppServices {
     const { cache, source } = this.activeSession();
     const profileId = this.activeProfileId!;
     try {
-      return { profileId, offline: false, ...(await cache.refresh()) };
+      const snapshot = await cache.refresh();
+      this.expired.delete(profileId);
+      return { profileId, offline: false, ...snapshot };
     } catch (err) {
       const net = toNetError(err);
       if (
@@ -1077,11 +1159,13 @@ export class AppServices {
           .catch(() => null);
         if (snapshot) return { profileId, offline: false, ...snapshot };
       }
+      const signedOut = net.code === 'unauthorized';
+      if (signedOut) this.expired.add(profileId);
       const cached = await cache.loadCached();
-      if (cached && ['unreachable', 'timeout', 'server-error'].includes(net.code)) {
-        return { profileId, offline: true, ...cached };
-      }
-      throw net;
+      if (!cached) throw net;
+      // Whatever went wrong, the saved library is better than none: say so, and keep it.
+      this.deps.log?.('warn', `library: ${net.code}`);
+      return { profileId, offline: !signedOut, signedOut: signedOut || undefined, ...cached };
     }
   }
 

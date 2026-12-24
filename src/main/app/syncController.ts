@@ -88,6 +88,7 @@ export class SyncController {
   private emptyResumes = 0;
   private done: Promise<void> = Promise.resolve();
   private lostListeners: (() => void)[] = [];
+  private finishedListeners: ((outcome: SyncOutcome) => void)[] = [];
   /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
   private otherScans = new Map<string, OtherScan>();
   /** Picks change the manifest one at a time: two quick taps must not undo each other. */
@@ -109,6 +110,11 @@ export class SyncController {
   /** Stop waiting for a pulled card (the kid gave up, or picked another card). */
   forgetLost(): void {
     this.lost = null;
+  }
+
+  /** How each load ended, before the screen hears of it. */
+  onFinished(listener: (outcome: SyncOutcome) => void): void {
+    this.finishedListeners.push(listener);
   }
 
   onLost(listener: () => void): void {
@@ -556,6 +562,7 @@ export class SyncController {
         'info',
         `sync finished: ${outcome.status} (main lag p99 ${Math.round(lag.percentile(99) / 1e6)} ms, max ${Math.round(lag.max / 1e6)} ms)`,
       );
+      for (const l of this.finishedListeners) l(outcome);
       push({ type: 'finished', outcome });
       if (this.lost) for (const l of this.lostListeners) l();
     })();

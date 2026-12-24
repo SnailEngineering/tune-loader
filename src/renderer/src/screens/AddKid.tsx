@@ -179,9 +179,10 @@ export function PasswordFields({
   source,
   kind,
   onChange,
-}: FieldsProps & { kind: 'jellyfin' | 'audiobookshelf' }) {
+  initialUserName = '',
+}: FieldsProps & { kind: 'jellyfin' | 'audiobookshelf'; initialUserName?: string }) {
   const server = SOURCE_NAMES[kind];
-  const [userName, setUserName] = useState('');
+  const [userName, setUserName] = useState(initialUserName);
   const [password, setPassword] = useState('');
   const update = (u: string, p: string) => {
     setUserName(u);

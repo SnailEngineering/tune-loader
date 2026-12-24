@@ -24,6 +24,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     connectSource: vi.fn(async (input: unknown) => ({ id: 'id', kind: 'jellyfin', input })),
     addKid: vi.fn(),
     removeKid: vi.fn(async () => null),
+    signInKid: vi.fn(),
     setTheme: vi.fn(async () => null),
     setActiveProfile: vi.fn(async () => null),
     library: vi.fn(),
