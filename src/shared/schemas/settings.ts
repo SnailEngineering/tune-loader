@@ -98,6 +98,10 @@ export const PinHash = z.object({
   p: z.number().int().positive(),
 });
 
+/** Light or dark; 'system' follows the computer. */
+export const Theme = z.enum(['system', 'light', 'dark']);
+export type Theme = z.infer<typeof Theme>;
+
 export const Settings = z.object({
   schema: z.literal(SETTINGS_SCHEMA),
   /** Stable per-install ID sent to servers as the device ID (PLAN §3.2). */
@@ -126,7 +130,7 @@ export const Settings = z.object({
     maxEligibleBytes: z.number().int().positive(),
     trustedVolumeIds: z.array(z.string()),
   }),
-  ui: z.object({ liteMode: z.boolean() }),
+  ui: z.object({ liteMode: z.boolean(), theme: Theme.default('system') }),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -146,7 +150,7 @@ export function defaultSettings(): Settings {
     },
     preview: { volumeCap: 0.7, clipSeconds: null },
     drives: { maxEligibleBytes: 256 * 1024 ** 3, trustedVolumeIds: [] },
-    ui: { liteMode: false },
+    ui: { liteMode: false, theme: 'system' },
   };
 }
 

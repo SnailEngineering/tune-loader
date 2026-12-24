@@ -24,6 +24,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     connectSource: vi.fn(async (input: unknown) => ({ id: 'id', kind: 'jellyfin', input })),
     addKid: vi.fn(),
     removeKid: vi.fn(async () => null),
+    setTheme: vi.fn(async () => null),
     setActiveProfile: vi.fn(async () => null),
     library: vi.fn(),
     refreshLibrary: vi.fn(),
@@ -127,6 +128,11 @@ describe('ipc handlers', () => {
       error: { code: 'invalid-input' },
     });
     expect(d.services.removeKid).not.toHaveBeenCalled();
+    expect(await invoke(IpcChannels.setTheme, 'pink')).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-input' },
+    });
+    expect(d.services.setTheme).not.toHaveBeenCalled();
   });
 
   it('turns thrown service errors into error Results', async () => {

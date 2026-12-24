@@ -49,9 +49,11 @@ export async function launch(
     );
   }
   Object.assign(env, opts.env);
-  const app = await electron.launch(
-    opts.executablePath ? { executablePath: opts.executablePath, env } : { args: ['.'], env },
-  );
+  const app = await electron.launch({
+    ...(opts.executablePath ? { executablePath: opts.executablePath } : { args: ['.'] }),
+    env,
+    colorScheme: null, // Playwright forces light otherwise
+  });
   const page = await app.firstWindow();
   return {
     app,

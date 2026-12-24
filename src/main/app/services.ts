@@ -25,6 +25,7 @@ import type {
 import type { PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
+import type { Theme } from '@shared/schemas/settings';
 import type {
   AudiobookshelfAccount,
   KidAccount,
@@ -67,6 +68,8 @@ import type { SettingsStore } from '../storage/settingsStore';
  */
 
 export interface ServicesDeps {
+  /** Switch the window (and its title bar) between light and dark. */
+  applyTheme?: (theme: Theme) => void;
   /** Grown-ups PIN; absent in some tests (then nothing is locked). */
   parent?: ParentLock;
   settings: SettingsStore;
@@ -211,6 +214,7 @@ export class AppServices {
       activeProfileId: this.activeProfileId,
       activeCardVolumeId: this.activeCardVolumeId,
       sync: this.deps.sync?.status() ?? { running: false, progress: null, waitingFor: null },
+      theme: s.ui.theme,
     };
   }
 
@@ -545,6 +549,15 @@ export class AppServices {
     });
     this.sessions.delete(profileId);
     return { profile: this.profileView(profileId)!, warnings };
+  }
+
+  async setTheme(theme: Theme): Promise<null> {
+    this.grownUp();
+    await this.deps.settings.update((s) => {
+      s.ui.theme = theme;
+    });
+    this.deps.applyTheme?.(theme);
+    return null;
   }
 
   async removeKid(profileId: string): Promise<null> {

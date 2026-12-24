@@ -6,6 +6,11 @@
   --card: #ffffff;
   --line: #e7dcc4;
   --accent: #ff7a00;
+  --on-ink: #ffffff;
+  --error: #b00020;
+  --error-bg: #ffd9de;
+  --notice: #fff1c2;
+  --track: rgb(0 0 0 / 0.08);
   --kid-color: var(--accent);
   --radius: 18px;
   font-family:
@@ -17,6 +22,28 @@
   font-size: 20px;
   color: var(--ink);
   background: var(--bg);
+  color-scheme: light dark;
+}
+/* The Grown-ups choice reaches this through Electron's nativeTheme. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1916;
+    --ink: #f5f0e6;
+    --muted: #b8b0a3;
+    --card: #2a2621;
+    --line: #4d463b;
+    --on-ink: #1b1916;
+    --error: #ff97a3;
+    --error-bg: #5c1f2a;
+    --notice: #4d3d10;
+    --track: rgb(255 255 255 / 0.14);
+  }
+}
+/* Each class below sets its own color where it needs one. */
+button,
+input,
+select {
+  color: inherit;
 }
 * {
   box-sizing: border-box;
@@ -36,11 +63,11 @@ h2 {
   color: var(--muted);
 }
 .error {
-  color: #b00020;
+  color: var(--error);
   font-weight: 600;
 }
 .warning {
-  background: #fff1c2;
+  background: var(--notice);
   border-radius: 10px;
   padding: 0.6rem 0.8rem;
   margin: 0.4rem 0;
@@ -267,17 +294,17 @@ select {
 }
 .tab--on {
   background: var(--ink);
-  color: white;
+  color: var(--on-ink);
   border-color: var(--ink);
 }
 .banner {
   margin: 0;
   padding: 0.7rem 1rem;
-  background: #fff1c2;
+  background: var(--notice);
   font-weight: 600;
 }
 .banner--error {
-  background: #ffd9de;
+  background: var(--error-bg);
 }
 .content {
   padding: 1rem;
@@ -391,7 +418,7 @@ select {
   left: 50%;
   transform: translateX(-50%);
   background: var(--ink);
-  color: white;
+  color: var(--on-ink);
   padding: 1rem 1.5rem;
   border-radius: 999px;
   font-weight: 700;
@@ -424,7 +451,7 @@ select {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
 .badge--new {
-  background: white;
+  background: var(--card);
   color: var(--kid-color, #2a9d8f);
   border: 2px solid var(--kid-color, #2a9d8f);
 }
@@ -440,7 +467,7 @@ select {
   width: min(32rem, 90%);
   height: 1.5rem;
   border-radius: 999px;
-  background: rgb(0 0 0 / 0.08);
+  background: var(--track);
   overflow: hidden;
   margin: 1rem auto;
 }

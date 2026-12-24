@@ -4,6 +4,12 @@ import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { KidBooks } from './KidBooks';
 import { PinSettings } from './PinPad';
 
+const THEMES = [
+  ['system', '💻 Same as this computer'],
+  ['light', '☀️ Light'],
+  ['dark', '🌙 Dark'],
+] as const;
+
 export function GrownUps({
   state,
   onChanged,
@@ -106,6 +112,19 @@ export function GrownUps({
       <button className="button button--ghost" onClick={() => onSource()}>
         Add music or audiobooks
       </button>
+      <h2>Light or dark</h2>
+      <div className="row" role="group" aria-label="Light or dark">
+        {THEMES.map(([theme, label]) => (
+          <button
+            key={theme}
+            className={`tab ${state.theme === theme ? 'tab--on' : ''}`}
+            aria-pressed={state.theme === theme}
+            onClick={() => void unwrap(api.setTheme(theme)).then(onChanged)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <h2>Grown-ups PIN</h2>
       {parent && <PinSettings pinSet={parent.pinSet} onChanged={refreshParent} />}
     </main>

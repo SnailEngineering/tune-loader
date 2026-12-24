@@ -7,6 +7,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  nativeTheme,
   net,
   protocol,
   session,
@@ -111,6 +112,8 @@ function createMainWindow(): BrowserWindow {
     minWidth: 800,
     minHeight: 600,
     show: false,
+    // Matches --bg in styles.css, so opening in the dark doesn't flash white.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1916' : '#fff8e7',
     title: 'Tune Loader',
     autoHideMenuBar: true,
     webPreferences: {
@@ -150,6 +153,9 @@ async function start(): Promise<BrowserWindow> {
   const loaded = await settings.load();
   if (loaded.recoveredFrom !== 'primary') log.warn(`settings loaded from ${loaded.recoveredFrom}`);
   if (loaded.recoveredFrom === 'defaults') await settings.update(() => undefined); // persist deviceId
+
+  // Drives the page's prefers-color-scheme and the title bar.
+  nativeTheme.themeSource = settings.get().ui.theme;
 
   const cipher = await electronCipher();
   if (cipher.mode !== 'os') log.warn(`token storage is ${cipher.mode} (no OS keychain available)`);
@@ -208,6 +214,9 @@ async function start(): Promise<BrowserWindow> {
       },
     ),
     settings,
+    applyTheme: (theme) => {
+      nativeTheme.themeSource = theme;
+    },
     secrets,
     fetch: netFetch,
     cacheRoot: join(userData, 'cache', 'library'),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AppInfo, LogLevel, Result, UpdateView } from '@shared/ipc';
 import { IpcChannels, LogLevels } from '@shared/ipc';
+import { Theme } from '@shared/schemas/settings';
 import { asResult, type AppServices } from '../app/services';
 
 /** Minimal surface of `ipcMain` we use, so handlers can be tested without Electron. */
@@ -25,6 +26,7 @@ export interface HandlerDeps {
     | 'accountChoices'
     | 'addKid'
     | 'removeKid'
+    | 'setTheme'
     | 'setKidBooks'
     | 'setActiveProfile'
     | 'parentStatus'
@@ -158,6 +160,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     accountChoices: (id) => validated(Id, id, (v) => s.accountChoices(v)),
     addKid: (input) => validated(NewKid, input, (v) => s.addKid(v)),
     removeKid: (id) => validated(Id, id, (v) => s.removeKid(v)),
+    setTheme: (theme) => validated(Theme, theme, (v) => s.setTheme(v)),
     setKidBooks: (id, account) =>
       validated(z.tuple([Id, BooksAccount.nullable()]), [id, account], ([p, a]) =>
         s.setKidBooks(p, a),

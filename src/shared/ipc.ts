@@ -11,6 +11,7 @@ import type {
   SearchResults,
   Track,
 } from './library';
+import type { Theme } from './schemas/settings';
 
 export interface AppInfo {
   name: string;
@@ -119,6 +120,7 @@ export interface AppState {
   /** The card the kid is working on (PLAN §4.2); null = browse-only. */
   activeCardVolumeId: string | null;
   sync: SyncStatusView;
+  theme: Theme;
 }
 
 /** The background sync, for screens that open while it runs (PLAN §5.6). */
@@ -211,6 +213,7 @@ export interface TuneLoaderApi {
   accountChoices(sourceId: string): Promise<Result<AccountChoices>>;
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
+  setTheme(theme: Theme): Promise<Result<null>>;
   /** Give a kid audiobooks as well as music, sign them in again, or (null) take them away. */
   setKidBooks(
     profileId: string,
@@ -374,6 +377,7 @@ export const IpcChannels = {
   accountChoices: 'setup:account-choices',
   addKid: 'setup:add-kid',
   removeKid: 'setup:remove-kid',
+  setTheme: 'setup:theme',
   setKidBooks: 'setup:kid-books',
   setActiveProfile: 'setup:set-active-profile',
   parentStatus: 'parent:status',
