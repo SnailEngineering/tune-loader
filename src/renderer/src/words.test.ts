@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { count, fullness, size } from './words';
+import { about, count, fullness, size } from './words';
 
 describe('count', () => {
   it.each([
@@ -22,6 +22,13 @@ describe('size', () => {
     [9_990_000_000, '10 GB'],
     [32_000_000_000, '32 GB'],
   ])('%i', (bytes, text) => expect(size(bytes)).toBe(text));
+});
+
+describe('about', () => {
+  it('leaves out "about" where the size is already vague', () => {
+    expect(about(500)).toBe('less than 1 MB');
+    expect(about(340_000_000)).toBe('about 340 MB');
+  });
 });
 
 describe('fullness', () => {

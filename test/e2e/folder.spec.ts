@@ -25,7 +25,7 @@ test('a folder: set up, limit what a kid sees, load a card', async () => {
   writeFileSync(join(music, 'Kids/Car.m3u'), 'Band/Sunshine/2.mp3\n');
   song(music, 'Grown/Night/Late/01 - Jazz.mp3');
 
-  const { page, close } = await launch({ userData, fakeCards: [card] });
+  const { page, app, close } = await launch({ userData, fakeCards: [card] });
   try {
     await expect(page.getByRole('heading', { name: 'Set up Tune Loader' })).toBeVisible();
     await page.getByRole('button', { name: /Folder/ }).click();
@@ -56,6 +56,22 @@ test('a folder: set up, limit what a kid sees, load a card', async () => {
           .evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth),
       )
       .toBeGreaterThan(0);
+
+    // Song buttons are big enough to hit, and leave room for the name on a small screen.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.setContentSize(800, 600),
+    );
+    await album.click();
+    const buttons = page.locator('.track__tools button');
+    await expect(buttons).toHaveCount(4); // two songs, play and add
+    for (const button of await buttons.all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(64);
+    }
+    expect((await page.locator('.track__title').first().boundingBox())!.width).toBeGreaterThan(200);
+    // With the card's buttons and the tabs, the header is two lines.
+    expect((await page.locator('header').boundingBox())!.height).toBeLessThan(170);
+    await page.getByRole('button', { name: '← Back' }).click();
 
     // .m3u files are shown but can't be changed.
     await page.getByRole('button', { name: /Playlists/ }).click();

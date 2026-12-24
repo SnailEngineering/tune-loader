@@ -54,6 +54,10 @@ test('the grown-ups PIN guards settings, locks out after 5 tries, and is enforce
     await page.getByRole('button', { name: 'Grown-ups' }).click();
     for (let i = 0; i < 5; i++) await typePin(page, '0000');
     await expect(page.getByText(/Too many tries/)).toBeVisible();
+    const wait = page.getByText(/Wait \d+ seconds?/);
+    const secondsLeft = async () => Number(/Wait (\d+)/.exec((await wait.textContent())!)![1]);
+    const first = await secondsLeft();
+    await expect.poll(secondsLeft).toBeLessThan(first);
     await expect(page.getByRole('button', { name: '2', exact: true })).toBeDisabled();
     const locked = await page.evaluate(() =>
       (globalThis as unknown as { api: TuneLoaderApi }).api.unlockParent('2468'),

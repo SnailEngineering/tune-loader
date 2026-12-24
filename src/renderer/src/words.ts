@@ -13,6 +13,11 @@ export function size(bytes: number): string {
   return `${(bytes / 1e9).toFixed(bytes < 9.95e9 ? 1 : 0)} GB`;
 }
 
+/** An estimate: "about 340 MB". */
+export function about(bytes: number): string {
+  return bytes < 1e6 ? size(bytes) : `about ${size(bytes)}`;
+}
+
 /** How full a card is, from the share of it used, in percent. */
 export function fullness(percent: number): string {
   if (percent < 75) return 'Lots of room';

@@ -11,6 +11,7 @@ export function PinPad({
   title,
   hint,
   error,
+  notice,
   disabled = false,
   onSubmit,
   onCancel,
@@ -18,6 +19,8 @@ export function PinPad({
   title: string;
   hint?: string;
   error?: string | null;
+  /** Shown in place of the error. */
+  notice?: ReactNode;
   disabled?: boolean;
   onSubmit: (pin: string) => void;
   onCancel?: () => void;
@@ -52,11 +55,12 @@ export function PinPad({
           <span key={i} className={i < pin.length ? 'on' : ''} />
         ))}
       </div>
-      {error && (
-        <p className="warning" role="alert">
-          {error}
-        </p>
-      )}
+      {notice ??
+        (error && (
+          <p className="warning" role="alert">
+            {error}
+          </p>
+        ))}
       <div className="pinpad__keys">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].map((k) => (
           <button
@@ -76,6 +80,22 @@ export function PinPad({
         </button>
       )}
     </main>
+  );
+}
+
+/** A lockout, counting down. Only the first sentence is read out, not every second. */
+function LockedOut({ ms }: { ms: number }) {
+  const [end] = useState(() => Date.now() + ms);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  const left = Math.max(1, Math.ceil((end - now) / 1000));
+  return (
+    <p className="warning">
+      <span role="alert">Too many tries.</span> Wait {count(left, 'second')}.
+    </p>
   );
 }
 
@@ -104,9 +124,8 @@ export function GrownUpsGate({
   return (
     <PinPad
       title="Grown-ups PIN"
-      error={
-        locked ? `Too many tries. Wait ${Math.ceil(status.lockedForMs / 1000)} seconds.` : error
-      }
+      error={error}
+      notice={locked ? <LockedOut key={status.lockedForMs} ms={status.lockedForMs} /> : undefined}
       disabled={locked}
       onCancel={onCancel}
       onSubmit={(pin) =>

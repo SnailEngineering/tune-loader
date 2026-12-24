@@ -74,6 +74,11 @@ h2 {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Alone on a song's button, so bigger. */
+.track__tools .icon {
+  width: 1.5em;
+  height: 1.5em;
+}
 .icon__solid {
   fill: currentColor;
   stroke: none;
@@ -296,7 +301,7 @@ select {
   color: var(--on-kid);
   border-radius: 999px;
   padding: 0.6rem 1.1rem;
-  min-height: 56px;
+  min-height: 64px;
   cursor: pointer;
 }
 .tabs {
@@ -307,7 +312,7 @@ select {
 .tab {
   font: inherit;
   font-weight: 700;
-  min-height: 56px;
+  min-height: 64px;
   padding: 0 1rem;
   border-radius: 999px;
   border: 2px solid var(--outline);
@@ -375,7 +380,7 @@ select {
 }
 .back {
   margin-bottom: 1rem;
-  min-height: 56px;
+  min-height: 64px;
 }
 .albumpage__head {
   display: grid;
@@ -393,9 +398,11 @@ select {
 }
 .track {
   display: grid;
-  grid-template-columns: 3rem 1fr auto auto auto;
+  /* The names give way, not the buttons. */
+  grid-template-columns: 3rem minmax(0, 2fr) minmax(0, 1fr) auto auto;
+  overflow-wrap: anywhere;
   gap: 1rem;
-  padding: 0.7rem 1rem;
+  padding: 0.3rem 1rem;
   border-bottom: 1px solid var(--line);
   align-items: center;
 }
@@ -458,7 +465,8 @@ select {
   margin-left: auto;
 }
 .button--small {
-  min-height: 48px;
+  min-width: 64px;
+  min-height: 64px;
   padding: 0 1rem;
 }
 .toast {
@@ -568,12 +576,12 @@ select {
   justify-self: end;
 }
 .iconbutton {
-  min-width: 2.6rem;
-  min-height: 2.6rem;
+  min-width: 64px;
+  min-height: 64px;
   border-radius: 50%;
   border: 2px solid var(--outline);
   background: var(--card);
-  font-size: 1rem;
+  font-size: 1.1rem;
   cursor: pointer;
 }
 .iconbutton:disabled {
@@ -610,6 +618,7 @@ select {
   margin-bottom: 0.8rem;
 }
 .chip {
+  min-height: 64px;
   font-size: 1.05rem;
   padding: 0.6rem 1rem;
   border-radius: 999px;
@@ -649,6 +658,7 @@ select {
 }
 .popover__item {
   text-align: left;
+  min-height: 64px;
   font-size: 1.05rem;
   padding: 0.7rem 0.9rem;
   border: 0;
@@ -752,4 +762,53 @@ select {
   background: var(--kid-color);
   color: var(--on-kid);
   border-color: var(--kid-color);
+}
+
+/* Small screens: keep the header to two lines, and give song names the room. */
+@media (max-width: 900px) {
+  .topbar {
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+  .topbar .button,
+  .kidchip,
+  .tab {
+    padding-inline: 0.6rem;
+  }
+  .cardinfo,
+  .tabs {
+    gap: 0.4rem;
+  }
+  /* The artist goes under the name. */
+  .track {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto auto;
+    grid-template-areas: 'no title time tools' 'no artist time tools';
+    row-gap: 0;
+    column-gap: 0.6rem;
+  }
+  .track__no {
+    grid-area: no;
+  }
+  .track__title {
+    grid-area: title;
+    align-self: end;
+  }
+  .track__artist {
+    grid-area: artist;
+    align-self: start;
+    font-size: 0.85rem;
+  }
+  .track__time {
+    grid-area: time;
+  }
+  .track__tools {
+    grid-area: tools;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

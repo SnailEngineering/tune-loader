@@ -16,7 +16,7 @@ import type {
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
-import { count, fullness, size } from '../words';
+import { about, count, fullness, size } from '../words';
 import { Cover } from '../components/Cover';
 import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { CardProvider, useCard } from '../cardContext';
@@ -728,13 +728,21 @@ function MyCard({ library }: { library: LibraryView }) {
     });
   return (
     <div className="mycard">
-      <div className="meter" aria-label={`Card ${pct}% full`}>
+      <div
+        className="meter"
+        role="meter"
+        aria-label="Space on the card"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuetext={`${pct}% full. ${fullness(staying + coming)}`}
+      >
         <div className="meter__bar" style={{ width: `${staying}%` }} />
         <div className="meter__bar meter__bar--coming" style={{ width: `${coming}%` }} />
       </div>
       <p className="muted">
         {fullness(staying + coming)} · {size(contents.freeBytes)} free
-        {contents.pendingAddBytes > 0 && ` · about ${size(contents.pendingAddBytes)} coming`}
+        {contents.pendingAddBytes > 0 && ` · ${about(contents.pendingAddBytes)} coming`}
       </p>
       {loadLabel(contents) && (
         <button className="button button--go" onClick={() => void card.startSync()}>

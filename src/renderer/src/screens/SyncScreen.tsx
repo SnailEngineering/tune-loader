@@ -25,11 +25,12 @@ export function SyncProgress({
       ? Math.round((progress.filesDone / progress.filesTotal) * 100)
       : 0;
   return (
-    <main className="panel panel--center syncscreen" aria-live="polite">
+    <main className="panel panel--center syncscreen">
       <div className="hero" aria-hidden>
         🚀
       </div>
-      <h1>{PHASE[progress?.phase ?? 'preparing']}</h1>
+      {/* Only this is read out as it changes: not every song. */}
+      <h1 aria-live="polite">{PHASE[progress?.phase ?? 'preparing']}</h1>
       <div
         className="progress"
         role="progressbar"
