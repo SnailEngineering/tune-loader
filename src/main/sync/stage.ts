@@ -184,6 +184,10 @@ export async function stageAlbum(
       opts.onTrackStaged?.(results[i]!);
     }
   };
-  await Promise.all([worker(), worker()]);
+  try {
+    await Promise.all([worker(), worker()]);
+  } finally {
+    await source.release?.(albumId).catch(() => undefined);
+  }
   return results;
 }

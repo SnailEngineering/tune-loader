@@ -10,6 +10,9 @@ export interface OutputDecision {
   bitrate?: number;
 }
 
+/** Plenty for speech, and hours of it still fit on a small card. */
+export const BOOK_BITRATE = 128_000;
+
 const MP3_CONTAINERS = new Set(['mp3', 'mpeg']);
 const AAC_CONTAINERS = new Set(['m4a', 'mp4', 'aac', 'm4b']);
 /** CBR/VBR headers report slightly over nominal (e.g. 320 kbps VBR peaks); allow a little slack. */
@@ -29,7 +32,7 @@ export function decideOutput(
     transcode: true,
     codec: 'mp3',
     ext: 'mp3',
-    bitrate: Math.min(targetBitrate, maxTranscode),
+    bitrate: Math.min(targetBitrate, maxTranscode, track.book ? BOOK_BITRATE : Infinity),
   };
   if (!f.sizeBytes) return transcode;
   const okRate = f.sampleRate === undefined || f.sampleRate <= 48_000;

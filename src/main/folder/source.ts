@@ -13,6 +13,7 @@ import type {
 } from '@shared/library';
 import type { AudioConverter } from '../convert/ffmpeg';
 import type { CoverFinder, ImageEncoder } from '../library/coverFinder';
+import { fold } from '../library/fold';
 import { NetError } from '../net/errors';
 import type { AudioRequest, ContentSource } from '../sources/contentSource';
 import { buildCatalog, type Catalog } from './catalog';
@@ -32,7 +33,6 @@ export interface FolderSourceDeps {
 }
 
 const MAX_RESULTS = 50;
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** A plain music folder, on this computer or a connected network drive, as one kid sees it. */
 export class FolderSource implements ContentSource {

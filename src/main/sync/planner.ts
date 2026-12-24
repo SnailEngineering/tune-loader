@@ -49,6 +49,7 @@ export interface PlanInput {
   preset: PlayerPreset;
   asciiOnly: boolean;
   musicRoot: string;
+  booksRoot?: string;
   bitrate: number;
   /** The source's conversion cap (`ContentSource.maxTranscodeBitrate`). */
   maxTranscode?: number;
@@ -110,6 +111,7 @@ export function plan(input: PlanInput): SyncPlan {
     input.musicRoot,
     input.manifestFiles.filter((f) => kept.has(f.itemId) || readd.has(f.itemId)),
     [...input.card.keys()],
+    input.booksRoot,
   );
   const albums = new Map<string, Track[]>();
   for (const { track } of wanted.values()) {

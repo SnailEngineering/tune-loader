@@ -19,6 +19,8 @@ export interface ArtistSummary extends ItemRef {
 }
 
 export interface AlbumSummary extends ItemRef {
+  /** An audiobook, whose "tracks" are chapters; absent for music. */
+  kind?: 'book';
   name: string;
   sortName: string;
   albumArtist: string;
@@ -33,6 +35,10 @@ export interface AlbumSummary extends ItemRef {
 }
 
 export interface Track extends ItemRef {
+  /** A chapter of an audiobook: goes in the player's audiobook folder. */
+  book?: true;
+  /** The stretch of the original file this is, when it isn't all of it. */
+  previewFrom?: { startS: number; endS: number };
   albumId: string;
   album: string;
   name: string;

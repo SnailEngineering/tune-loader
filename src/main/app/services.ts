@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type {
+  BooksAccountInput,
   AccountChoices,
   AccountWarning,
   AppError,
@@ -24,7 +25,12 @@ import type {
 import type { PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { HexColor } from '@shared/schemas/common';
 import type { CardManifest } from '@shared/schemas/manifest';
-import type { KidAccount, KidProfile, MusicSource } from '@shared/schemas/settings';
+import type {
+  AudiobookshelfAccount,
+  KidAccount,
+  KidProfile,
+  MusicSource,
+} from '@shared/schemas/settings';
 import type { CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
 import { ParentLockedError, type ParentLock } from './parentLock';
@@ -36,6 +42,9 @@ import {
 } from './syncController';
 import type { DeviceProvider } from '../devices/types';
 import { EjectError } from '../devices/types';
+import { isBookId } from '../audiobookshelf/book';
+import { AbsSession, absSignIn, absStatus } from '../audiobookshelf/client';
+import { AudiobookshelfSource } from '../audiobookshelf/source';
 import type { AudioConverter } from '../convert/ffmpeg';
 import { checkFolder, FolderIndex } from '../folder/index';
 import { PlaylistStore } from '../folder/playlists';
@@ -82,9 +91,14 @@ export interface ServicesDeps {
   sync?: SyncController;
 }
 
-interface Session {
+interface Browsing {
   source: ContentSource;
   cache: LibraryCache;
+}
+
+interface Session extends Browsing {
+  /** Audiobooks on top of the music. */
+  books?: Browsing;
 }
 
 type SourceOf<K extends MusicSource['kind']> = Extract<MusicSource, { kind: K }>;
@@ -121,6 +135,9 @@ export async function asResult<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: false, error: toAppError(err) };
   }
 }
+
+const uses = (p: KidProfile, sourceId: string) =>
+  p.account?.sourceId === sourceId || p.books?.sourceId === sourceId;
 
 const sourceView = (s: MusicSource): SourceView => ({
   id: s.id,
@@ -197,10 +214,13 @@ export class AppServices {
     };
   }
 
+  private hasToken(p: KidProfile, kind: KidAccount['kind']): boolean {
+    return this.deps.secrets.get(tokenKey(kind, p.id)) !== null;
+  }
+
   private signedIn(p: KidProfile): boolean {
     if (!p.account) return false;
-    if (p.account.kind === 'folder') return true;
-    return this.deps.secrets.get(tokenKey(p.account.kind, p.id)) !== null;
+    return p.account.kind === 'folder' || this.hasToken(p, p.account.kind);
   }
 
   private profileView(profileId: string): ProfileView | null {
@@ -216,6 +236,11 @@ export class AppServices {
       accountName:
         account?.kind === 'folder' ? account.folders.join(', ') || undefined : account?.userName,
       signedIn: this.signedIn(p),
+      books: p.books && {
+        sourceId: p.books.sourceId,
+        accountName: p.books.userName,
+        signedIn: this.hasToken(p, 'audiobookshelf'),
+      },
     };
   }
 
@@ -282,6 +307,8 @@ export class AppServices {
         const { url, version } = await this.plexTv().reach(server);
         return { kind: 'plex', id: server.id, name: server.name, url, version };
       }
+      case 'audiobookshelf':
+        return this.checkAudiobookshelf(input);
       case 'folder': {
         const path = await checkFolder(input.path, homedir());
         const { sources } = this.deps.settings.get();
@@ -297,6 +324,27 @@ export class AppServices {
     }
   }
 
+  private async checkAudiobookshelf(
+    input: Extract<ConnectSourceInput, { kind: 'audiobookshelf' }>,
+  ): Promise<MusicSource> {
+    let url: string;
+    try {
+      url = normalizeServerUrl(input.url);
+    } catch {
+      fail('invalid-input', 'That does not look like a web address');
+    }
+    const { version } = await absStatus(this.deps.fetch, url);
+    const old = this.deps.settings
+      .get()
+      .sources.find(
+        (x) => x.kind === 'audiobookshelf' && (x.id === input.sourceId || x.url === url),
+      );
+    if (input.sourceId && !old) fail('no-server', 'That server is not set up');
+    const hash = createHash('sha256').update(url).digest('hex').slice(0, 16);
+    const id = old?.id ?? `abs-${hash}`;
+    return { kind: 'audiobookshelf', id, name: 'Audiobookshelf', url, version };
+  }
+
   /** From the path, so re-adding a forgotten folder still matches what is on the kids' cards. */
   private newFolderId(path: string, sources: MusicSource[]): string {
     const hash = createHash('sha256').update(path.normalize('NFC')).digest('hex').slice(0, 16);
@@ -307,7 +355,7 @@ export class AppServices {
   async removeSource(sourceId: string): Promise<null> {
     this.grownUp();
     const config = this.sourceConfig(sourceId);
-    if (this.deps.settings.get().profiles.some((p) => p.account?.sourceId === sourceId))
+    if (this.deps.settings.get().profiles.some((p) => uses(p, sourceId)))
       fail('source-in-use', 'A kid still uses this source');
     const next = await this.deps.settings.update((s) => {
       s.sources = s.sources.filter((x) => x.id !== sourceId);
@@ -320,7 +368,7 @@ export class AppServices {
 
   private dropSessions(sourceId: string): void {
     for (const p of this.deps.settings.get().profiles)
-      if (p.account?.sourceId === sourceId) this.sessions.delete(p.id);
+      if (uses(p, sourceId)) this.sessions.delete(p.id);
   }
 
   async pickFolder(): Promise<string | null> {
@@ -438,6 +486,8 @@ export class AppServices {
         warnings,
       };
     }
+    if (input.kind === 'audiobookshelf' && config.kind === 'audiobookshelf')
+      return this.checkBooksAccount(config, input, warnings);
     if (input.kind === 'folder' && config.kind === 'folder') {
       const known = await this.folderIndex(config).topFolders();
       if (input.folders.some((f) => !known.includes(f)))
@@ -451,9 +501,55 @@ export class AppServices {
     return fail('invalid-input', 'That account is for another kind of source');
   }
 
+  private async checkBooksAccount(
+    config: SourceOf<'audiobookshelf'>,
+    input: { userName: string; password: string },
+    warnings: AccountWarning[],
+  ): Promise<{ account: AudiobookshelfAccount; token: string; warnings: AccountWarning[] }> {
+    const name = input.userName.trim();
+    const user = await absSignIn(this.deps.fetch, config.url, name, input.password);
+    if (user.isAdmin) warnings.push({ code: 'is-admin' });
+    if (!user.canDownload) warnings.push({ code: 'no-download' });
+    const { userId, userName } = user;
+    return {
+      account: { kind: 'audiobookshelf', sourceId: config.id, userId, userName },
+      token: user.refreshToken,
+      warnings,
+    };
+  }
+
+  /** Give a kid audiobooks as well as music, sign them in again, or (null) take them away. */
+  async setKidBooks(
+    profileId: string,
+    input: BooksAccountInput | null,
+  ): Promise<{ profile: ProfileView; warnings: AccountWarning[] }> {
+    this.grownUp();
+    const kid = this.deps.settings.get().profiles.find((p) => p.id === profileId);
+    if (!kid) fail('no-profile', 'Unknown profile');
+    if (kid.account?.kind === 'audiobookshelf' && input?.sourceId !== kid.account.sourceId)
+      fail('invalid-input', 'This kid already uses Audiobookshelf');
+    let account: AudiobookshelfAccount | undefined;
+    let warnings: AccountWarning[] = [];
+    const key = tokenKey('audiobookshelf', profileId);
+    if (input) {
+      const checked = await this.checkAccount(kid.name, { kind: 'audiobookshelf', ...input });
+      account = checked.account as AudiobookshelfAccount;
+      warnings = checked.warnings;
+      await this.deps.secrets.set(key, checked.token!);
+    } else await this.deps.secrets.delete(key);
+    await this.deps.settings.update((s) => {
+      s.profiles = s.profiles.map((p) => {
+        if (p.id !== profileId) return p;
+        return p.account?.kind === 'audiobookshelf' ? { ...p, account } : { ...p, books: account };
+      });
+    });
+    this.sessions.delete(profileId);
+    return { profile: this.profileView(profileId)!, warnings };
+  }
+
   async removeKid(profileId: string): Promise<null> {
     this.grownUp();
-    for (const kind of ['jellyfin', 'plex'] as const)
+    for (const kind of ['jellyfin', 'plex', 'audiobookshelf'] as const)
       if (this.deps.secrets.get(tokenKey(kind, profileId)) !== null)
         await this.deps.secrets.delete(tokenKey(kind, profileId));
     await this.deps.settings.update((s) => {
@@ -598,7 +694,7 @@ export class AppServices {
   async setSelection(input: SelectionInput): Promise<CardContentsView> {
     try {
       const card = this.activeCard();
-      const { source } = this.activeSession();
+      const { source } = this.part(input.id);
       const from = { source: source.kind, serverId: source.serverId };
       return await this.syncer().setSelection(card, from, input, input.on ? source : undefined);
     } catch (err) {
@@ -624,9 +720,9 @@ export class AppServices {
 
   async startSync(): Promise<null> {
     const card = this.activeCard();
-    const { source } = this.activeSession();
+    const { source, books } = this.activeSession();
     try {
-      this.syncer().start(card, source);
+      this.syncer().start(card, source, books?.source);
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       throw err;
@@ -685,9 +781,44 @@ export class AppServices {
     // What a folder kid sees depends on their chosen folders, so their cache is their own.
     const { account } = profile;
     const viewer = account?.kind === 'folder' ? profile.id : account!.userId;
-    const session = { source, cache: new LibraryCache(this.deps.cacheRoot, source, viewer) };
+    const session: Session = {
+      source,
+      cache: new LibraryCache(this.deps.cacheRoot, source, viewer),
+      books: this.openBooks(profile),
+    };
     this.sessions.set(profileId, session);
     return session;
+  }
+
+  /** A kid whose audiobook sign-in ran out can still use their music. */
+  private openBooks(profile: KidProfile): Browsing | undefined {
+    const { books } = profile;
+    if (!books || !this.hasToken(profile, 'audiobookshelf')) return undefined;
+    const config = this.sourceConfig(books.sourceId);
+    if (config.kind !== 'audiobookshelf') return undefined;
+    const source = this.audiobookshelf(config, profile.id);
+    return { source, cache: new LibraryCache(this.deps.cacheRoot, source, books.userId) };
+  }
+
+  private audiobookshelf(config: SourceOf<'audiobookshelf'>, profileId: string) {
+    const key = tokenKey('audiobookshelf', profileId);
+    return new AudiobookshelfSource({
+      sourceId: config.id,
+      session: new AbsSession({
+        fetch: this.deps.fetch,
+        url: config.url,
+        refreshToken: this.deps.secrets.get(key)!,
+        onRefreshToken: (token) => this.deps.secrets.set(key, token),
+      }),
+      converter: this.deps.converter,
+      tempRoot: join(this.deps.cacheRoot, 'converting'),
+    });
+  }
+
+  /** The music or the audiobook half of the active kid's session, by item ID. */
+  private part(itemId: string): Browsing {
+    const session = this.activeSession();
+    return isBookId(itemId) && session.books ? session.books : session;
   }
 
   private openSource(profile: KidProfile): ContentSource {
@@ -709,6 +840,7 @@ export class AppServices {
     }
     const token = this.deps.secrets.get(tokenKey(account.kind, profile.id))!;
     if (config.kind === 'plex') return this.plexSource(config, token);
+    if (config.kind === 'audiobookshelf') return this.audiobookshelf(config, profile.id);
     if (config.kind === 'jellyfin' && account.kind === 'jellyfin')
       return this.jellyfin(config.url).forUser(config.id, {
         userId: account.userId,
@@ -756,14 +888,43 @@ export class AppServices {
 
   /** Cached library immediately; if there's no cache yet, fetch it. */
   async library(): Promise<LibraryView> {
-    const { cache } = this.activeSession();
+    const { cache, books } = this.activeSession();
+    const profileId = this.activeProfileId!;
     const cached = await cache.loadCached();
-    if (cached) return { profileId: this.activeProfileId!, offline: false, ...cached };
-    return this.refreshLibrary();
+    if (!cached) return this.refreshLibrary();
+    const shelf = (await books?.cache.loadCached())?.albums ?? [];
+    return { profileId, offline: false, ...cached, albums: [...cached.albums, ...shelf] };
+  }
+
+  /** Add the audiobooks to a music library. Trouble with one never hides the other. */
+  private async withBooks(profileId: string, music: LibraryView): Promise<LibraryView> {
+    const kid = this.deps.settings.get().profiles.find((p) => p.id === profileId);
+    if (!kid?.books) return music;
+    const { books } = this.session(profileId);
+    if (!books) return { ...music, booksProblem: 'signed-out' };
+    try {
+      const { albums } = await books.cache.refresh();
+      return { ...music, albums: [...music.albums, ...albums] };
+    } catch (err) {
+      const { code } = toNetError(err);
+      this.deps.log?.('warn', `audiobooks: ${code}`);
+      const albums = (await books.cache.loadCached())?.albums ?? [];
+      return {
+        ...music,
+        albums: [...music.albums, ...albums],
+        booksProblem: code === 'unauthorized' ? 'signed-out' : 'offline',
+      };
+    }
   }
 
   /** Refresh from the server; on network failure fall back to the cache marked offline. */
   async refreshLibrary(): Promise<LibraryView> {
+    const profileId = this.activeProfileId;
+    const music = await this.refreshMusic();
+    return this.withBooks(profileId!, music);
+  }
+
+  private async refreshMusic(): Promise<LibraryView> {
     const { cache, source } = this.activeSession();
     const profileId = this.activeProfileId!;
     try {
@@ -789,7 +950,7 @@ export class AppServices {
   }
 
   albumTracks(albumId: string): Promise<{ tracks: Track[]; fromCache: boolean }> {
-    return this.activeSession().cache.albumTracks(albumId);
+    return this.part(albumId).cache.albumTracks(albumId);
   }
 
   playlistEntries(playlistId: string): Promise<PlaylistEntry[]> {
@@ -829,18 +990,24 @@ export class AppServices {
     return { playlistId: e.playlistId, entries: await source.playlistEntries(e.playlistId) };
   }
 
-  search(term: string): Promise<SearchResults> {
-    return this.activeSession().source.search(term.slice(0, 100));
+  async search(term: string): Promise<SearchResults> {
+    const { source, books } = this.activeSession();
+    const q = term.slice(0, 100);
+    const [music, shelf] = await Promise.all([
+      source.search(q),
+      books?.source.search(q).catch(() => null),
+    ]);
+    return shelf ? { ...music, albums: [...music.albums, ...shelf.albums] } : music;
   }
 
   /** Song preview for the jfaudio:// protocol, via the active kid's account. */
   fetchPreview(trackId: string, range?: string, signal?: AbortSignal): Promise<Response> {
-    return this.activeSession().source.fetchPreview(trackId, range, signal);
+    return this.part(trackId).source.fetchPreview(trackId, range, signal);
   }
 
   /** Cover bytes for the jfimg:// protocol, via the active kid's account. */
   fetchCover(itemId: string, tag: string | undefined, size: number): Promise<Response> {
-    return this.activeSession().source.fetchCover(itemId, tag, size);
+    return this.part(itemId).source.fetchCover(itemId, tag, size);
   }
 }
 

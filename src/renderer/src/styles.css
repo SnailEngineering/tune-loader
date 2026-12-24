@@ -171,6 +171,9 @@ select {
 .source__icon {
   font-size: 2rem;
 }
+.kidbooks {
+  flex-basis: 100%;
+}
 .checks {
   display: grid;
   gap: 0.4rem;

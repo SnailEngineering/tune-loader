@@ -62,7 +62,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       setTrack(t);
       setFailed(false);
-      a.src = previewUrl(t.id);
+      a.src = previewUrl(t);
       void a.play().catch(() => setFailed(true));
     },
     toggle: () => {

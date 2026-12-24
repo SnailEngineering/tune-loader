@@ -62,12 +62,18 @@ const SOURCE_TEXT: Record<SourceView['kind'], Partial<Record<ErrorCode, string>>
     forbidden: "This computer won't let Tune Loader open that folder. Check its permissions.",
     'invalid-input': 'Type the full path to the folder, or use Choose folder.',
   },
+  audiobookshelf: {
+    'not-found': "That address doesn't look like an Audiobookshelf server.",
+    forbidden: "This account isn't allowed to do that. Check its permissions in Audiobookshelf.",
+    'server-too-old': 'This Audiobookshelf is too old. Please update it.',
+  },
 };
 
 export const SOURCE_NAMES: Record<SourceView['kind'], string> = {
   jellyfin: 'Jellyfin',
   plex: 'Plex',
   folder: 'Folder',
+  audiobookshelf: 'Audiobookshelf',
 };
 
 export function parentMessage(e: AppError, kind?: SourceView['kind']): string {

@@ -5,7 +5,10 @@
 const PATTERNS: [RegExp, string][] = [
   [/(Token=")[^"]*(")/gi, '$1[redacted]$2'],
   [/([?&](?:api_key|ApiKey|token)=)[^&\s"']+/gi, '$1[redacted]'],
-  [/("(?:AccessToken|accessToken|token|Pw|password|pin)"\s*:\s*")[^"]*(")/g, '$1[redacted]$2'],
+  [
+    /("(?:AccessToken|accessToken|refreshToken|token|Pw|password|pin)"\s*:\s*")[^"]*(")/g,
+    '$1[redacted]$2',
+  ],
   [/(X-Emby-Token:\s*)\S+/gi, '$1[redacted]'],
   [/(X-Plex-Token["']?\s*[:=]\s*["']?)[^&\s"',}]+/gi, '$1[redacted]'],
   [/("(?:authToken|authenticationToken)"\s*:\s*")[^"]*(")/g, '$1[redacted]$2'],

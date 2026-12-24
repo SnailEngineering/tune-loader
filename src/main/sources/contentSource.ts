@@ -1,5 +1,6 @@
 import type { SourceKind } from '@shared/schemas/common';
 import type {
+  ItemRef,
   AlbumSummary,
   ArtistSummary,
   PlaylistEntry,
@@ -38,6 +39,8 @@ export interface ContentSource {
   fetchAudio(trackId: string, req: AudioRequest, signal?: AbortSignal): Promise<Response>;
   /** The original file for in-app preview, honouring a Range header (seeking). */
   fetchPreview(trackId: string, range?: string, signal?: AbortSignal): Promise<Response>;
+  /** Done with this album for now: temporary downloads can go. */
+  release?(albumId: string): Promise<void>;
 
   // Playlist editing. Fails with NetError('read-only') for playlists the kid can't change.
   createPlaylist(name: string, trackIds?: string[]): Promise<string>;
@@ -47,6 +50,14 @@ export interface ContentSource {
   addToPlaylist(playlistId: string, trackIds: string[]): Promise<string[]>;
   removeFromPlaylist(playlistId: string, entryIds: string[]): Promise<void>;
   movePlaylistEntry(playlistId: string, entryId: string, newIndex: number): Promise<void>;
+}
+
+/** The source an item came from, out of the ones a kid has. */
+export function sourceOf(
+  sources: readonly (ContentSource | undefined)[],
+  item: Pick<ItemRef, 'source' | 'serverId'>,
+): ContentSource | undefined {
+  return sources.find((s) => s?.kind === item.source && s.serverId === item.serverId);
 }
 
 export interface AudioRequest {

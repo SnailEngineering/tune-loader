@@ -25,6 +25,7 @@ export interface HandlerDeps {
     | 'accountChoices'
     | 'addKid'
     | 'removeKid'
+    | 'setKidBooks'
     | 'setActiveProfile'
     | 'parentStatus'
     | 'unlockParent'
@@ -67,6 +68,11 @@ const PlaylistEditInput = z.discriminatedUnion('op', [
     newIndex: z.number().int().min(0).max(10_000),
   }),
 ]);
+const BooksAccount = z.object({
+  sourceId: Id,
+  userName: z.string().min(1).max(200),
+  password: z.string().max(500),
+});
 const NewKid = z.object({
   name: z.string().max(40),
   avatar: z.string().min(1).max(40),
@@ -92,6 +98,7 @@ const NewKid = z.object({
       sourceId: Id,
       folders: z.array(z.string().min(1).max(500)).max(500),
     }),
+    BooksAccount.extend({ kind: z.literal('audiobookshelf') }),
   ]),
 });
 const ConnectSource = z.discriminatedUnion('kind', [
@@ -100,6 +107,11 @@ const ConnectSource = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('folder'),
     path: z.string().min(1).max(2000),
+    sourceId: Id.optional(),
+  }),
+  z.object({
+    kind: z.literal('audiobookshelf'),
+    url: z.string().min(1).max(500),
     sourceId: Id.optional(),
   }),
 ]);
@@ -146,6 +158,10 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     accountChoices: (id) => validated(Id, id, (v) => s.accountChoices(v)),
     addKid: (input) => validated(NewKid, input, (v) => s.addKid(v)),
     removeKid: (id) => validated(Id, id, (v) => s.removeKid(v)),
+    setKidBooks: (id, account) =>
+      validated(z.tuple([Id, BooksAccount.nullable()]), [id, account], ([p, a]) =>
+        s.setKidBooks(p, a),
+      ),
     setActiveProfile: (id) => validated(Id, id, (v) => s.setActiveProfile(v)),
     library: () => asResult(() => s.library()),
     refreshLibrary: () => asResult(() => s.refreshLibrary()),

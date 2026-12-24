@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Where an item came from (docs/SOURCES.md; Audiobookshelf may come later). */
+/** Where an item came from (docs/SOURCES.md). */
 export const SourceKind = z.enum(['jellyfin', 'plex', 'folder', 'audiobookshelf']);
 export type SourceKind = z.infer<typeof SourceKind>;
 

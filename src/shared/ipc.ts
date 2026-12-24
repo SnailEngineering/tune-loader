@@ -58,7 +58,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
 /** A configured music source (docs/SOURCES.md). */
 export interface SourceView {
   id: string;
-  kind: 'jellyfin' | 'plex' | 'folder';
+  kind: 'jellyfin' | 'plex' | 'folder' | 'audiobookshelf';
   name: string;
   /** Its web address, or the folder's path. */
   location: string;
@@ -70,7 +70,16 @@ export type ConnectSourceInput =
   /** One of the servers `pollPlexSignIn` returned. */
   | { kind: 'plex'; serverId: string }
   /** `sourceId` re-points an existing folder source (the library moved). */
-  | { kind: 'folder'; path: string; sourceId?: string };
+  | { kind: 'folder'; path: string; sourceId?: string }
+  /** `sourceId` changes the address of an existing one. */
+  | { kind: 'audiobookshelf'; url: string; sourceId?: string };
+
+/** A kid's sign-in on an Audiobookshelf source. */
+export interface BooksAccountInput {
+  sourceId: string;
+  userName: string;
+  password: string;
+}
 
 export type PlexSignInStatus =
   | { status: 'waiting' }
@@ -92,6 +101,8 @@ export interface ProfileView {
   /** Their user name on the source, or the folders they can see. */
   accountName?: string;
   signedIn: boolean;
+  /** Audiobooks on top of their music. */
+  books?: { sourceId: string; accountName: string; signedIn: boolean };
 }
 
 export interface ParentStatusView {
@@ -152,7 +163,8 @@ export interface NewKidInput {
   account:
     | { kind: 'jellyfin'; sourceId: string; userName: string; password: string }
     | { kind: 'plex'; sourceId: string; userId: string; pin?: string }
-    | { kind: 'folder'; sourceId: string; folders: string[] };
+    | { kind: 'folder'; sourceId: string; folders: string[] }
+    | ({ kind: 'audiobookshelf' } & BooksAccountInput);
 }
 
 export interface AccountWarning {
@@ -164,6 +176,8 @@ export interface LibraryView {
   fetchedAt: string | null;
   /** True when the server couldn't be reached and this is the cached copy. */
   offline: boolean;
+  /** The music is fine but the audiobooks aren't (they may be the cached copy). */
+  booksProblem?: 'offline' | 'signed-out';
   albums: AlbumSummary[];
   artists: ArtistSummary[];
   playlists: PlaylistSummary[];
@@ -197,6 +211,11 @@ export interface TuneLoaderApi {
   accountChoices(sourceId: string): Promise<Result<AccountChoices>>;
   addKid(input: NewKidInput): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   removeKid(profileId: string): Promise<Result<null>>;
+  /** Give a kid audiobooks as well as music, sign them in again, or (null) take them away. */
+  setKidBooks(
+    profileId: string,
+    account: BooksAccountInput | null,
+  ): Promise<Result<{ profile: ProfileView; warnings: AccountWarning[] }>>;
   /** Grown-ups PIN (PLAN Phase 5): status, unlock, lock again, set/change/remove. */
   parentStatus(): Promise<ParentStatusView>;
   unlockParent(pin: string): Promise<Result<ParentStatusView>>;
@@ -355,6 +374,7 @@ export const IpcChannels = {
   accountChoices: 'setup:account-choices',
   addKid: 'setup:add-kid',
   removeKid: 'setup:remove-kid',
+  setKidBooks: 'setup:kid-books',
   setActiveProfile: 'setup:set-active-profile',
   parentStatus: 'parent:status',
   unlockParent: 'parent:unlock',
@@ -384,8 +404,11 @@ export const IpcChannels = {
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];
 
 /** Custom protocol for song previews streamed by main (PLAN Q22; token stays in main). */
-export function previewUrl(trackId: string): string {
-  return `jfaudio://track/${encodeURIComponent(trackId)}`;
+export function previewUrl(track: Pick<Track, 'id' | 'previewFrom'>): string {
+  const { previewFrom: p } = track;
+  // A media fragment: the browser starts and stops there by itself.
+  const stretch = p ? `#t=${p.startS},${p.endS}` : '';
+  return `jfaudio://track/${encodeURIComponent(track.id)}${stretch}`;
 }
 
 /** Custom protocol for cover art served by main (token never reaches the renderer). */

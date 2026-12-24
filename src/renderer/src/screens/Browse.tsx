@@ -15,7 +15,7 @@ import { gigabytes } from './Cards';
 import { AddToPlaylist, NewPlaylist, PlaylistEditor } from './Playlists';
 import { SyncProgress, SyncResult } from './SyncScreen';
 
-type Tab = 'new' | 'albums' | 'artists' | 'playlists' | 'search' | 'mycard';
+type Tab = 'new' | 'albums' | 'books' | 'artists' | 'playlists' | 'search' | 'mycard';
 type View =
   | { kind: 'tab'; tab: Tab }
   | { kind: 'album'; album: AlbumSummary; from: View }
@@ -29,6 +29,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'playlists', label: 'Playlists', icon: '📜' },
   { id: 'search', label: 'Search', icon: '🔍' },
 ];
+const BOOKS_TAB = { id: 'books' as const, label: 'Audiobooks', icon: '📚' };
+const isBook = (a: AlbumSummary) => a.kind === 'book';
 const CARD_TAB = { id: 'mycard' as const, label: 'My card', icon: '💾' };
 
 type BrowseProps = {
@@ -60,7 +62,10 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   }, [syncing]);
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>({ kind: 'tab', tab: 'albums' });
+  const [chosen, setView] = useState<View | null>(null);
+  const hasBooks = !!library?.albums.some(isBook);
+  const onlyBooks = hasBooks && library!.albums.every(isBook);
+  const view = chosen ?? { kind: 'tab' as const, tab: onlyBooks ? 'books' : 'albums' };
 
   useEffect(() => {
     let live = true;
@@ -92,7 +97,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
     return <SyncResult outcome={cardCtx.sync.outcome} onDone={cardCtx.dismissOutcome} />;
 
   const contents = cardCtx?.contents;
-  const tabs = card ? [...TABS, CARD_TAB] : TABS;
+  const tabs = [...TABS, ...(hasBooks ? [BOOKS_TAB] : []), ...(card ? [CARD_TAB] : [])];
 
   return (
     <div className="browse" style={{ ['--kid-color' as string]: profile.color }}>
@@ -134,6 +139,13 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
       {library?.offline && (
         <p className="banner" role="status">
           Can't reach the music computer. You can still look around.
+        </p>
+      )}
+      {library?.booksProblem && (
+        <p className="banner" role="status">
+          {library.booksProblem === 'signed-out'
+            ? 'Ask a grown-up to sign in to your audiobooks again.'
+            : "Can't reach the audiobooks right now. Your music still works."}
         </p>
       )}
       {contents?.interrupted && (
@@ -217,7 +229,9 @@ function ViewBody({
     case 'tab':
       switch (view.tab) {
         case 'albums':
-          return <AlbumGrid albums={library.albums} onOpen={openAlbum} />;
+          return <AlbumGrid albums={library.albums.filter((a) => !isBook(a))} onOpen={openAlbum} />;
+        case 'books':
+          return <AlbumGrid albums={library.albums.filter(isBook)} onOpen={openAlbum} />;
         case 'new':
           return (
             <AlbumGrid
@@ -399,7 +413,7 @@ function AlbumPage({
           <p>{album.albumArtist}</p>
           {album.year && <p className="muted">{album.year}</p>}
           <PutOnCard type="MusicAlbum" id={album.id} name={album.name} />
-          {tracks && (
+          {tracks && !isBook(album) && (
             <AddToPlaylist
               trackIds={tracks.map((t) => t.id)}
               library={library}
@@ -412,19 +426,21 @@ function AlbumPage({
       {tracks ? (
         <TrackList
           tracks={tracks}
-          extra={(t) => (
-            <AddToPlaylist
-              trackIds={[t.id]}
-              library={library}
-              label="＋🎶"
-              ariaLabel={`Add ${t.name} to a playlist`}
-              small
-              onChanged={onLibraryChanged}
-            />
-          )}
+          extra={(t) =>
+            !t.book && (
+              <AddToPlaylist
+                trackIds={[t.id]}
+                library={library}
+                label="＋🎶"
+                ariaLabel={`Add ${t.name} to a playlist`}
+                small
+                onChanged={onLibraryChanged}
+              />
+            )
+          }
         />
       ) : (
-        !error && <p className="muted">Loading songs…</p>
+        !error && <p className="muted">Loading {isBook(album) ? 'chapters' : 'songs'}…</p>
       )}
     </div>
   );
@@ -536,10 +552,16 @@ function SearchView({
       />
       {error && <p className="error">{error}</p>}
       {empty && <p className="muted">No music found for "{term}".</p>}
-      {results && results.albums.length > 0 && (
+      {results?.albums.some((a) => !isBook(a)) && (
         <>
           <h3>Albums</h3>
-          <AlbumGrid albums={results.albums} onOpen={onOpen} />
+          <AlbumGrid albums={results.albums.filter((a) => !isBook(a))} onOpen={onOpen} />
+        </>
+      )}
+      {results?.albums.some(isBook) && (
+        <>
+          <h3>Audiobooks</h3>
+          <AlbumGrid albums={results.albums.filter(isBook)} onOpen={onOpen} />
         </>
       )}
       {results && results.artists.length > 0 && (
@@ -677,7 +699,9 @@ function MyCard({ library }: { library: LibraryView }) {
                 {s.type === 'Playlist' ? '📜 ' : ''}
                 {s.name}
                 <span className="muted">
-                  {s.pending ? ` · ${PENDING_TEXT[s.pending]}` : ` · ${s.filesOnCard} songs`}
+                  {s.pending
+                    ? ` · ${PENDING_TEXT[s.pending]}`
+                    : ` · ${s.filesOnCard} ${s.key.startsWith('audiobookshelf:') ? 'parts' : 'songs'}`}
                   {s.unavailable ? ' · not on the music computer any more' : ''}
                 </span>
               </span>

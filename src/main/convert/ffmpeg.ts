@@ -11,7 +11,14 @@ import { NetError } from '../net/errors';
 export interface AudioConverter {
   available(): Promise<boolean>;
   /** Convert a local audio file to stereo 44.1 kHz CBR MP3 without tags. */
-  toMp3(input: string, opts: { bitrate?: number; signal?: AbortSignal }): Promise<Buffer>;
+  toMp3(input: string, opts: ConvertOptions): Promise<Buffer>;
+}
+
+export interface ConvertOptions {
+  bitrate?: number;
+  signal?: AbortSignal;
+  /** Only this stretch, in seconds. */
+  cut?: { start: number; end: number };
 }
 
 const CBR = [320, 256, 224, 192, 160, 128, 112, 96, 80, 64];
@@ -64,15 +71,15 @@ export class FfmpegConverter implements AudioConverter {
     return (await this.binary()) !== null;
   }
 
-  async toMp3(
-    input: string,
-    opts: { bitrate?: number; signal?: AbortSignal } = {},
-  ): Promise<Buffer> {
+  async toMp3(input: string, opts: ConvertOptions = {}): Promise<Buffer> {
     const bin = await this.binary();
     if (!bin) throw new NetError('no-converter', 'ffmpeg is not installed');
     opts.signal?.throwIfAborted();
     const args = [
       ...['-hide_banner', '-nostdin', '-loglevel', 'error'],
+      ...(opts.cut
+        ? ['-ss', String(opts.cut.start), '-t', String(opts.cut.end - opts.cut.start)]
+        : []),
       // Only ever read this one local file, whatever is inside it.
       ...['-protocol_whitelist', 'file,pipe', '-i', `file:${input}`],
       ...['-map', '0:a:0', '-vn', '-map_metadata', '-1'],

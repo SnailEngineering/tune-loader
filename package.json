@@ -29,6 +29,8 @@
     "dev:jellyfin": "node scripts/dev-jellyfin/setup.mjs",
     "dev:plex": "node scripts/dev-plex/setup.mjs",
     "dev:plex:stop": "docker stop tune-loader-plex",
+    "dev:audiobookshelf": "node scripts/dev-audiobookshelf/setup.mjs",
+    "dev:audiobookshelf:stop": "docker stop tune-loader-audiobookshelf",
     "dev:jellyfin:stop": "docker stop tune-loader-jellyfin",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "package:mac": "node scripts/fetch-ffmpeg.mjs mac && npm run build && electron-builder --mac",

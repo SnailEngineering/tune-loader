@@ -7,6 +7,14 @@ import { HexColor } from './common';
  */
 export const SETTINGS_SCHEMA = 2 as const;
 
+const AudiobookshelfAccount = z.object({
+  kind: z.literal('audiobookshelf'),
+  sourceId: z.string().min(1),
+  userId: z.string().min(1),
+  userName: z.string().min(1),
+});
+export type AudiobookshelfAccount = z.infer<typeof AudiobookshelfAccount>;
+
 /** Which source a kid uses, and as whom (docs/SOURCES.md). Secrets are kept elsewhere. */
 export const KidAccount = z.discriminatedUnion('kind', [
   z.object({
@@ -30,6 +38,7 @@ export const KidAccount = z.discriminatedUnion('kind', [
     /** Top-level folders this kid may see; empty = everything. */
     folders: z.array(z.string().min(1)),
   }),
+  AudiobookshelfAccount,
 ]);
 export type KidAccount = z.infer<typeof KidAccount>;
 
@@ -39,6 +48,8 @@ export const KidProfile = z.object({
   avatar: z.string().min(1),
   color: HexColor,
   account: KidAccount.optional(),
+  /** Audiobooks on top of the music in `account`. */
+  books: AudiobookshelfAccount.optional(),
 });
 export type KidProfile = z.infer<typeof KidProfile>;
 
@@ -66,6 +77,14 @@ export const MusicSource = z.discriminatedUnion('kind', [
     name: z.string(),
     /** Absolute path, on this computer or a connected network drive. */
     path: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal('audiobookshelf'),
+    /** Made up from the address: these servers have no ID of their own. */
+    id: z.string().min(1),
+    name: z.string(),
+    url: z.url(),
+    version: z.string(),
   }),
 ]);
 export type MusicSource = z.infer<typeof MusicSource>;

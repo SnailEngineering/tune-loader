@@ -12,15 +12,23 @@ import {
  * Card paths for tracks (PLAN §5.1). Paths already recorded in the manifest are reused as-is,
  * so they never move between syncs. New paths:
  *   artist-album: <root>/<AlbumArtist>/<Album> (<Year>)/[d-]NN - <Title>.<ext>
+ *   books:        Audiobooks/<Author>/<Title>/NN - <Chapter>.<ext>
  *   flat:         <root>/<AlbumArtist> - <Album>/[d-]NN - <Title>.<ext>
  * A folder belongs to one album: if another album (or foreign files) already use that name,
  * the new album gets `<Album> (2)`. Filenames dedupe case-insensitively (FAT).
  */
 
+/** Where the Y2 looks for audiobooks (it ignores case); other players just see a folder. */
+export const BOOKS_ROOT = 'Audiobooks';
+
+/** The Y2 joins folders with these names to the one above, which would merge two books. */
+const DISC_LIKE = /^(disc|disk|cd|part|pt|vol|volume|tape|side)[\s._-]*\d+$/i;
+
 export const VARIOUS_ARTISTS = 'Various Artists';
 
 export interface PathState {
   musicRoot: string;
+  booksRoot: string;
   /** Lower-cased card-relative paths of every file on the card (ours and foreign). */
   occupied: Set<string>;
   /** Lower-cased album folder → owning album ID (`foreign` for folders with files we don't own). */
@@ -39,7 +47,9 @@ export function pathState(
   musicRoot: string,
   manifestFiles: { path: string; itemId: string; albumId?: string }[],
   cardFiles: string[],
+  booksRoot = BOOKS_ROOT,
 ): PathState {
+  const roots = [musicRoot, booksRoot].map((r) => `${lower(r)}/`);
   const occupied = new Set(cardFiles.map(lower));
   const folderOwner = new Map<string, string>();
   const albumFolder = new Map<string, string>();
@@ -56,11 +66,11 @@ export function pathState(
   }
   for (const p of cardFiles) {
     const dir = lower(parentOf(p));
-    if (!ours.has(lower(p)) && !folderOwner.has(dir) && dir.startsWith(`${lower(musicRoot)}/`)) {
+    if (!ours.has(lower(p)) && !folderOwner.has(dir) && roots.some((r) => dir.startsWith(r))) {
       folderOwner.set(dir, 'foreign');
     }
   }
-  return { musicRoot, occupied, folderOwner, albumFolder, existing };
+  return { musicRoot, booksRoot, occupied, folderOwner, albumFolder, existing };
 }
 
 function albumArtistOf(tracks: Track[]): string {
@@ -70,9 +80,9 @@ function albumArtistOf(tracks: Track[]): string {
   return artists.size === 1 ? [...artists][0]! : VARIOUS_ARTISTS;
 }
 
-function trackPrefix(t: Track, multiDisc: boolean): string {
+function trackPrefix(t: Track, multiDisc: boolean, digits: number): string {
   if (t.trackNumber === undefined) return '';
-  const n = String(t.trackNumber).padStart(2, '0');
+  const n = String(t.trackNumber).padStart(digits, '0');
   return multiDisc ? `${t.discNumber ?? 1}-${n} - ` : `${n} - `;
 }
 
@@ -111,20 +121,24 @@ export function planAlbumPaths(
     folderParts = known.split('/');
   } else {
     const artist = sanitizeComponent(albumArtistOf(tracks), opts);
-    const year = tracks.find((t) => t.year)?.year;
-    const albumName = tracks[0]!.album || 'Unknown Album';
+    const book = !!tracks[0]!.book;
+    const root = book ? state.booksRoot : state.musicRoot;
+    const year = book ? undefined : tracks.find((t) => t.year)?.year;
+    let albumName = tracks[0]!.album || 'Unknown Album';
+    if (book && DISC_LIKE.test(albumName.trim()))
+      albumName = `${albumArtistOf(tracks)} - ${albumName}`;
     const base =
       p.layout === 'flat'
         ? [sanitizeComponent(`${albumArtistOf(tracks)} - ${albumName}`, opts)]
         : [artist, sanitizeComponent(year ? `${albumName} (${year})` : albumName, opts)];
     let leaf = base[base.length - 1]!;
     for (let n = 2; ; n++) {
-      const candidate = [state.musicRoot, ...base.slice(0, -1), leaf].join('/');
+      const candidate = [root, ...base.slice(0, -1), leaf].join('/');
       const owner = state.folderOwner.get(lower(candidate));
       if (!owner || owner === albumId) break;
       leaf = `${base[base.length - 1]} (${n})`;
     }
-    folderParts = [state.musicRoot, ...base.slice(0, -1), leaf];
+    folderParts = [root, ...base.slice(0, -1), leaf];
     folder = lower(folderParts.join('/'));
     state.folderOwner.set(folder, albumId);
     state.albumFolder.set(albumId, folderParts.join('/'));
@@ -137,10 +151,12 @@ export function planAlbumPaths(
     if (o.startsWith(prefix) && !o.slice(prefix.length).includes('/'))
       taken.add(o.slice(prefix.length));
 
+  // A long book needs 001, or simple players put 100 before 11.
+  const digits = Math.max(2, String(Math.max(...tracks.map((t) => t.trackNumber ?? 0))).length);
   const multiDisc = new Set(tracks.map((t) => t.discNumber ?? 1)).size > 1;
   for (const t of fresh) {
     const name = sanitizeFilename(
-      `${trackPrefix(t, multiDisc)}${t.name || 'Unknown'}`,
+      `${trackPrefix(t, multiDisc, digits)}${t.name || 'Unknown'}`,
       ext(t),
       opts,
     );

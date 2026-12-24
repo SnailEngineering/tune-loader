@@ -269,7 +269,7 @@ export class SyncController {
   }
 
   /** Start loading the card in the background; events go through `push`. */
-  start(card: CardView, source: ContentSource): void {
+  start(card: CardView, source: ContentSource, books?: ContentSource): void {
     if (this.running) throw new SyncBusyError();
     const abort = new AbortController();
     this.running = { volumeId: card.volumeId, abort };
@@ -288,6 +288,7 @@ export class SyncController {
         const manifest = await this.manifest(card);
         const result = await runSync(manifest, {
           source,
+          books,
           cards: this.deps.cards,
           mount: card.mountPoint,
           stagingRoot: this.deps.stagingRoot,

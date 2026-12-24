@@ -2,10 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { AccountChoices, AccountWarning, NewKidInput, SourceView } from '@shared/ipc';
 import { AVATARS, COLORS, SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 
-const WARNING_TEXT: Record<AccountWarning['code'], string> = {
+export const WARNING_TEXT: Record<AccountWarning['code'], string> = {
   'is-admin': 'This is an administrator account. Kids should use their own restricted one.',
   'no-download':
-    'This account is not allowed to download, so cards can\'t be loaded. In Jellyfin, turn on "Allow media downloading" for it. In Plex, turn on "Allow Downloads".',
+    'This account is not allowed to download, so cards can\'t be loaded. In Jellyfin, turn on "Allow media downloading" for it. In Plex, turn on "Allow Downloads". In Audiobookshelf, turn on "Can Download".',
   'no-transcode':
     'This account is not allowed to convert audio. Turn on "Allow audio playback that requires transcoding" in Jellyfin.',
   'no-converter':
@@ -21,8 +21,10 @@ export function AddKid({
   onDone: () => void;
   onCancel?: () => void;
 }) {
-  const [sourceId, setSourceId] = useState(sources[0]!.id);
-  const source = sources.find((s) => s.id === sourceId) ?? sources[0]!;
+  // Audiobooks can be added to any kid later, so offer music first.
+  const first = sources.find((s) => s.kind !== 'audiobookshelf') ?? sources[0]!;
+  const [sourceId, setSourceId] = useState(first.id);
+  const source = sources.find((s) => s.id === sourceId) ?? first;
   const [account, setAccount] = useState<NewKidInput['account'] | null>(null);
   const [name, setName] = useState('');
   const [avatar, setAvatar] = useState('fox');
@@ -164,30 +166,37 @@ type FieldsProps = {
 function AccountFields(props: FieldsProps) {
   switch (props.source.kind) {
     case 'jellyfin':
-      return <JellyfinFields {...props} />;
+    case 'audiobookshelf':
+      return <PasswordFields {...props} kind={props.source.kind} />;
     case 'plex':
     case 'folder':
       return <ChoiceFields {...props} />;
   }
 }
 
-function JellyfinFields({ source, onChange }: FieldsProps) {
+/** A user name and password on the source's own server. */
+export function PasswordFields({
+  source,
+  kind,
+  onChange,
+}: FieldsProps & { kind: 'jellyfin' | 'audiobookshelf' }) {
+  const server = SOURCE_NAMES[kind];
   const [userName, setUserName] = useState('');
   const [password, setPassword] = useState('');
   const update = (u: string, p: string) => {
     setUserName(u);
     setPassword(p);
-    onChange(u ? { kind: 'jellyfin', sourceId: source.id, userName: u, password: p } : null);
+    onChange(u ? { kind, sourceId: source.id, userName: u, password: p } : null);
   };
   return (
     <>
       <p className="muted">
-        Each kid signs in with their own Jellyfin account. Jellyfin decides what they can see.
+        Each kid signs in with their own {server} account. {server} decides what they can see.
       </p>
       <label>
-        Their Jellyfin username
+        Their {server} username
         <input
-          name="jellyfin-user"
+          name={`${kind}-user`}
           value={userName}
           onChange={(e) => update(e.target.value, password)}
           autoComplete="off"
@@ -195,9 +204,9 @@ function JellyfinFields({ source, onChange }: FieldsProps) {
         />
       </label>
       <label>
-        Their Jellyfin password
+        Their {server} password
         <input
-          name="jellyfin-password"
+          name={`${kind}-password`}
           type="password"
           value={password}
           onChange={(e) => update(userName, e.target.value)}

@@ -7,9 +7,10 @@ import { selectionKey, type CardManifest, type ManifestFile } from '@shared/sche
 import type { CardStore } from '../cards/cardStore';
 import { assertInside, cardPath } from '../devices/confine';
 import { NetError } from '../net/errors';
-import type { ContentSource } from '../sources/contentSource';
+import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
+import { BOOKS_ROOT } from './paths';
 import type { PlayerPreset } from './presets';
 import { writePlaylists, type DesiredPlaylist } from './playlists';
 import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
@@ -44,6 +45,8 @@ export type SyncResult =
 
 export interface SyncDeps {
   source: ContentSource;
+  /** The kid's audiobooks, when they have some as well as music. */
+  books?: ContentSource;
   cards: CardStore;
   mount: string;
   stagingRoot: string;
@@ -79,6 +82,13 @@ function cardError(err: unknown, mount: string): unknown {
   return err;
 }
 
+/** The card's audiobook folder, spelled as it is there (FAT ignores case, our lists don't). */
+async function booksRootOn(mount: string): Promise<string> {
+  const entries = await readdir(mount, { withFileTypes: true }).catch(() => []);
+  const found = entries.find((e) => e.isDirectory() && /^audiobooks$/i.test(e.name));
+  return found?.name ?? BOOKS_ROOT;
+}
+
 /** Undo a write that the journal says was interrupted (PLAN §5.4). */
 export async function recover(
   manifest: CardManifest,
@@ -86,7 +96,9 @@ export async function recover(
 ): Promise<CardManifest> {
   if (!manifest.inProgress) return manifest;
   const ours = new Set(manifest.files.map((f) => f.path));
-  const roots = [join(deps.mount, manifest.layout.musicRoot), join(deps.mount, 'Playlists')];
+  const roots = [manifest.layout.musicRoot, 'Playlists', await booksRootOn(deps.mount)].map((r) =>
+    join(deps.mount, r),
+  );
   const partial = manifest.inProgress.pending[0];
   if (partial && !ours.has(partial)) {
     try {
@@ -109,7 +121,10 @@ interface Expanded {
   unavailable: Set<string>;
 }
 
-async function expand(manifest: CardManifest, source: ContentSource): Promise<Expanded> {
+async function expand(
+  manifest: CardManifest,
+  sources: (ContentSource | undefined)[],
+): Promise<Expanded> {
   const desired: DesiredSelection[] = [];
   const playlists: DesiredPlaylist[] = [];
   const pinned = new Set<string>();
@@ -117,7 +132,8 @@ async function expand(manifest: CardManifest, source: ContentSource): Promise<Ex
   for (const sel of manifest.selections) {
     if (sel.remove) continue; // taken off the card: its files get deleted
     const key = selectionKey(sel);
-    if (sel.source !== source.kind || sel.serverId !== source.serverId) {
+    const source = sourceOf(sources, sel);
+    if (!source) {
       pinned.add(key); // another server or source: leave its files alone
       continue;
     }
@@ -226,6 +242,9 @@ async function copyToCard(staged: string, dest: string, delayMs = 0): Promise<nu
 
 const FOLDER_ART = 'folder.jpg';
 
+/** `Music` or the audiobook folder: emptied folders are removed up to here, never this one. */
+const topFolder = (mount: string, rel: string) => join(mount, rel.split('/')[0]!);
+
 /**
  * Put the cover in each album folder as `folder.jpg` when the preset wants it, for players that
  * show it when browsing folders or can't read embedded art. Removes ours where the album is
@@ -233,10 +252,10 @@ const FOLDER_ART = 'folder.jpg';
  */
 export async function writeFolderArt(
   manifest: CardManifest,
-  deps: Pick<SyncDeps, 'source' | 'cards' | 'mount' | 'preset' | 'signal' | 'findCover'>,
+  deps: Pick<SyncDeps, 'source' | 'books' | 'cards' | 'mount' | 'preset' | 'signal' | 'findCover'>,
 ): Promise<CardManifest> {
-  const { mount, source, preset, signal } = deps;
-  const root = join(mount, manifest.layout.musicRoot);
+  const { mount, preset, signal } = deps;
+  const roots = [manifest.layout.musicRoot, await booksRootOn(mount)].map((r) => join(mount, r));
   const albums = new Map<string, ManifestFile>();
   if (preset.folderJpg && preset.artPx)
     for (const f of manifest.files) {
@@ -256,10 +275,10 @@ export async function writeFolderArt(
     if (albums.has(dir) && onCard === art.size) continue;
     if (!albums.has(dir) && onCard === art.size) {
       const abs = cardPath(mount, art.path);
-      await assertInside([root], abs);
+      await assertInside(roots, abs);
       await unlink(abs);
       await unlink(appleDouble(abs)).catch(() => undefined);
-      await removeIfEmpty(dirname(abs), root);
+      await removeIfEmpty(dirname(abs), topFolder(mount, art.path));
     }
     await save((current.artwork ?? []).filter((a) => a.path !== art.path));
   }
@@ -268,15 +287,15 @@ export async function writeFolderArt(
   for (const [dir, f] of albums) {
     signal?.throwIfAborted();
     const path = `${dir}/${FOLDER_ART}`;
-    if (have.has(path) || !f.albumId || f.source !== source.kind || f.serverId !== source.serverId)
-      continue;
+    const source = sourceOf([deps.source, deps.books], f);
+    if (have.has(path) || !f.albumId || !source) continue;
     if ((await sizeOf(path)) !== null) continue; // not ours: leave it
     const jpeg = await fetchAlbumArt(source, f.albumId, preset.artPx, signal, async () =>
       deps.findCover ? deps.findCover(f.musicBrainz, preset.artPx, 80, signal) : null,
     );
     if (!jpeg) continue;
     const abs = cardPath(mount, path);
-    await assertInside([root], abs);
+    await assertInside(roots, abs);
     try {
       const fh = await open(abs, 'wx');
       try {
@@ -298,8 +317,9 @@ export async function writeFolderArt(
 export async function runSync(start: CardManifest, deps: SyncDeps): Promise<SyncResult> {
   const now = () => (deps.now ?? (() => new Date()))().toISOString();
   const { mount, cards, preset, signal } = deps;
-  const musicRootAbs = join(mount, start.layout.musicRoot);
-  const roots = [musicRootAbs, join(mount, 'Playlists')];
+  const booksRoot = await booksRootOn(mount);
+  const roots = [start.layout.musicRoot, 'Playlists', booksRoot].map((r) => join(mount, r));
+  const sources = [deps.source, deps.books];
   const progress: SyncProgress = {
     phase: 'preparing',
     filesDone: 0,
@@ -315,7 +335,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
   try {
     emit();
     let manifest = await recover(start, deps);
-    const { desired, playlists, pinned, unavailable } = await expand(manifest, deps.source);
+    const { desired, playlists, pinned, unavailable } = await expand(manifest, sources);
     const stamp = now();
     manifest = {
       ...manifest,
@@ -336,6 +356,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       preset,
       asciiOnly: manifest.layout.asciiOnly,
       musicRoot: manifest.layout.musicRoot,
+      booksRoot,
       bitrate: deps.bitrate,
       maxTranscode: deps.source.maxTranscodeBitrate,
       cluster: Number(fsInfo.bsize) || 32768,
@@ -364,7 +385,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       if (st && st.size === f.size) {
         await unlink(abs);
         await unlink(appleDouble(abs)).catch(() => undefined);
-        await removeIfEmpty(dirname(abs), musicRootAbs);
+        await removeIfEmpty(dirname(abs), topFolder(mount, f.path));
         removed++;
       }
       emit({ filesDone: ++progress.filesDone });
@@ -399,7 +420,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
         phase: 'downloading',
         current: { title: album[0]!.track.name, album: album[0]!.track.album },
       });
-      const staged = await stageAlbum(deps.source, album, {
+      const staged = await stageAlbum(sourceOf(sources, album[0]!.track)!, album, {
         dir: stagingDir,
         preset,
         signal,

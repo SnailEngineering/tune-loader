@@ -8,6 +8,7 @@ const KINDS: { kind: Kind; icon: string; text: string }[] = [
   { kind: 'jellyfin', icon: '🪼', text: 'A Jellyfin server at home' },
   { kind: 'plex', icon: '▶️', text: 'A Plex server and your Plex Home' },
   { kind: 'folder', icon: '📁', text: 'A folder on this computer, a drive or a network share' },
+  { kind: 'audiobookshelf', icon: '📚', text: 'Audiobooks from an Audiobookshelf server' },
 ];
 
 const why = (err: unknown, kind: Kind) =>
@@ -30,12 +31,13 @@ export function SourceSetup({
   const [kind, setKind] = useState<Kind | null>(source?.kind ?? null);
   const back = source ? onCancel : () => setKind(null);
 
-  if (kind === 'jellyfin') return <Jellyfin source={source} onDone={onDone} onBack={back} />;
+  if (kind === 'jellyfin' || kind === 'audiobookshelf')
+    return <Server kind={kind} source={source} onDone={onDone} onBack={back} />;
   if (kind === 'plex') return <Plex onDone={onDone} onBack={back} />;
   if (kind === 'folder') return <Folder source={source} onDone={onDone} onBack={back} />;
   return (
     <main className="panel">
-      <h1>{first ? 'Set up Tune Loader' : 'Add music'}</h1>
+      <h1>{first ? 'Set up Tune Loader' : 'Add music or audiobooks'}</h1>
       <p className="muted">For grown-ups: where is your music?</p>
       <div className="sources">
         {KINDS.map((k) => (
@@ -92,27 +94,31 @@ function ErrorText({ children }: { children: ReactNode }) {
 
 type FormProps = { source?: SourceView; onDone: () => void; onBack?: () => void };
 
-function Jellyfin({ source, onDone, onBack }: FormProps) {
+function Server({
+  kind,
+  source,
+  onDone,
+  onBack,
+}: FormProps & { kind: 'jellyfin' | 'audiobookshelf' }) {
+  const name = SOURCE_NAMES[kind];
   const [url, setUrl] = useState(source?.location ?? '');
-  const { busy, error, connect } = useConnect('jellyfin', onDone);
+  const { busy, error, connect } = useConnect(kind, onDone);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void connect({ kind: 'jellyfin', url });
+    void connect(kind === 'jellyfin' ? { kind, url } : { kind, url, sourceId: source?.id });
   };
   return (
     <main className="panel">
-      <h1>Jellyfin</h1>
-      <p className="muted">
-        Enter your Jellyfin server's address, the one you use in your browser.
-      </p>
+      <h1>{name}</h1>
+      <p className="muted">Enter your {name} server's address, the one you use in your browser.</p>
       <form onSubmit={submit} className="form">
         <label>
-          Jellyfin address
+          {name} address
           <input
             name="server-url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://jellyfin.home.example"
+            placeholder={`https://${kind}.home.example`}
             autoFocus
             required
           />

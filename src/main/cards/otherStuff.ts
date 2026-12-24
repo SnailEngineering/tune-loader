@@ -39,7 +39,7 @@ export interface OtherScan {
   files: ScannedFile[];
 }
 
-const AUDIO = /\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$/i;
+const AUDIO = /\.(mp3|m4a|m4b|aac|flac|ogg|opus|wav|wma)$/i;
 const hidden = (name: string) => name.startsWith('.');
 const groupId = (path: string) => createHash('sha1').update(path).digest('hex').slice(0, 16);
 

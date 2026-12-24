@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppState, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
+import { KidBooks } from './KidBooks';
 import { PinSettings } from './PinPad';
 
 export function GrownUps({
@@ -67,10 +68,11 @@ export function GrownUps({
             >
               Remove
             </button>
+            <KidBooks kid={p} sources={state.sources} onChanged={onChanged} />
           </li>
         ))}
       </ul>
-      <h2>Music</h2>
+      <h2>Music and audiobooks</h2>
       <ul className="plainlist">
         {state.sources.map((s) => (
           <li key={s.id} className="row">
@@ -102,7 +104,7 @@ export function GrownUps({
         </p>
       )}
       <button className="button button--ghost" onClick={() => onSource()}>
-        Add music
+        Add music or audiobooks
       </button>
       <h2>Grown-ups PIN</h2>
       {parent && <PinSettings pinSet={parent.pinSet} onChanged={refreshParent} />}
