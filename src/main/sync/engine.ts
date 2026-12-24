@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readFile, readdir, rm, rmdir, stat, statfs, unlink } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rm,
+  rmdir,
+  stat,
+  statfs,
+  unlink,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Track } from '@shared/library';
 import { selectionKey, type CardManifest, type ManifestFile } from '@shared/schemas/manifest';
@@ -102,13 +113,17 @@ export async function recover(
   const roots = [manifest.layout.musicRoot, 'Playlists', await booksRootOn(deps.mount)].map((r) =>
     join(deps.mount, r),
   );
-  const partial = manifest.inProgress.pending[0];
+  const { pending, created } = manifest.inProgress;
+  const partial = pending[0];
   if (partial && !ours.has(partial)) {
     try {
       const abs = cardPath(deps.mount, partial);
       await assertInside(roots, abs);
-      await unlink(abs);
-      deps.log?.('info', `recovered: removed partial ${partial}`);
+      // If we hadn't made the file yet, only an empty one can be ours.
+      if (created !== false || (await lstat(abs)).size === 0) {
+        await unlink(abs);
+        deps.log?.('info', `recovered: removed partial ${partial}`);
+      } else deps.log?.('warn', `recover: left ${partial} alone, we hadn't written it`);
     } catch (err) {
       if (codeOf(err) !== 'ENOENT')
         deps.log?.('warn', `recover: could not remove ${partial}: ${String(err)}`);
@@ -224,13 +239,44 @@ export async function cleanAppleDouble(mount: string, manifest: CardManifest): P
   return removed;
 }
 
-/** One stream per file, straight to the final name, then fsync (PLAN §5.5). */
-async function copyToCard(staged: string, dest: string, delayMs = 0): Promise<number> {
-  await mkdir(dirname(dest), { recursive: true });
+/** Something that isn't ours is where a song should go. */
+class InTheWayError extends Error {
+  constructor() {
+    super('a file is in the way');
+    this.name = 'InTheWayError';
+  }
+}
+
+const inTheWay = (err: unknown): never => {
+  throw ['EEXIST', 'ENOTDIR'].includes(codeOf(err) ?? '') ? new InTheWayError() : err;
+};
+
+/** Whether anything is at `abs`; a file where one of its folders should be counts. */
+const exists = (abs: string) =>
+  lstat(abs).then(
+    () => true,
+    (err) => {
+      if (codeOf(err) === 'ENOENT') return false;
+      if (codeOf(err) === 'ENOTDIR') return true;
+      throw err;
+    },
+  );
+
+/**
+ * One stream per file, straight to the final name, then fsync (PLAN §5.5). Only `overwrite`
+ * writes over a file; `created` runs once the file is there, before anything goes in it.
+ */
+async function copyToCard(
+  staged: string,
+  dest: string,
+  opts: { overwrite: boolean; created: () => Promise<void>; delayMs?: number },
+): Promise<number> {
+  await mkdir(dirname(dest), { recursive: true }).catch(inTheWay);
   const data = await readFile(staged);
-  const fh = await open(dest, 'w');
+  const fh = await open(dest, opts.overwrite ? 'w' : 'wx').catch(inTheWay);
   try {
-    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    await opts.created();
+    if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
     await fh.writeFile(data);
     await fh.sync();
   } finally {
@@ -450,18 +496,42 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           emit({ phase: 'copying', current: { title: track.name, album: track.album } });
           const dest = cardPath(mount, s.add.path);
           await assertInside(roots, dest);
+          const inTheWayOfIt = () => {
+            failed.push({ title: track.name, album: track.album, reason: 'a file is in the way' });
+            emit({ filesDone: ++progress.filesDone });
+          };
+          if (!s.add.readd && (await exists(dest))) {
+            inTheWayOfIt();
+            continue;
+          }
           const pending = staged
             .slice(i)
             .filter((x) => x.file)
             .map((x) => x.add.path);
-          manifest = await cards.save(mount, {
-            ...manifest,
-            inProgress: { jobId, startedAt: stamp, pending },
-          });
+          const journal = async (created: boolean) => {
+            manifest = await cards.save(mount, {
+              ...manifest,
+              inProgress: { jobId, startedAt: stamp, pending, created },
+            });
+          };
+          // The last song's save usually says this already; still make sure of the card.
+          if (manifest.inProgress?.pending[0] === s.add.path)
+            await cards.refuseOtherList(mount, manifest.cardId);
+          else await journal(false);
           let size: number;
           try {
-            size = await copyToCard(s.file, dest, deps.copyDelayMs);
+            size = await copyToCard(s.file, dest, {
+              overwrite: s.add.readd,
+              created: () => journal(true),
+              delayMs: deps.copyDelayMs,
+            });
           } catch (err) {
+            if (err instanceof InTheWayError) {
+              // Forget the journal entry, or recovery could take it for our half-written song.
+              manifest = await cards.save(mount, { ...manifest, inProgress: null });
+              inTheWayOfIt();
+              continue;
+            }
             if (codeOf(err) === 'ENOSPC') {
               await unlink(dest).catch(() => undefined);
               manifest = await cards.save(mount, { ...manifest, inProgress: null });
@@ -491,7 +561,9 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
             ...manifest,
             files: [...manifest.files.filter((f) => f.path !== entry.path), entry],
             inProgress:
-              pending.length > 1 ? { jobId, startedAt: stamp, pending: pending.slice(1) } : null,
+              pending.length > 1
+                ? { jobId, startedAt: stamp, pending: pending.slice(1), created: false }
+                : null,
           });
           added++;
           emit({

@@ -322,7 +322,7 @@ export class CardStore {
    * The list on the card may have changed since we read it. A damaged or missing one is fine to
    * write over (ours is good); a newer one, or another card's, is not.
    */
-  private async refuseOtherList(mount: string, cardId: string): Promise<void> {
+  async refuseOtherList(mount: string, cardId: string): Promise<void> {
     let head: string;
     try {
       const fh = await open(manifestPath(mount), 'r');

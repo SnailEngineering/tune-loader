@@ -1,8 +1,14 @@
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import NodeID3 from 'node-id3';
+import { CardStore } from '../src/main/cards/cardStore';
+import type { VolumeInfo } from '../src/main/devices/types';
 import type { ContentSource } from '../src/main/sources/contentSource';
+import type { SyncDeps } from '../src/main/sync/engine';
+import { PRESETS } from '../src/main/sync/presets';
 import type { Track } from '../src/shared/library';
+import type { CardManifest } from '../src/shared/schemas/manifest';
 
 export const FIXTURES = resolve(import.meta.dirname, 'fixtures/music');
 export const COVER = readFileSync(join(FIXTURES, 'cover.jpg'));
@@ -54,4 +60,43 @@ export function fakeSource(
     fetchAudio: async () => new Response(new Uint8Array(TONE)),
     fetchCover: async () => new Response(new Uint8Array(COVER)),
   } as unknown as ContentSource;
+}
+
+type Pick = CardManifest['selections'][number];
+
+export function fakePick(type: Pick['type'], id: string): Pick {
+  return {
+    source: 'folder',
+    serverId: 's',
+    type,
+    id,
+    name: id,
+    addedAt: new Date().toISOString(),
+  };
+}
+
+/** A folder standing in for a claimed card, and what the engine needs to load it. */
+export async function claimedCard(source: ContentSource) {
+  const base = mkdtempSync(join(tmpdir(), 'tune-loader-card-'));
+  const mount = join(base, 'card');
+  mkdirSync(mount);
+  const store = new CardStore(join(base, 'cards'), '0.0.1');
+  const manifest = await store.claim(
+    mount,
+    { id: 'v', fsType: 'vfat', sizeBytes: 32e9 } as VolumeInfo,
+    { profileId: 'p1', name: 'Ava', avatar: 'fox', color: '#FF7A00' },
+    { source: 'folder', id: 's', name: 'Music' },
+    { preset: 'innioasis-y2', musicRoot: 'Music', asciiOnly: false, sanitizerVersion: 1 },
+  );
+  const deps: SyncDeps = {
+    source,
+    cards: store,
+    mount,
+    stagingRoot: join(base, 'staging'),
+    preset: PRESETS['innioasis-y2']!,
+    bitrate: 320_000,
+    retryDelay: async () => {},
+  };
+  const picking = (...selections: Pick[]): CardManifest => ({ ...manifest, selections });
+  return { base, mount, store, manifest, deps, picking };
 }

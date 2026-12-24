@@ -94,6 +94,8 @@ export const InProgress = z
     startedAt: IsoDate,
     /** Card-relative paths still to write, in order. */
     pending: z.array(z.string()),
+    /** Whether we have made `pending[0]` yet; not said by versions that didn't record it. */
+    created: z.boolean().optional(),
   })
   .nullable();
 

@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statfsSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -171,5 +180,32 @@ suite('sync onto a real FAT32 image (macOS integration)', () => {
     // After making room, the next sync finishes the job.
     const again = await runSync(result.manifest, deps);
     expect(again.status).toBe('done');
+  }, 120_000);
+
+  it('never writes over a file that isn’t ours, whatever its capitals', async () => {
+    const dir = 'Music/Grown Up Band/Morning Coffee (2016)';
+    const theirs = join(mount, dir, '01 - ESPRESSO.MP3');
+    const result = await runSync(
+      { ...manifest, selections: [...manifest.selections, select('Morning Coffee')] },
+      {
+        ...deps,
+        onProgress: (p) => {
+          // After the plan is made, before the song is copied.
+          if (p.phase === 'downloading' && p.current?.album === 'Morning Coffee') {
+            mkdirSync(join(mount, dir), { recursive: true });
+            writeFileSync(theirs, 'theirs');
+          }
+        },
+      },
+    );
+    expect(result).toMatchObject({
+      status: 'done',
+      failed: [{ title: 'Espresso', reason: 'a file is in the way' }],
+    });
+    expect(readFileSync(theirs, 'utf8')).toBe('theirs');
+    if (result.status !== 'done') return;
+    expect(result.manifest.inProgress).toBeNull();
+    const latte = result.manifest.files.find((f) => f.path === `${dir}/02 - Latte.mp3`);
+    expect(statSync(join(mount, latte!.path)).size).toBe(latte!.size);
   }, 120_000);
 });
