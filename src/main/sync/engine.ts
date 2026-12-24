@@ -21,7 +21,7 @@ import { NetError } from '../net/errors';
 import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { scanCard } from './cardScan';
 import { fits, plan, type DesiredSelection, type PlannedAdd } from './planner';
-import { BOOKS_ROOT } from './paths';
+import { albumKey, BOOKS_ROOT } from './paths';
 import type { PlayerPreset } from './presets';
 import { writePlaylists, type DesiredPlaylist } from './playlists';
 import { fetchAlbumArt, stageAlbum, type FindCover } from './stage';
@@ -458,16 +458,16 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     const albums: PlannedAdd[][] = [];
     for (const a of planned.adds) {
       const last = albums[albums.length - 1];
-      if (last && last[0]!.track.albumId === a.track.albumId) last.push(a);
+      if (last && albumKey(last[0]!.track) === albumKey(a.track)) last.push(a);
       else albums.push([a]);
     }
     const jobId = randomUUID();
     let cardFull = false;
-    for (const album of albums) {
+    for (const [n, album] of albums.entries()) {
       if (cardFull) break;
       signal?.throwIfAborted();
       await deps.guard?.();
-      const stagingDir = join(deps.stagingRoot, jobId, album[0]!.track.albumId);
+      const stagingDir = join(deps.stagingRoot, jobId, String(n));
       emit({
         phase: 'downloading',
         current: { title: album[0]!.track.name, album: album[0]!.track.album },
@@ -545,7 +545,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
             source: track.source,
             serverId: track.serverId,
             itemId: track.id,
-            albumId: track.albumId,
+            albumId: track.albumId || undefined,
             musicBrainz: track.musicBrainz,
             ownedBy: s.add.ownedBy,
             size,

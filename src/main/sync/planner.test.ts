@@ -69,6 +69,22 @@ describe('plan (PLAN §5.4)', () => {
     expect(p.bytesToAdd).toBeGreaterThan(3 * 4_000_000);
   });
 
+  it('leaves an album that an older version split over two folders where it is', () => {
+    const split = 'Music/Band/Happy So~1/02 - Song a2.mp3';
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:A', tracks: [track('a1'), track('a2', 'alb1', 2)] }],
+        manifestFiles: [file('a1', A1, 100), file('a2', split, 200)],
+        card: new Map([
+          [A1, 100],
+          [split, 200],
+        ]),
+      }),
+    );
+    expect([p.adds, p.deletes, p.forgets]).toEqual([[], [], []]);
+    expect(p.keeps.map((f) => f.path)).toEqual([A1, split]);
+  });
+
   it('keeps present files: re-running a completed sync is a no-op', () => {
     const p = plan(
       base({

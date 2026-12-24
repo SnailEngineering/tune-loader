@@ -119,6 +119,35 @@ describe('planAlbumPaths (PLAN §5.1)', () => {
   });
 });
 
+describe('songs without an album', () => {
+  const loose = (artist: string, over: Partial<Track> = {}) =>
+    t({ albumId: '', album: '', albumArtist: artist, artists: [artist], ...over });
+
+  it('share their artist’s Unknown Album folder, now and later, whatever the year', () => {
+    const state = empty();
+    const first = planAlbumPaths([loose('Ann', { name: 'A', year: 1999 })], mp3, y2, false, state);
+    expect([...first.values()]).toEqual(['Music/Ann/Unknown Album/A.mp3']);
+    const next = pathState(
+      'Music',
+      [{ path: 'Music/Ann/Unknown Album/A.mp3', itemId: 'a' }],
+      ['Music/Ann/Unknown Album/A.mp3'],
+    );
+    const later = planAlbumPaths([loose('ANN', { name: 'B', year: 2001 })], mp3, y2, false, next);
+    expect([...later.values()]).toEqual(['Music/ANN/Unknown Album/B.mp3']);
+  });
+
+  it('keep out of a real album of that name', () => {
+    const state = pathState(
+      'Music',
+      [{ path: 'Music/Ann/Unknown Album/1.mp3', itemId: 'x', albumId: 'real' }],
+      [],
+    );
+    expect([
+      ...planAlbumPaths([loose('Ann', { name: 'A' })], mp3, y2, false, state).values(),
+    ]).toEqual(['Music/Ann/Unknown Album (2)/A.mp3']);
+  });
+});
+
 describe('long names', () => {
   const author = 'Some Author With A Really Long Name And Friends feat. Everybody';
   const series = 'The Extraordinarily Long And Winding Adventures Of Somebo';

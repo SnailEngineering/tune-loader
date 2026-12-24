@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
 import { claimedCard, fakePick, fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import { recover, runSync } from './engine';
@@ -157,5 +158,49 @@ describe('loading again', () => {
     const again = await runSync(first.manifest, c.deps);
     expect(again).toMatchObject({ status: 'done', added: 1, failed: [] });
     expect(await c.read(PATHS[0]!)).toBe(good);
+  });
+});
+
+describe('songs without an album', () => {
+  const loose = (id: string, artist: string, imageTag?: string): Track => ({
+    ...fakeTrack(id, 1),
+    albumId: '',
+    album: '',
+    artists: [artist],
+    albumArtist: artist,
+    imageTag,
+  });
+  const songs = [loose('a', 'Ann', 'tag'), loose('b', 'Bob')];
+
+  it('load from a playlist, each under its artist, with its own cover', async () => {
+    const source = fakeSource(ALBUMS, { mix: [...songs, ...ALBUMS.alb] });
+    const covers: string[] = [];
+    const released: string[] = [];
+    const fetch = source.fetchCover.bind(source);
+    source.fetchCover = async (id, ...rest) => {
+      covers.push(id);
+      return fetch(id, ...rest);
+    };
+    source.release = async (id) => void released.push(id);
+    const c = await card(source);
+    const result = await runSync(c.picking(fakePick('Playlist', 'mix')), c.deps);
+    expect(result).toMatchObject({ status: 'done', added: 5, failed: [] });
+    if (result.status !== 'done') return;
+    expect(result.manifest.files.map((f) => [f.path, f.albumId])).toEqual([
+      ['Music/Ann/Unknown Album/01 - Song 1.mp3', undefined],
+      ['Music/Bob/Unknown Album/01 - Song 1.mp3', undefined],
+      ...PATHS.map((p) => [p, 'alb']),
+    ]);
+    expect(covers.filter((id) => id !== 'alb')).toEqual(['a-1']);
+    expect(released).toEqual(['alb']);
+    for (const f of result.manifest.files) expect(await c.read(f.path)).not.toBe('');
+  });
+
+  it('stays put when loaded again', async () => {
+    const c = await card(fakeSource({}, { mix: songs }));
+    const first = await runSync(c.picking(fakePick('Playlist', 'mix')), c.deps);
+    if (first.status !== 'done') throw new Error(first.status);
+    const again = await runSync(first.manifest, c.deps);
+    expect(again).toMatchObject({ status: 'done', added: 0, removed: 0, failed: [] });
   });
 });

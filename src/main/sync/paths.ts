@@ -1,4 +1,5 @@
 import type { Track } from '@shared/library';
+import { fold } from '../library/fold';
 import type { PlayerPreset } from './presets';
 import {
   dedupe,
@@ -77,6 +78,9 @@ export function pathState(
   return { musicRoot, booksRoot, occupied, folderOwner, albumFolder, existing };
 }
 
+/** What to group a song by. One without an album goes with the artist's others like it. */
+export const albumKey = (t: Track) => t.albumId || `loose:${fold(t.albumArtist)}`;
+
 function albumArtistOf(tracks: Track[]): string {
   const name = tracks[0]?.albumArtist?.trim();
   if (name) return name;
@@ -91,7 +95,7 @@ function trackPrefix(t: Track, multiDisc: boolean, digits: number): string {
 }
 
 /**
- * Assign paths for one album's tracks (all with the same albumId), in order. Mutates `state`
+ * Assign paths for one album's tracks (all with the same `albumKey`), in order. Mutates `state`
  * so later albums see these paths as taken. `ext` gives the output extension per track ID.
  */
 export function planAlbumPaths(
@@ -103,7 +107,7 @@ export function planAlbumPaths(
 ): Map<string, string> {
   const out = new Map<string, string>();
   if (!tracks.length) return out;
-  const albumId = tracks[0]!.albumId;
+  const key = albumKey(tracks[0]!);
   const opts: SanitizeOptions = {
     asciiOnly: asciiOnly || p.asciiOnly,
     maxComponent: p.maxComponent,
@@ -129,12 +133,13 @@ export function planAlbumPaths(
   }));
 
   // Folder: reuse this album's folder if it already has one, else claim a free name.
-  let dir = state.albumFolder.get(albumId);
+  let dir = state.albumFolder.get(key);
   if (!dir) {
     const artist = sanitizeComponent(albumArtistOf(tracks), opts);
     const book = !!tracks[0]!.book;
     const root = book ? state.booksRoot : state.musicRoot;
-    const year = book ? undefined : tracks.find((t) => t.year)?.year;
+    // Songs without an album come from different years: theirs isn't part of the name.
+    const year = book || !tracks[0]!.albumId ? undefined : tracks.find((t) => t.year)?.year;
     let albumName = tracks[0]!.album || 'Unknown Album';
     if (book && DISC_LIKE.test(albumName.trim()))
       albumName = `${albumArtistOf(tracks)} - ${albumName}`;
@@ -150,10 +155,10 @@ export function planAlbumPaths(
       parts[parts.length - 1] += suffix;
       dir = parts.join('/');
       const owner = state.folderOwner.get(lower(dir));
-      if (!owner || owner === albumId) break;
+      if (!owner || owner === key) break;
     }
-    state.folderOwner.set(lower(dir), albumId);
-    state.albumFolder.set(albumId, dir);
+    state.folderOwner.set(lower(dir), key);
+    state.albumFolder.set(key, dir);
   }
   const folder = lower(dir);
 

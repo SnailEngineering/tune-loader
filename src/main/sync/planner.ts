@@ -1,7 +1,7 @@
 import type { Track } from '@shared/library';
 import type { ManifestFile } from '@shared/schemas/manifest';
 import { availableBytes, estimateTrackBytes } from './estimate';
-import { planAlbumPaths, pathState } from './paths';
+import { planAlbumPaths, pathState, albumKey } from './paths';
 import type { PlayerPreset } from './presets';
 import { decideOutput, type OutputDecision } from './transcode';
 
@@ -116,9 +116,10 @@ export function plan(input: PlanInput): SyncPlan {
   const albums = new Map<string, Track[]>();
   for (const { track } of wanted.values()) {
     if (kept.has(track.id)) continue;
-    const list = albums.get(track.albumId) ?? [];
+    const key = albumKey(track);
+    const list = albums.get(key) ?? [];
     list.push(track);
-    albums.set(track.albumId, list);
+    albums.set(key, list);
   }
 
   const adds: PlannedAdd[] = [];

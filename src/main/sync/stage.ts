@@ -160,7 +160,10 @@ async function stageOne(
   };
 }
 
-/** Stage one album's adds (all the same albumId), preserving order in the result. */
+/**
+ * Stage one album's adds (all the same `albumKey`), preserving order in the result. Songs without
+ * an album only share a folder: each has its own cover.
+ */
 export async function stageAlbum(
   source: ContentSource,
   adds: PlannedAdd[],
@@ -170,16 +173,21 @@ export async function stageAlbum(
   if (!adds.length) return [];
   const albumId = adds[0]!.track.albumId;
   const { artPx } = opts.preset;
-  const cover = await fetchAlbumArt(source, albumId, artPx, opts.signal, async () => {
-    const mb = adds.find((a) => a.track.musicBrainz)?.track.musicBrainz;
-    return (await opts.findCover?.(mb, artPx, 80, opts.signal)) ?? null;
-  });
-  const discTotal = Math.max(...adds.map((a) => a.track.discNumber ?? 1));
+  const albumCover = albumId
+    ? await fetchAlbumArt(source, albumId, artPx, opts.signal, async () => {
+        const mb = adds.find((a) => a.track.musicBrainz)?.track.musicBrainz;
+        return (await opts.findCover?.(mb, artPx, 80, opts.signal)) ?? null;
+      })
+    : null;
+  const coverOf = async ({ track }: PlannedAdd) =>
+    !albumId && track.imageTag ? fetchAlbumArt(source, track.id, artPx, opts.signal) : albumCover;
+  const discTotal = albumId ? Math.max(...adds.map((a) => a.track.discNumber ?? 1)) : 1;
   const results = new Array<StagedTrack>(adds.length);
   let next = 0;
   const worker = async () => {
     while (next < adds.length) {
       const i = next++;
+      const cover = await coverOf(adds[i]!);
       results[i] = await stageOne(source, adds[i]!, i, discTotal, cover, opts);
       opts.onTrackStaged?.(results[i]!);
     }
@@ -187,7 +195,7 @@ export async function stageAlbum(
   try {
     await Promise.all([worker(), worker()]);
   } finally {
-    await source.release?.(albumId).catch(() => undefined);
+    if (albumId) await source.release?.(albumId).catch(() => undefined);
   }
   return results;
 }
