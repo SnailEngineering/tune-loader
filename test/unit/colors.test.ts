@@ -34,3 +34,17 @@ describe('outlines of controls', () => {
       expect(contrast(value(block, '--outline'), value(block, on))).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('the style sheet', () => {
+  it("puts the right text color on every button in the kid's color", () => {
+    const filled = [...css.matchAll(/([^{}]+)\{([^{}]*background: var\(--kid-color[^{}]*)\}/g)];
+    // The bars of a meter or progress line carry no text.
+    const texted = filled.filter(([, selector]) => !selector!.includes('__bar'));
+    expect(texted.length).toBeGreaterThanOrEqual(6);
+    for (const [, selector, body] of texted)
+      expect([selector!.trim(), body]).toEqual([
+        selector!.trim(),
+        expect.stringMatching(/\bcolor: var\(--on-kid\);/),
+      ]);
+  });
+});
