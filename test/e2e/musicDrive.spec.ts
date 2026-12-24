@@ -47,7 +47,7 @@ test('the drive the music is on is never used as a card', async () => {
     // With only that drive in, the family is not stuck.
     await page.getByRole('button', { name: 'Just look around' }).click();
     await page.getByRole('button', { name: /Ava/ }).click();
-    await expect(page.getByRole('button', { name: /Alb/ })).toBeVisible();
+    await expect(page.locator('.tile', { hasText: 'Alb' })).toBeVisible();
     await page.reload();
     await page.getByRole('button', { name: 'Grown-ups' }).click();
     await expect(page.getByRole('button', { name: 'Add a kid' })).toBeVisible();
