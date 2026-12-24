@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc';
 import type { PlaylistEntry } from '@shared/library';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
@@ -32,17 +32,27 @@ function useEdit() {
   };
 }
 
-/** "New playlist" with name ideas; calls back with the new playlist. */
+/**
+ * "New playlist" with name ideas; calls back with the new playlist, and whether the form is still
+ * open: the kid may have gone elsewhere while it was being made.
+ */
 export function NewPlaylist({
   trackIds = [],
   onCreated,
   onCancel,
 }: {
   trackIds?: string[];
-  onCreated: (playlistId: string, name: string) => void;
+  onCreated: (playlistId: string, name: string, waiting: boolean) => void;
   onCancel: () => void;
 }) {
   const edit = useEdit();
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +62,7 @@ export function NewPlaylist({
     setBusy(true);
     try {
       const r = await edit({ op: 'create', name: trimmed, trackIds });
-      onCreated(r.playlistId, trimmed);
+      onCreated(r.playlistId, trimmed, open.current);
     } catch (err) {
       setError(message(err));
       setBusy(false);

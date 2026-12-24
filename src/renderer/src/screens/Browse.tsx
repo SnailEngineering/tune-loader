@@ -266,9 +266,10 @@ function ViewBody({
         case 'playlists':
           return (
             <PlaylistsTab
-              onCreated={(playlistId, name) => {
+              onCreated={(playlistId, name, waiting) => {
                 onLibraryChanged();
-                setView({ kind: 'playlist', playlistId, name, from: view });
+                // A kid who has moved on stays where they went.
+                if (waiting) setView({ kind: 'playlist', playlistId, name, from: view });
               }}
             >
               {library.playlists.length ? (
@@ -323,7 +324,7 @@ function PlaylistsTab({
   onCreated,
 }: {
   children: ReactNode;
-  onCreated: (playlistId: string, name: string) => void;
+  onCreated: (playlistId: string, name: string, waiting: boolean) => void;
 }) {
   const [making, setMaking] = useState(false);
   return (
