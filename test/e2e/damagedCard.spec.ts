@@ -1,0 +1,62 @@
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { song } from '../unit-helpers';
+import { launch } from './helpers';
+
+/** A folder source with kid "Ava", and a card with one loaded album. */
+async function loadedCard() {
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const music = join(userData, 'music');
+  const card = join(userData, 'fake-card');
+  song(music, 'Band/Alb/01.mp3', { title: 'One', album: 'Alb', artist: 'Band', trackNumber: '1' });
+  const launched = await launch({
+    userData,
+    fakeCards: [card],
+    env: { OFFLINE_SYNCER_FAKE_VOLUMES: JSON.stringify({ [card]: { volumeUuid: 'CARD-1' } }) },
+  });
+  const { page } = launched;
+  await page.getByRole('button', { name: /Folder/ }).click();
+  await page.getByLabel('Folder', { exact: true }).fill(music);
+  await page.getByRole('button', { name: 'Use this folder' }).click();
+  await page.getByLabel("Kid's name").fill('Ava');
+  await page.getByRole('button', { name: 'fox' }).click();
+  await page.getByRole('button', { name: 'Add kid' }).click();
+  await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+  mkdirSync(card);
+  await page.getByRole('button', { name: /Ava/ }).click();
+  await page.locator('.tile', { hasText: 'Alb' }).click();
+  await page.getByRole('button', { name: '➕ Put on my card' }).click();
+  await page.getByRole('button', { name: /Load my card/ }).click();
+  await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'OK' }).click();
+  const list = join(card, '.offline-syncer/manifest.json');
+  return { ...launched, card, list };
+}
+
+/** Both copies on the card, so neither can stand in for the other. */
+const rewrite = (list: string, change: (text: string) => string) => {
+  const text = change(readFileSync(list, 'utf8'));
+  for (const file of [list, `${list}.bak`]) writeFileSync(file, text);
+  return text;
+};
+
+const files = (card: string) =>
+  readdirSync(card, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => [join(e.parentPath, e.name), readFileSync(join(e.parentPath, e.name), 'base64')])
+    .sort();
+
+test('a list from a newer version is left alone', async () => {
+  const { page, card, list, close } = await loadedCard();
+  try {
+    rewrite(list, (t) => t.replace('"schema": 2', '"schema": 3'));
+    const before = files(card);
+    await expect(page.getByRole('heading', { name: 'Tune Loader needs an update' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Whose card/ })).toHaveCount(0);
+    expect(files(card)).toEqual(before);
+  } finally {
+    await close();
+  }
+});

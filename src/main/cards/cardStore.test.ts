@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { VolumeInfo } from '../devices/types';
-import { CardStore, manifestPath } from './cardStore';
+import { CardListError, CardStore, CardSwappedError, manifestPath } from './cardStore';
 
 let base: string;
 let mount: string;
@@ -119,5 +119,125 @@ describe('CardStore', () => {
     expect(await store.read(mount)).toBeNull();
     expect((await store.findBackupFor(volume('UUID-9')))?.cardId).toBe(m.cardId);
     expect(await store.findBackupFor(volume('OTHER'))).toBeNull();
+  });
+});
+
+const server = { source: 'jellyfin' as const, id: 's1', name: 'Home' };
+
+/** A claimed card, and the text of its list. */
+async function claimed(store = new CardStore(backups, '0.0.1')) {
+  const m = await store.claim(mount, volume('U'), owner, server, layout);
+  return { store, m, good: await readFile(manifestPath(mount), 'utf8') };
+}
+
+/** Make the three list files exactly these (null: no such file). */
+async function lists(main: string | null, bak: string | null = null, tmp: string | null = null) {
+  await mkdir(join(mount, '.offline-syncer'), { recursive: true });
+  for (const [suffix, text] of [
+    ['', main],
+    ['.bak', bak],
+    ['.tmp', tmp],
+  ] as const) {
+    await rm(`${manifestPath(mount)}${suffix}`, { force: true });
+    if (text !== null) await writeFile(`${manifestPath(mount)}${suffix}`, text);
+  }
+}
+
+/** Every list file on the card, byte for byte. */
+async function bytes() {
+  const dir = join(mount, '.offline-syncer');
+  const names = (await readdir(dir)).sort();
+  return Promise.all(names.map(async (n) => [n, await readFile(join(dir, n), 'utf8')]));
+}
+
+describe('what state a card list is in', () => {
+  const newer = (good: string) => good.replace('"schema": 2', '"schema": 3');
+  const cut = (good: string) => good.slice(0, good.length / 2);
+  type Files = (good: string) => [string | null, (string | null)?, (string | null)?];
+  const table: [string, Files, string][] = [
+    ['no list at all', () => [null], 'none'],
+    ['a valid list', (g) => [g], 'ok'],
+    ['a valid list and a newer .bak', (g) => [g, newer(g)], 'ok'],
+    ['no main, valid .bak', (g) => [null, g], 'ok'],
+    ['cut off main, valid .tmp', (g) => [cut(g), null, g], 'ok'],
+    ['a newer main', (g) => [newer(g)], 'newer'],
+    ['a newer main and an older valid .bak', (g) => [newer(g), g], 'newer'],
+    ['a newer main that is also cut off', (g) => [cut(newer(g)), g], 'newer'],
+    ['invalid main, newer .bak', (g) => ['{ broken', newer(g)], 'newer'],
+    ['no main, valid .bak, newer .tmp', (g) => [null, g, newer(g)], 'newer'],
+    ['cut off main only', (g) => [cut(g)], 'damaged'],
+    ['nothing valid', (g) => ['', cut(g), '{}'], 'damaged'],
+  ];
+  it.each(table)('%s: %s', async (_name, files, state) => {
+    const { store, good } = await claimed();
+    await lists(...files(good));
+    expect((await store.inspect(mount)).state).toBe(state);
+  });
+
+  it('a list that cannot be read is unreadable, never missing', async () => {
+    const { store, good } = await claimed();
+    await lists(good, good);
+    await chmod(manifestPath(mount), 0o000);
+    expect((await store.inspect(mount)).state).toBe('unreadable');
+    await expect(store.read(mount)).rejects.toThrow(CardListError);
+    await chmod(manifestPath(mount), 0o644);
+  });
+
+  it('a README on its own is no list', async () => {
+    await mkdir(join(mount, '.offline-syncer'));
+    await writeFile(join(mount, '.offline-syncer', 'README.txt'), 'x');
+    expect((await new CardStore(backups, '0.0.1').inspect(mount)).state).toBe('none');
+  });
+
+  it('a damaged list still tells which card it was', async () => {
+    const { store, m, good } = await claimed();
+    await lists(cut(good));
+    expect(await store.inspect(mount)).toEqual({ state: 'damaged', cardId: m.cardId });
+  });
+});
+
+describe('never overwriting a list', () => {
+  const newer = (good: string) => good.replace('"schema": 2', '"schema": 3');
+
+  it.each([
+    ['ok', (g: string) => [g]],
+    ['newer', (g: string) => [newer(g), g]],
+    ['damaged', () => ['{ broken']],
+  ] as [string, (good: string) => [string, string?]][])(
+    'claim refuses a card whose list is %s',
+    async (_state, files) => {
+      const { store, good } = await claimed();
+      await lists(...files(good));
+      const before = await bytes();
+      await expect(store.claim(mount, volume('U'), owner, server, layout)).rejects.toThrow(
+        CardListError,
+      );
+      expect(await bytes()).toEqual(before);
+    },
+  );
+
+  it('save refuses a list written by a newer version', async () => {
+    const { store, m, good } = await claimed();
+    await lists(newer(good));
+    const before = await bytes();
+    await expect(store.save(mount, m)).rejects.toThrow(CardListError);
+    expect(await bytes()).toEqual(before);
+  });
+
+  it('save refuses another card that turned up at the same place', async () => {
+    const { store, m, good } = await claimed();
+    await lists(good.replace(m.cardId, '00000000-0000-4000-8000-000000000000'));
+    const before = await bytes();
+    await expect(store.save(mount, m)).rejects.toThrow(CardSwappedError);
+    expect(await bytes()).toEqual(before);
+  });
+
+  it('save still writes over a damaged or missing list', async () => {
+    const { store, m } = await claimed();
+    await lists('{ broken');
+    await store.save(mount, m);
+    await lists(null);
+    await store.save(mount, m);
+    expect((await store.inspect(mount)).state).toBe('ok');
   });
 });

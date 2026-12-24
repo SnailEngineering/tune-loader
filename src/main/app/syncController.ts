@@ -13,7 +13,7 @@ import type {
 } from '@shared/ipc';
 import type { SourceKind } from '@shared/schemas/common';
 import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
-import type { CardStore } from '../cards/cardStore';
+import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
 import type { ContentSource } from '../sources/contentSource';
 import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
@@ -370,7 +370,7 @@ export class SyncController {
           );
         }
       } catch (err) {
-        if (err instanceof CardLostError) {
+        if (err instanceof CardLostError || err instanceof CardSwappedError) {
           log('warn', err.message);
           outcome = { status: 'card-lost' };
           if (card.cardId) this.lost = { cardId: card.cardId, name: card.owner?.name ?? '' };

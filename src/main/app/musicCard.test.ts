@@ -46,7 +46,7 @@ async function make() {
       allowVirtual: false,
       holdsMusic: await music.check(volumes),
     }),
-    readManifest: async (mount) => (await cards.read(mount))?.manifest ?? null,
+    inspect: (mount) => cards.inspect(mount),
     matchProfile: (owner) => services.matchProfile(owner),
     onChange: (list) => services.onCardsChanged(list),
   });

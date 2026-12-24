@@ -1,14 +1,22 @@
 import { statfs } from 'node:fs/promises';
-import type { CardView } from '@shared/ipc';
+import type { CardProblem, CardView } from '@shared/ipc';
 import type { CardManifest } from '@shared/schemas/manifest';
+import type { Inspection } from '../cards/cardStore';
 import { classifyVolume, type SafetyContext } from './safety';
 import type { DeviceProvider, VolumeInfo } from './types';
 
 /**
  * Polls the OS adapter (PLAN §3.5), classifies volumes (§3.6), reads card manifests and emits
  * the card list whenever it changes. Removable volumes that fail only "soft" rules (wrong
- * filesystem, read-only, too big) are included with `problems` so the UI can explain them.
+ * filesystem, read-only, too big) are included with `problems` so the UI can explain them, as
+ * are cards whose list can't be used.
  */
+
+const LIST_PROBLEM: Partial<Record<Inspection['state'], CardProblem>> = {
+  newer: 'newer-list',
+  damaged: 'damaged-list',
+  unreadable: 'unreadable',
+};
 
 const HINT_PROBLEMS = new Set([
   'unsupported-fs',
@@ -21,7 +29,7 @@ const HINT_PROBLEMS = new Set([
 export interface WatcherDeps {
   provider: DeviceProvider;
   safety: (volumes: VolumeInfo[]) => SafetyContext | Promise<SafetyContext>;
-  readManifest: (mount: string) => Promise<CardManifest | null>;
+  inspect: (mount: string) => Promise<Inspection>;
   matchProfile: (owner: CardManifest['owner']) => string | null;
   freeBytes?: (mount: string, volume: VolumeInfo) => Promise<number>;
   intervalMs?: number;
@@ -121,9 +129,11 @@ export class DeviceWatcher {
           continue;
         }
         seen.set(v.id, v);
-        const manifest = eligible
-          ? await this.deps.readManifest(v.mountPoint).catch(() => null)
+        const found: Inspection | null = eligible
+          ? await this.deps.inspect(v.mountPoint).catch(() => ({ state: 'unreadable' }) as const)
           : null;
+        const manifest = found?.state === 'ok' ? found.manifest : null;
+        const listProblem = found && LIST_PROBLEM[found.state];
         const free = await (this.deps.freeBytes ?? defaultFree)(v.mountPoint, v).catch(() => 0);
         cards.push({
           volumeId: v.id,
@@ -142,7 +152,7 @@ export class DeviceWatcher {
               }
             : null,
           localProfileId: manifest ? this.deps.matchProfile(manifest.owner) : null,
-          problems: eligible ? [] : reasons,
+          problems: eligible ? (listProblem ? [listProblem] : []) : reasons,
         });
       }
       cards.sort((a, b) => a.label.localeCompare(b.label) || a.volumeId.localeCompare(b.volumeId));

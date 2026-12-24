@@ -45,7 +45,10 @@ function setup(
   const w = new DeviceWatcher({
     provider,
     safety: () => ctx,
-    readManifest: async (mount) => (manifests[mount] as CardManifest) ?? null,
+    inspect: async (mount) =>
+      manifests[mount]
+        ? { state: 'ok', manifest: manifests[mount] as CardManifest, from: 'primary' }
+        : { state: 'none' },
     matchProfile: (o) => (o.profileId === 'p-local' ? 'p-local' : null),
     freeBytes: async () => 1e9,
     onChange,
@@ -89,6 +92,32 @@ describe('DeviceWatcher', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a card whose list cannot be used, with the reason', async () => {
+    const { w, list } = setup([vol('sd1')]);
+    const states = [
+      ['newer', ['newer-list']],
+      ['damaged', ['damaged-list']],
+      ['unreadable', ['unreadable']],
+      [new Error('EIO'), ['unreadable']],
+    ] as const;
+    for (const [state, problems] of states) {
+      list.current = [vol('sd1')];
+      const broken = new DeviceWatcher({
+        provider: { name: 't', list: async () => list.current, eject: async () => {} },
+        safety: () => ctx,
+        inspect: async () => {
+          if (state instanceof Error) throw state;
+          return { state };
+        },
+        matchProfile: () => null,
+        freeBytes: async () => 1e9,
+        onChange: () => {},
+      });
+      expect((await broken.poll())[0]).toMatchObject({ cardId: null, problems });
+    }
+    expect((await w.poll())[0]!.problems).toEqual([]);
+  });
+
   it('only emits when membership or identity changes', async () => {
     const { w, list, onChange } = setup([vol('sd1')]);
     await w.poll();
@@ -111,7 +140,7 @@ describe('DeviceWatcher', () => {
         eject: async () => {},
       },
       safety: () => ctx,
-      readManifest: async () => null,
+      inspect: async () => ({ state: 'none' }),
       matchProfile: () => null,
       onChange: () => {},
       onError: (e) => errors.push(e),

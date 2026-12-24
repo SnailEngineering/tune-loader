@@ -143,7 +143,10 @@ export type CardProblem =
   | 'read-only'
   | 'unsupported-fs'
   | 'holds-music'
-  | 'music-unknown';
+  | 'music-unknown'
+  | 'newer-list'
+  | 'damaged-list'
+  | 'unreadable';
 
 export interface CardView {
   volumeId: string;

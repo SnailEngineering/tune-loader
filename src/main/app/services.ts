@@ -32,7 +32,7 @@ import type {
   KidProfile,
   MusicSource,
 } from '@shared/schemas/settings';
-import type { CardStore } from '../cards/cardStore';
+import { CardListError, type CardStore } from '../cards/cardStore';
 import type { DeviceWatcher } from '../devices/watcher';
 import { ParentLockedError, type ParentLock } from './parentLock';
 import {
@@ -709,19 +709,30 @@ export class AppServices {
     const { watcher, cards } = this.devices();
     const volume = watcher.volume(volumeId);
     if (!volume) fail('not-found', 'That card is not inserted any more');
-    await cards.claim(
-      mount,
-      volume,
-      {
-        profileId: profile.id,
-        name: profile.name,
-        avatar: profile.avatar,
-        color: profile.color,
-        account: { source: account.kind, serverId: config.id, userId: account.userId },
-      },
-      { source: config.kind, id: config.id, name: config.name },
-      { preset: settings.player.preset, musicRoot: 'Music', asciiOnly: false, sanitizerVersion: 1 },
-    );
+    await cards
+      .claim(
+        mount,
+        volume,
+        {
+          profileId: profile.id,
+          name: profile.name,
+          avatar: profile.avatar,
+          color: profile.color,
+          account: { source: account.kind, serverId: config.id, userId: account.userId },
+        },
+        { source: config.kind, id: config.id, name: config.name },
+        {
+          preset: settings.player.preset,
+          musicRoot: 'Music',
+          asciiOnly: false,
+          sanitizerVersion: 1,
+        },
+      )
+      .catch(async (err: unknown) => {
+        if (!(err instanceof CardListError)) throw err;
+        await watcher.pollAfresh(); // the card list was out of date
+        fail('invalid-input', err.message);
+      });
     this.deps.log?.('info', `Card ${volumeId} claimed for profile ${profile.id}`);
     const updated = (await watcher.poll()).find((c) => c.volumeId === volumeId);
     if (!updated?.cardId) fail('internal', 'Claimed the card but could not read it back');

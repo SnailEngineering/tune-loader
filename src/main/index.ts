@@ -192,7 +192,7 @@ async function start(): Promise<BrowserWindow> {
       allowVirtual,
       holdsMusic: await music.check(volumes),
     }),
-    readManifest: async (mount) => (await cardStore.read(mount))?.manifest ?? null,
+    inspect: (mount) => cardStore.inspect(mount),
     matchProfile: (owner) => services.matchProfile(owner),
     onChange: (cards) => {
       log.info(

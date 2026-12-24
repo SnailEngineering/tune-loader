@@ -13,6 +13,10 @@ const PROBLEM_TEXT: Record<CardProblem, string> = {
   'not-removable': 'This is not a removable card.',
   virtual: 'This is not a real card.',
   'contains-app': 'This drive holds Tune Loader itself.',
+  'newer-list':
+    'This card was last used with a newer Tune Loader. Ask a grown-up to update Tune Loader on this computer.',
+  'damaged-list': "The list of what's on this card is damaged. The music is still there.",
+  unreadable: "Tune Loader can't read this card. Take it out, put it back in and try again.",
   'holds-music': "Your music library is on this drive, so it can't be used as a music card.",
   'music-unknown':
     "Tune Loader can't tell if your music library is on this drive. Ask a grown-up to connect the music folder once, or remove it in Grown-ups.",
@@ -174,7 +178,13 @@ export function CardProblemNotice({
   const unmounted = card.problems.includes('not-mounted');
   return (
     <main className="panel panel--center">
-      <h1>{unmounted ? 'Found a card!' : "This card can't be used yet"}</h1>
+      <h1>
+        {card.problems.includes('newer-list')
+          ? 'Tune Loader needs an update'
+          : unmounted
+            ? 'Found a card!'
+            : "This card can't be used yet"}
+      </h1>
       {card.problems.map((p) => (
         <p key={p} className="warning">
           {PROBLEM_TEXT[p]}
