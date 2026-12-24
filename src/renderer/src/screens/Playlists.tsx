@@ -246,8 +246,10 @@ export function PlaylistEditor({
       if (r.entries) setEntries(r.entries);
       setUndo(next);
       setError(null);
+      return true;
     } catch (err) {
       setError(message(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -309,7 +311,7 @@ export function PlaylistEditor({
                     return r;
                   },
                 },
-              ).then(() => onRenamed(n));
+              ).then((ok) => ok && onRenamed(n));
               setRenaming(null);
             }}
           >

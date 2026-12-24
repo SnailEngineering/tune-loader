@@ -274,3 +274,34 @@ test('what the server answers late goes underneath', async () => {
     await close();
   }
 });
+
+test('a rename that fails keeps the old name', async () => {
+  const { page, app, close } = await setUp();
+  try {
+    await tab(page, 'Playlists');
+    await press(page, 'New playlist');
+    await press(page, /Bedtime/);
+    const title = heading(page, '📜 🌙 Bedtime');
+    await expect(title).toBeVisible();
+    // Escape in the rename form only leaves the form.
+    await press(page, /Rename/);
+    await page.getByRole('button', { name: 'Save' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(page.getByLabel('New name')).toHaveCount(0);
+    await expect(title).toBeVisible();
+
+    await answer(
+      app,
+      'library:edit-playlist',
+      `return { ok: false, error: { code: 'unreachable', message: 'gone' } };`,
+    );
+    await press(page, /Rename/);
+    await page.getByLabel('New name').fill('Something else');
+    await press(page, 'Save');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(title).toBeVisible();
+    await expect(heading(page, /Something else/)).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
