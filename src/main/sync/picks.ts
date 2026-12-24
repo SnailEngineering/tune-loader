@@ -72,3 +72,24 @@ export function finishedPick(
     estimatedBytes: done ? undefined : todo.bytes,
   };
 }
+
+/**
+ * The source says a pick holds these songs now; `owned` are the ones on the card for it. Returns
+ * `s` itself if that is nothing new.
+ */
+export function checkedPick(
+  s: ManifestSelection,
+  trackIds: string[],
+  owned: Set<string>,
+): ManifestSelection {
+  const content = contentOf(trackIds);
+  if (s.content?.hash === content.hash) return s;
+  let loaded = s.loaded;
+  // A card an older version loaded: what it has says whether this pick is all there.
+  if (!s.content && owned.size) {
+    const all = distinct(trackIds).every((id) => owned.has(id));
+    const extras = owned.size > content.songs;
+    loaded = !all ? undefined : extras ? 'before' : content.hash;
+  }
+  return { ...s, content, loaded, failedSongs: undefined };
+}

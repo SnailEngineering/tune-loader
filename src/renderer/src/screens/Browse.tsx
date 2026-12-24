@@ -68,6 +68,8 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a sync starts
   }, [syncing]);
   const [library, setLibrary] = useState<LibraryView | null>(null);
+  // Counts refreshes that reached the source: each is a chance that picks have changed there.
+  const [refreshed, setRefreshed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setView] = useState<View | null>(null);
   const hasBooks = !!library?.albums.some(isBook);
@@ -90,11 +92,19 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
       .library()
       .then(show)
       .then(() => api.refreshLibrary())
-      .then(show);
+      .then((r) => {
+        show(r);
+        if (live && r.ok && !r.value.offline) setRefreshed((n) => n + 1);
+      });
     return () => {
       live = false;
     };
   }, [profile.id]);
+
+  useEffect(() => {
+    if (refreshed) void cardCtx?.check();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- not on every render
+  }, [refreshed, card?.volumeId]);
 
   const tab = view.kind === 'tab' ? view.tab : null;
 
@@ -175,7 +185,11 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
             library={library}
             setView={setView}
             onLibraryChanged={() =>
-              void api.refreshLibrary().then((r) => r.ok && setLibrary(r.value))
+              void api.refreshLibrary().then((r) => {
+                if (!r.ok) return;
+                setLibrary(r.value);
+                if (!r.value.offline) setRefreshed((n) => n + 1);
+              })
             }
           />
         )}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ManifestSelection } from '@shared/schemas/manifest';
-import { contentOf, pickState } from './picks';
+import { checkedPick, contentOf, pickState } from './picks';
 
 const pick: ManifestSelection = {
   source: 'jellyfin',
@@ -40,5 +40,28 @@ describe('pickState', () => {
     ['partly loaded', { content }, 1, 'finish'],
   ] as const)('%s', (_label, over, files, state) => {
     expect(pickState({ ...pick, ...over }, files)).toBe(state);
+  });
+});
+
+describe('checkedPick', () => {
+  const check = (s: ManifestSelection, ids: string[], owned: string[]) => {
+    const next = checkedPick(s, ids, new Set(owned));
+    return [pickState(next, owned.length), next.loaded === next.content!.hash];
+  };
+
+  it('works out what an older version left on the card', () => {
+    expect(check(pick, ['1', '2'], ['2', '1'])).toEqual([null, true]);
+    expect(check(pick, ['1', '2'], ['1', '2', '3'])).toEqual(['update', false]);
+    expect(check(pick, ['1', '2'], ['1'])).toEqual(['finish', false]);
+    expect(check(pick, [], ['1'])).toEqual(['update', false]);
+    expect(check(pick, ['1'], [])).toEqual(['add', false]);
+  });
+
+  it('sees a change to a loaded pick, and a change back', () => {
+    const loaded = { ...pick, content, loaded: content.hash };
+    expect(checkedPick(loaded, ['1', '2'], new Set(['1', '2']))).toBe(loaded);
+    const changed = checkedPick({ ...loaded, failedSongs: 1 }, ['1'], new Set(['1', '2']));
+    expect([pickState(changed, 2), changed.failedSongs]).toEqual(['update', undefined]);
+    expect(pickState(checkedPick(changed, ['1', '2'], new Set(['1', '2'])), 2)).toBeNull();
   });
 });

@@ -256,6 +256,8 @@ export interface TuneLoaderApi {
 
   /** What the kid picked for the active card. */
   cardContents(): Promise<Result<CardContentsView>>;
+  /** Ask the source whether any picks have changed; null if there is no card to check. */
+  checkPicks(): Promise<Result<CardContentsView | null>>;
   /** Put an album or playlist on the card (or take it off); files change at the next sync. */
   setSelection(input: SelectionInput): Promise<Result<CardContentsView>>;
   /** Things on the card Tune Loader didn't put there, grouped by folder (scans the card). */
@@ -418,6 +420,7 @@ export const IpcChannels = {
   ejectCard: 'cards:eject',
   openCard: 'cards:open',
   cardContents: 'card:contents',
+  checkPicks: 'card:check',
   setSelection: 'card:select-item',
   otherStuff: 'card:other-stuff',
   editPlaylist: 'library:edit-playlist',

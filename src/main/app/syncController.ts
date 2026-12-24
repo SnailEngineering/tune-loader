@@ -11,6 +11,7 @@ import type {
   SyncProgressView,
   SyncStatusView,
 } from '@shared/ipc';
+import type { Track } from '@shared/library';
 import type { SourceKind } from '@shared/schemas/common';
 import { selectionKey, type CardManifest, type ManifestSelection } from '@shared/schemas/manifest';
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
@@ -18,9 +19,17 @@ import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/other
 import type { ContentSource } from '../sources/contentSource';
 import { overBy, pendingBytes, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync } from '../sync/engine';
-import { contentOf, pickState } from '../sync/picks';
+import { checkedPick, contentOf, pickState } from '../sync/picks';
 import { preset } from '../sync/presets';
 import type { FindCover } from '../sync/stage';
+
+/** What a pick holds now, as its source tells it. */
+export interface CheckedPick {
+  tracks: Track[];
+  /** Its new name, after a rename. */
+  name?: string;
+  maxTranscode?: number;
+}
 
 /**
  * Card contents and the one running sync (PLAN Phase 3). Owns all manifest writes while a sync
@@ -255,6 +264,54 @@ export class SyncController {
     }
     const saved = await this.deps.cards.save(card.mountPoint, { ...manifest, selections });
     return this.contents(card, saved);
+  }
+
+  /** The picks on the card. */
+  async picks(card: CardView): Promise<ManifestSelection[]> {
+    return (await this.manifest(card)).selections;
+  }
+
+  /** Note what picks hold now, by selection key. Writes only if something changed. */
+  updatePicks(
+    card: CardView,
+    checked: Map<string, CheckedPick>,
+    guard?: () => Promise<void>,
+  ): Promise<CardContentsView> {
+    return this.edit(card, async () => {
+      await guard?.();
+      const manifest = await this.manifest(card);
+      if (manifest.cardId !== card.cardId) throw new CardSwappedError();
+      const { cluster } = await this.space(card);
+      let changed = false;
+      const selections = manifest.selections.map((s) => {
+        const key = selectionKey(s);
+        const now = checked.get(key);
+        if (!now || s.remove) return s;
+        const owned = manifest.files.filter((f) => f.ownedBy.includes(key)).map((f) => f.itemId);
+        let next = checkedPick(
+          s,
+          now.tracks.map((t) => t.id),
+          new Set(owned),
+        );
+        if (next !== s) {
+          const done = next.loaded === next.content!.hash;
+          next.estimatedBytes = done
+            ? undefined
+            : selectionBytes(now.tracks, manifest, {
+                preset: preset(manifest.layout.preset),
+                bitrate: this.deps.player().bitrate,
+                maxTranscode: now.maxTranscode,
+                cluster,
+              });
+        }
+        if (now.name && now.name !== s.name) next = { ...next, name: now.name };
+        changed ||= next !== s;
+        return next;
+      });
+      if (!changed) return this.contents(card, manifest);
+      const saved = await this.deps.cards.save(card.mountPoint, { ...manifest, selections });
+      return this.contents(card, saved);
+    });
   }
 
   private otherView(scan: OtherScan, manifest: CardManifest): OtherStuffView[] {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc';
 import type { PlaylistEntry } from '@shared/library';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
+import { useCard } from '../cardContext';
 import { PlayButton } from '../player';
 
 /**
@@ -21,8 +22,14 @@ export const NAME_IDEAS = [
 
 const message = (err: unknown) => (isAppError(err) ? kidMessage(err) : String(err));
 
-async function edit(e: PlaylistEdit): Promise<PlaylistEditResult> {
-  return unwrap(api.editPlaylist(e));
+/** Edits a playlist, then re-reads the card: a playlist on it may now need loading. */
+function useEdit() {
+  const card = useCard();
+  return async (e: PlaylistEdit): Promise<PlaylistEditResult> => {
+    const result = await unwrap(api.editPlaylist(e));
+    await card?.refresh();
+    return result;
+  };
 }
 
 /** "New playlist" with name ideas; calls back with the new playlist. */
@@ -35,6 +42,7 @@ export function NewPlaylist({
   onCreated: (playlistId: string, name: string) => void;
   onCancel: () => void;
 }) {
+  const edit = useEdit();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +112,7 @@ export function AddToPlaylist({
   small?: boolean;
   onChanged: () => void;
 }) {
+  const edit = useEdit();
   const [open, setOpen] = useState<'closed' | 'pick' | 'new'>('closed');
   const [note, setNote] = useState<string | null>(null);
   const add = async (playlistId: string, name: string) => {
@@ -194,6 +203,7 @@ export function PlaylistEditor({
   onRenamed: (name: string) => void;
   onDeleted: () => void;
 }) {
+  const edit = useEdit();
   const [undo, setUndo] = useState<Undo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

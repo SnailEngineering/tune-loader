@@ -47,6 +47,7 @@ export interface HandlerDeps {
     | 'ejectCard'
     | 'openCard'
     | 'cardContents'
+    | 'checkPicks'
     | 'setSelection'
     | 'otherStuff'
     | 'setOtherRemoval'
@@ -199,6 +200,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     ejectCard: (id) => validated(Id, id, (v) => s.ejectCard(v)),
     openCard: (id) => validated(Id, id, (v) => s.openCard(v)),
     cardContents: () => asResult(() => s.cardContents()),
+    checkPicks: () => asResult(() => s.checkPicks()),
     setSelection: (input) =>
       validated(
         z.object({

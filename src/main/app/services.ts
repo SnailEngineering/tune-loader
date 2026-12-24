@@ -25,7 +25,7 @@ import type {
 } from '@shared/ipc';
 import type { PlaylistEntry, SearchResults, Track } from '@shared/library';
 import { HexColor } from '@shared/schemas/common';
-import type { CardManifest } from '@shared/schemas/manifest';
+import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import type { Theme } from '@shared/schemas/settings';
 import type {
   AudiobookshelfAccount,
@@ -40,6 +40,7 @@ import {
   CardFullError,
   NotInScanError,
   SyncBusyError,
+  type CheckedPick,
   type SyncController,
 } from './syncController';
 import type { MusicDrives } from '../devices/musicDrives';
@@ -57,7 +58,7 @@ import type { CoverFinder, ImageEncoder } from '../library/coverFinder';
 import type { FetchLike } from '../net/fetch';
 import { PlexTv, type PlexServer } from '../plex/plexTv';
 import { PlexSource } from '../plex/source';
-import type { ContentSource } from '../sources/contentSource';
+import { sourceOf, type ContentSource } from '../sources/contentSource';
 import { LibraryCache } from '../library/libraryCache';
 import { NetError, toNetError } from '../net/errors';
 import type { SecretStore } from '../storage/secretStore';
@@ -1085,8 +1086,84 @@ export class AppServices {
     return this.activeSession().source.playlistEntries(playlistId);
   }
 
+  /**
+   * After the library was refreshed: have any picks changed at their source since they were
+   * loaded? Null if there is no card to say that about.
+   */
+  async checkPicks(): Promise<CardContentsView | null> {
+    const card = this.cards().find((c) => c.volumeId === this.activeCardVolumeId);
+    if (!card?.cardId) return null;
+    const sync = this.syncer();
+    try {
+      const { source, books, cache } = this.activeSession();
+      const albums = (await cache.loadCached())?.albums ?? [];
+      const shelf = (await books?.cache.loadCached())?.albums ?? [];
+      const counts = new Map([...albums, ...shelf].map((a) => [a.id, a.trackCount]));
+      const queue = (await sync.picks(card)).filter((s) => {
+        if (s.remove || s.unavailableSince) return false;
+        if (s.type === 'Playlist') return true;
+        const count = counts.get(s.id);
+        return s.type === 'MusicAlbum' && (!s.content || (!!count && count !== s.content.songs));
+      });
+      const checked = new Map<string, CheckedPick>();
+      let offline = false;
+      const worker = async () => {
+        for (let s = queue.shift(); s && !offline; s = queue.shift()) {
+          const from = sourceOf([source, books?.source], s);
+          if (!from) continue;
+          try {
+            const tracks =
+              s.type === 'Playlist'
+                ? (await from.playlistEntries(s.id)).map((e) => e.track)
+                : await from.albumTracks(s.id);
+            // An album with no songs is one that has gone: the next load says so.
+            if (s.type === 'Playlist' || tracks.length)
+              checked.set(selectionKey(s), { tracks, maxTranscode: from.maxTranscodeBitrate });
+          } catch (err) {
+            offline = ['unreachable', 'timeout'].includes(toNetError(err).code);
+          }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      if (this.activeCardVolumeId !== card.volumeId) return null;
+      return await sync.updatePicks(card, checked, this.guard(card.volumeId));
+    } catch (err) {
+      // A load started, or the card was pulled or swapped: nothing to tell the kid.
+      this.deps.log?.('info', `Picks not checked: ${String(err)}`);
+      if (!(err instanceof SyncBusyError)) return null;
+      return sync.contents(card).catch(() => null);
+    }
+  }
+
+  /** A playlist changed here: if it is on the card, the card has some catching up to do. */
+  private async notePlaylist(e: PlaylistEdit, result: PlaylistEditResult): Promise<void> {
+    const card = this.cards().find((c) => c.volumeId === this.activeCardVolumeId);
+    if (!card?.cardId || e.op === 'create' || !result.entries || !this.deps.sync) return;
+    const { source } = this.activeSession();
+    const key = selectionKey({
+      source: source.kind,
+      serverId: source.serverId,
+      type: 'Playlist',
+      id: result.playlistId,
+    });
+    const now: CheckedPick = {
+      tracks: result.entries.map((x) => x.track),
+      name: e.op === 'rename' ? e.name.slice(0, 200) : undefined,
+      maxTranscode: source.maxTranscodeBitrate,
+    };
+    await this.deps.sync
+      .updatePicks(card, new Map([[key, now]]), this.guard(card.volumeId))
+      .catch((err) => this.deps.log?.('info', `Pick not updated: ${String(err)}`));
+  }
+
   /** Edit one of the active kid's playlists, with their own token (PLAN Phase 4). */
   async editPlaylist(e: PlaylistEdit): Promise<PlaylistEditResult> {
+    const result = await this.editAtSource(e);
+    await this.notePlaylist(e, result);
+    return result;
+  }
+
+  private async editAtSource(e: PlaylistEdit): Promise<PlaylistEditResult> {
     const { source } = this.activeSession();
     switch (e.op) {
       case 'create': {
