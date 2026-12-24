@@ -50,9 +50,13 @@ export function InsertCard({
 export function CardPicker({
   cards,
   onPick,
+  onLookAround,
+  onGrownUps,
 }: {
   cards: CardView[];
   onPick: (card: CardView) => void;
+  onLookAround: () => void;
+  onGrownUps: () => void;
 }) {
   return (
     <main className="panel panel--center">
@@ -81,6 +85,14 @@ export function CardPicker({
           </button>
         ))}
       </div>
+      <div className="row row--center">
+        <button className="button button--ghost" onClick={onLookAround}>
+          Just look around
+        </button>
+      </div>
+      <button className="link" onClick={onGrownUps}>
+        Grown-ups
+      </button>
     </main>
   );
 }

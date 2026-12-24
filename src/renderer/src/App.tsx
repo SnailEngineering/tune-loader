@@ -19,6 +19,8 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   /** The source being changed on the 'source' screen; null = adding one. */
   const [editing, setEditing] = useState<SourceView | null>(null);
+  /** The card chosen under "Which card?", so a new one gets its owner question next. */
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const cards = useCards();
 
   const reload = async (next: Screen = 'auto') => {
@@ -133,14 +135,16 @@ export function App() {
         <Browse
           profile={activeProfile}
           card={activeCard}
-          onSwitchKid={() =>
-            reload(activeCard ? 'not-now' : 'look-around').then(() =>
+          onSwitchKid={() => {
+            setPickedId(null);
+            void reload(activeCard ? 'not-now' : 'look-around').then(() =>
               setState((s) => s && { ...s, activeProfileId: null, activeCardVolumeId: null }),
-            )
-          }
+            );
+          }}
           onEject={async (card: CardView) => {
             try {
               await unwrap(api.ejectCard(card.volumeId));
+              setPickedId(null);
               setToast('You can take the card out now! 👋');
               await reload('not-now');
             } catch (err) {
@@ -175,34 +179,25 @@ export function App() {
     </>
   );
 
+  const picker = (
+    <CardPicker
+      cards={cards}
+      onPick={async (card) => {
+        if (card.cardId && card.localProfileId) await unwrap(api.selectCard(card.volumeId));
+        setPickedId(card.volumeId);
+        await reload('auto');
+      }}
+      onLookAround={() => setScreen('look-around')}
+      onGrownUps={() => setScreen('grown-ups')}
+    />
+  );
+
   if (cards.length === 0 || screen === 'not-now') {
-    if (screen === 'not-now' && cards.length > 0) {
-      return (
-        <CardPicker
-          cards={cards}
-          onPick={async (card) => {
-            if (card.cardId && card.localProfileId) await unwrap(api.selectCard(card.volumeId));
-            await reload('auto');
-          }}
-        />
-      );
-    }
-    return insert;
+    return cards.length ? picker : insert;
   }
 
-  if (cards.length > 1) {
-    return (
-      <CardPicker
-        cards={cards}
-        onPick={async (card) => {
-          if (card.cardId && card.localProfileId) await unwrap(api.selectCard(card.volumeId));
-          await reload('auto');
-        }}
-      />
-    );
-  }
-
-  const card = cards[0]!;
+  const card = cards.length === 1 ? cards[0]! : cards.find((c) => c.volumeId === pickedId);
+  if (!card) return picker;
   if (card.problems.length)
     return (
       <CardProblemNotice
@@ -218,7 +213,10 @@ export function App() {
         card={card}
         profiles={state.profiles}
         onClaimed={() => reload()}
-        onCancel={() => setScreen('not-now')}
+        onCancel={() => {
+          setPickedId(null);
+          setScreen('not-now');
+        }}
       />
     );
   if (!card.localProfileId) {
