@@ -205,6 +205,8 @@ export function App() {
         onOpen={async () => {
           await unwrap(api.openCard(card.volumeId));
         }}
+        onLookAround={() => setScreen('look-around')}
+        onGrownUps={() => setScreen('grown-ups')}
       />
     );
   if (!card.cardId)

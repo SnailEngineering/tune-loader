@@ -160,10 +160,14 @@ export function WhoseCard({
 export function CardProblemNotice({
   card,
   onOpen,
+  onLookAround,
+  onGrownUps,
 }: {
   card: CardView;
   /** Mount the card (offered only when the computer didn't open it by itself). */
   onOpen?: () => Promise<void>;
+  onLookAround: () => void;
+  onGrownUps: () => void;
 }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -192,6 +196,14 @@ export function CardProblemNotice({
         </button>
       )}
       {failed && <p className="warning">That didn't work. Ask a grown-up to help.</p>}
+      <div className="row row--center">
+        <button className="button button--ghost" onClick={onLookAround}>
+          Just look around
+        </button>
+      </div>
+      <button className="link" onClick={onGrownUps}>
+        Grown-ups
+      </button>
     </main>
   );
 }

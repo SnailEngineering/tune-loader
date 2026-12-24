@@ -43,6 +43,14 @@ test('the drive the music is on is never used as a card', async () => {
     expect(await claim(page)).toBe('card-protected');
     expect(existsSync(join(drive, '.offline-syncer'))).toBe(false);
     expect(existsSync(original)).toBe(true);
+
+    // With only that drive in, the family is not stuck.
+    await page.getByRole('button', { name: 'Just look around' }).click();
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await expect(page.getByRole('button', { name: /Alb/ })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Grown-ups' }).click();
+    await expect(page.getByRole('button', { name: 'Add a kid' })).toBeVisible();
   } finally {
     await close();
   }
