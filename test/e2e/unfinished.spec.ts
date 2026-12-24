@@ -41,7 +41,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
     await page.getByRole('button', { name: /Ava/ }).click();
 
     await page.locator('.tile', { hasText: 'Alb' }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await load.click();
     // Any song of the first three will do: one exact count is on screen too briefly to count on.
     await expect(page.getByText(/^[123] of 4$/)).toBeVisible({ timeout: 30_000 });
@@ -64,7 +64,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
 
     // A playlist on the card gets another song.
     await tab('Playlists');
-    await page.getByRole('button', { name: '➕ New playlist' }).click();
+    await page.getByRole('button', { name: 'New playlist' }).click();
     await page.getByLabel('Playlist name').fill('Mix');
     await page.getByRole('button', { name: 'Make it!' }).click();
     // Making it ends on its page: leave before then and we get taken back there.
@@ -79,7 +79,7 @@ test('a load stopped half way, then a playlist that grows', async () => {
     await addSong(1);
     await tab('Playlists');
     await page.locator('.tile', { hasText: 'Mix' }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await loadAll();
     await expect(load).toHaveCount(0);
     await addSong(2);

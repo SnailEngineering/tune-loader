@@ -109,7 +109,7 @@ test('a song that fails is named, and the log can be asked for', async () => {
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
     await page.getByRole('button', { name: /Album Band/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await expect(page.getByRole('heading', { name: 'Mostly done!' })).toBeVisible({

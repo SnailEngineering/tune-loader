@@ -32,7 +32,7 @@ test('a kid who leaves while a playlist is being made stays where they went', as
         return real(...args);
       });
     });
-    await press('➕ New playlist');
+    await press('New playlist');
     await page.getByLabel('Playlist name').fill('Mix');
     await press('Make it!');
     // Away and back: the form is gone, and the tile can only come from the playlist being made.

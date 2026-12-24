@@ -19,7 +19,7 @@ test('a sign-in that ran out is explained, and a grown-up can renew it', async (
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
     await page.getByRole('button', { name: /Happy Songs/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
 
     server.revoke();

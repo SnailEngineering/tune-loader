@@ -19,7 +19,7 @@ test('kid puts an album on the card, loads it, then takes it off again', async (
     await expect(page.getByRole('button', { name: /Ava's card/ })).toBeVisible();
 
     await page.getByRole('button', { name: /Happy Songs/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await expect(page.getByText('Press Load my card to copy it.')).toBeVisible();
     await page.getByRole('button', { name: '← Back' }).click();
     await expect(page.getByLabel('Going on my card')).toBeVisible();
@@ -65,9 +65,9 @@ test("a kid can't pick more than fits on the card", async () => {
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
     await page.getByRole('button', { name: /Happy Songs/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await expect(page.getByRole('alert')).toHaveText(/won't fit on your card/);
-    await expect(page.getByRole('button', { name: '➕ Put on my card' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Put on my card' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Load my card/ })).toHaveCount(0);
   } finally {
     await close();
@@ -85,7 +85,7 @@ test('songs come off while the music computer is away', async () => {
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
     await page.getByRole('button', { name: /Happy Songs/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await page.getByRole('button', { name: 'OK' }).click();

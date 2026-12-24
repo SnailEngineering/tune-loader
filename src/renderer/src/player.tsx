@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { previewUrl } from '@shared/ipc';
 import type { Track } from '@shared/library';
+import { NoteIcon } from './components/icons';
 
 /**
  * Song preview (PLAN Q22): one <audio> for the whole app, streamed through jfaudio:// so the
@@ -118,7 +119,7 @@ export function MiniPlayer() {
         {player.playing ? '⏸' : '▶'}
       </button>
       <span className="miniplayer__title">
-        🎵 <strong>{track.name}</strong>{' '}
+        <NoteIcon /> <strong>{track.name}</strong>{' '}
         <span className="muted">{track.artists.join(', ') || track.albumArtist}</span>
       </span>
       {player.failed && <span className="muted">Can't play this one here.</span>}

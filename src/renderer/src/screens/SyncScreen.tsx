@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { kidMessage } from '../api';
+import { CardIcon, NoteIcon } from '../components/icons';
 import { couldNotCopy } from '../loadText';
 import { gigabytes } from './Cards';
 
@@ -44,7 +46,7 @@ export function SyncProgress({
       )}
       {progress?.current && (
         <p>
-          🎵 <strong>{progress.current.title}</strong>{' '}
+          <NoteIcon /> <strong>{progress.current.title}</strong>{' '}
           <span className="muted">from {progress.current.album}</span>
         </p>
       )}
@@ -59,7 +61,7 @@ export function SyncProgress({
 const takenOff = (n: number) => `${n} song${n === 1 ? '' : 's'} taken off.`;
 
 export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: () => void }) {
-  let icon = '🎉';
+  let icon: ReactNode = '🎉';
   let title = 'All done!';
   let lines: string[] = [];
   switch (outcome.status) {
@@ -110,7 +112,7 @@ export function SyncResult({ outcome, onDone }: { outcome: SyncOutcome; onDone: 
       break;
     }
     case 'card-lost':
-      icon = '💾';
+      icon = <CardIcon />;
       title = 'Where did the card go?';
       lines = ['Put the card back in and loading will keep going.'];
       break;
@@ -150,7 +152,7 @@ export function PutCardBack({ name, onStop }: { name: string | null; onStop: () 
   return (
     <main className="panel panel--center syncscreen" role="alert">
       <div className="hero" aria-hidden>
-        💾
+        <CardIcon />
       </div>
       <h1>{name ? `Put ${name}'s card back in` : 'Put the card back in'}</h1>
       <p>The card came out before loading was finished.</p>

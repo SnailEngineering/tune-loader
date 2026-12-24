@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
 import { ignoredNote, kindOf, ownerOf } from '../cardChoice';
+import { CardIcon, NoteIcon } from '../components/icons';
 
 export const PROBLEM_TEXT: Record<CardProblem, string> = {
   'unsupported-fs':
@@ -59,7 +60,7 @@ export function InsertCard({
   return (
     <main className="panel panel--center">
       <div className="hero" aria-hidden>
-        💾➡️🎵
+        <CardIcon /> → <NoteIcon />
       </div>
       <h1>Put your music card in!</h1>
       <p className="muted">Use the card reader, or plug in your music player.</p>
@@ -115,7 +116,7 @@ export function CardPicker({
             disabled={kindOf(c) === 'ignore'}
           >
             <span className="kid__avatar">
-              {c.owner ? (AVATARS[ownerOf(c, profiles)!.avatar] ?? '🙂') : '💾'}
+              {c.owner ? (AVATARS[ownerOf(c, profiles)!.avatar] ?? '🙂') : <CardIcon />}
             </span>
             <span className="kid__name">{cardName(c, profiles)}</span>
             <span className="muted">

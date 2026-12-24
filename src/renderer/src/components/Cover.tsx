@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { coverUrl } from '@shared/ipc';
+import { NoteIcon } from './icons';
 
 export function Cover({
   id,
@@ -16,7 +17,7 @@ export function Cover({
   if (!tag || failed) {
     return (
       <div className="cover cover--placeholder" aria-label={label} role="img">
-        🎵
+        <NoteIcon />
       </div>
     );
   }

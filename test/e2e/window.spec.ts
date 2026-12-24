@@ -51,7 +51,7 @@ test('closing the window leaves a load running, and opening it shows how it goes
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
     await page.getByRole('button', { name: /Happy Songs/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
@@ -82,7 +82,7 @@ for (const answer of ['stay', 'quit'] as const) {
       mkdirSync(card);
       await page.getByRole('button', { name: /Ava/ }).click();
       await page.getByRole('button', { name: /Happy Songs/ }).click();
-      await page.getByRole('button', { name: '➕ Put on my card' }).click();
+      await page.getByRole('button', { name: 'Put on my card' }).click();
       await page.getByRole('button', { name: '← Back' }).click();
       await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
       await expect(page.getByText(/^[123] of 4$/)).toBeVisible();

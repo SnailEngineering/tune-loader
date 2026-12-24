@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LibraryView, PlaylistEdit, PlaylistEditResult } from '@shared/ipc';
 import type { PlaylistEntry } from '@shared/library';
 import { Confirm } from '../components/Confirm';
+import { PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { useCard } from '../cardContext';
 import { PlayButton } from '../player';
@@ -106,18 +107,22 @@ export function NewPlaylist({
   );
 }
 
-/** "🎶 Add to a playlist": pick one of the kid's playlists, or make a new one. */
+/** "Add to a playlist": pick one of the kid's playlists, or make a new one. */
 export function AddToPlaylist({
   trackIds,
   library,
-  label = '🎶 Add to a playlist',
+  label = (
+    <>
+      <PlaylistAddIcon /> Add to a playlist
+    </>
+  ),
   ariaLabel,
   small = false,
   onChanged,
 }: {
   trackIds: string[];
   library: LibraryView;
-  label?: string;
+  label?: ReactNode;
   /** Accessible name when the visible label is just an icon. */
   ariaLabel?: string;
   small?: boolean;
@@ -147,6 +152,7 @@ export function AddToPlaylist({
         className={`button button--ghost ${small ? 'button--small' : ''}`}
         aria-expanded={open !== 'closed'}
         aria-label={ariaLabel}
+        title={ariaLabel}
         onClick={() => {
           setNote(null);
           setOpen(open === 'closed' ? 'pick' : 'closed');
@@ -174,7 +180,7 @@ export function AddToPlaylist({
               </button>
             ))}
           <button role="menuitem" className="popover__item" onClick={() => setOpen('new')}>
-            ➕ New playlist…
+            <PlusIcon /> New playlist…
           </button>
         </div>
       )}
@@ -354,7 +360,8 @@ export function PlaylistEditor({
       )}
       {entries.length === 0 ? (
         <p className="muted">
-          No songs yet. Open an album and press 🎶 Add to a playlist, or find songs in Search.
+          No songs yet. Open an album and press <PlaylistAddIcon /> Add to a playlist, or find songs
+          in Search.
         </p>
       ) : (
         <ol className="tracks">

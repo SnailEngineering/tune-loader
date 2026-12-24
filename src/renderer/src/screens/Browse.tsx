@@ -17,6 +17,7 @@ import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
 import { Cover } from '../components/Cover';
+import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { CardProvider, useCard } from '../cardContext';
 import { MiniPlayer, PlayerProvider, PlayButton, usePlayer } from '../player';
 import { gigabytes } from './Cards';
@@ -30,7 +31,7 @@ type View =
   | { kind: 'artist'; artistId: string; artistName: string; from: View }
   | { kind: 'playlist'; playlistId: string; name: string; readOnly?: boolean; from: View };
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
+const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'new', label: 'New!', icon: '✨' },
   { id: 'albums', label: 'Albums', icon: '💿' },
   { id: 'artists', label: 'Artists', icon: '🎤' },
@@ -39,7 +40,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ];
 const BOOKS_TAB = { id: 'books' as const, label: 'Audiobooks', icon: '📚' };
 const isBook = (a: AlbumSummary) => a.kind === 'book';
-const CARD_TAB = { id: 'mycard' as const, label: 'My card', icon: '💾' };
+const CARD_TAB = { id: 'mycard' as const, label: 'My card', icon: <CardIcon /> };
 
 type BrowseProps = {
   profile: ProfileView;
@@ -125,7 +126,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
         </button>
         {card && (
           <span className="cardinfo" data-testid="card-info">
-            💾 {gigabytes(contents?.freeBytes ?? card.freeBytes)} free
+            <CardIcon /> {gigabytes(contents?.freeBytes ?? card.freeBytes)} free
             {contents && loadLabel(contents) && (
               <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
                 {loadLabel(contents)}
@@ -339,7 +340,7 @@ function PlaylistsTab({
         <NewPlaylist onCreated={onCreated} onCancel={() => setMaking(false)} />
       ) : (
         <button className="button button--go" onClick={() => setMaking(true)}>
-          ➕ New playlist
+          <PlusIcon /> New playlist
         </button>
       )}
       {children}
@@ -469,7 +470,7 @@ function AlbumPage({
               <AddToPlaylist
                 trackIds={[t.id]}
                 library={library}
-                label="＋🎶"
+                label={<PlaylistAddIcon />}
                 ariaLabel={`Add ${t.name} to a playlist`}
                 small
                 onChanged={onLibraryChanged}
@@ -622,7 +623,7 @@ function SearchView({
               <AddToPlaylist
                 trackIds={[t.id]}
                 library={library}
-                label="＋🎶"
+                label={<PlaylistAddIcon />}
                 ariaLabel={`Add ${t.name} to a playlist`}
                 small
                 onChanged={onLibraryChanged}
@@ -680,7 +681,7 @@ function PutOnCard({
           className="button button--go"
           onClick={() => void card.toggle({ type, id, name, on: true })}
         >
-          ➕ Put on my card
+          <PlusIcon /> Put on my card
         </button>
       )}
       {status === 'adding' && <span className="muted">Press Load my card to copy it.</span>}
@@ -741,7 +742,9 @@ function MyCard({ library }: { library: LibraryView }) {
         </button>
       )}
       {contents.selections.length === 0 ? (
-        <p className="muted">Nothing picked yet. Find an album and press ➕ Put on my card!</p>
+        <p className="muted">
+          Nothing picked yet. Find an album and press <PlusIcon /> Put on my card!
+        </p>
       ) : (
         <ul className="plainlist">
           {contents.selections.map((s) => (
@@ -805,7 +808,7 @@ function OtherStuff() {
         {items.map((i) => (
           <li key={i.id} className="mycard__item">
             <span className="othericon" aria-hidden>
-              {i.songs > 0 ? '🎶' : i.kind === 'folder' ? '📁' : '📄'}
+              {i.songs > 0 ? <NoteIcon /> : i.kind === 'folder' ? '📁' : '📄'}
             </span>
             <span className="mycard__name">
               {i.album ?? i.name}

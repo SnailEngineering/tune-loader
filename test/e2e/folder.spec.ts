@@ -62,7 +62,7 @@ test('a folder: set up, limit what a kid sees, load a card', async () => {
     await page.getByRole('button', { name: /Car/ }).click();
     await expect(page.getByText('Two')).toBeVisible();
     await expect(page.getByRole('button', { name: /Rename|Delete playlist/ })).toHaveCount(0);
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 30_000 });
     const dir = join(card, 'Music/Band/Sunshine (2019)');

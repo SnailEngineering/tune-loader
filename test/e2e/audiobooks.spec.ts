@@ -52,7 +52,7 @@ test('a kid with folder music gets audiobooks too, and loads both', async () => 
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
     await page.getByRole('button', { name: /Sunshine/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: /Audiobooks/ }).click();
     await expect(page.getByText('Midnight Case')).toHaveCount(0); // not this kid's library
     await page.getByRole('button', { name: /The Moon Garden/ }).click();
@@ -63,7 +63,7 @@ test('a kid with folder music gets audiobooks too, and loads both', async () => 
     await expect(page.getByRole('button', { name: 'Pause Night Flowers' })).toBeVisible();
     await page.getByRole('button', { name: 'Stop' }).click();
 
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: /Load my card \(2\)/ }).click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 40_000 });
     expect(readdirSync(join(card, 'Audiobooks/Ada Finch/The Moon Garden'))).toHaveLength(4);

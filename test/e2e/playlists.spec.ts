@@ -19,7 +19,7 @@ test('a kid makes a playlist, reorders it, undoes a removal and loads it', async
 
     // Make "Road Trip" from a name idea.
     await page.getByRole('button', { name: /Playlists/ }).click();
-    await page.getByRole('button', { name: '➕ New playlist' }).click();
+    await page.getByRole('button', { name: 'New playlist' }).click();
     await page.getByRole('button', { name: '🚗 Road Trip' }).click();
     await expect(page.getByRole('heading', { name: '📜 🚗 Road Trip' })).toBeVisible();
     await expect(page.getByText(/No songs yet/)).toBeVisible();
@@ -28,7 +28,7 @@ test('a kid makes a playlist, reorders it, undoes a removal and loads it', async
       // Add a whole album, then one song again (skipped as a duplicate).
       await page.getByRole('button', { name: /Albums/ }).click();
       await page.getByRole('button', { name: /Happy Songs/ }).click();
-      await page.getByRole('button', { name: '🎶 Add to a playlist' }).click();
+      await page.getByRole('button', { name: 'Add to a playlist' }).click();
       await page.getByRole('menuitem', { name: /Road Trip/ }).click();
       await expect(page.getByText('Added 4 songs to 🚗 Road Trip 🎉')).toBeVisible();
       await page.getByRole('button', { name: 'Add Jump Around to a playlist' }).click();
@@ -66,7 +66,7 @@ test('a kid makes a playlist, reorders it, undoes a removal and loads it', async
       ]);
 
       // Put it on the card and load: the .m3u follows the playlist order.
-      await page.getByRole('button', { name: '➕ Put on my card' }).click();
+      await page.getByRole('button', { name: 'Put on my card' }).click();
       await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
       await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({
         timeout: 60_000,

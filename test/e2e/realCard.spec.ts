@@ -45,7 +45,7 @@ test('macOS: a real FAT32 volume is detected, claimed, loaded and ejected', asyn
     await expect(page.getByRole('button', { name: /Ben's card/ })).toBeVisible();
 
     await page.getByRole('button', { name: /The Lion Story/ }).click();
-    await page.getByRole('button', { name: '➕ Put on my card' }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 90_000 });
     const albumDir = join(mount, 'Music', 'Lion Pride', 'The Lion Story (1994)');

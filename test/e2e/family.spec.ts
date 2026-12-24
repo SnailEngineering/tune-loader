@@ -60,7 +60,7 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
     mkdirSync(card);
     await press(/Bea/);
     await press(/Lullabies/);
-    await press('➕ Put on my card');
+    await press('Put on my card');
     await press('← Back');
     await press(/Load my card \(1\)/);
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
@@ -81,7 +81,7 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
 
     await expect(page.getByRole('button', { name: /Ben's card/ })).toBeVisible();
     await press(/Rockets/);
-    await press('➕ Put on my card');
+    await press('Put on my card');
     await press('← Back');
     await press(/Load my card \(1\)/);
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
