@@ -68,6 +68,8 @@ export class SyncController {
   private lostListeners: (() => void)[] = [];
   /** The latest "other stuff" scan per card: removals only touch files it saw (PLAN §3.6 a). */
   private otherScans = new Map<string, OtherScan>();
+  /** Picks change the manifest one at a time: two quick taps must not undo each other. */
+  private edits: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: SyncControllerDeps) {}
 
@@ -91,6 +93,14 @@ export class SyncController {
 
   isRunning(volumeId?: string): boolean {
     return !!this.running && (!volumeId || this.running.volumeId === volumeId);
+  }
+
+  /** Run after earlier picks. Refused once a sync runs; a sync waits for picks made before it. */
+  private async edit<T>(card: CardView, change: () => Promise<T>): Promise<T> {
+    if (this.isRunning(card.volumeId)) throw new SyncBusyError();
+    const mine = this.edits.then(change);
+    this.edits = mine.catch(() => undefined);
+    return mine;
   }
 
   private async manifest(card: CardView): Promise<CardManifest> {
@@ -175,13 +185,21 @@ export class SyncController {
     };
   }
 
-  async setSelection(
+  setSelection(
     card: CardView,
     from: { source: SourceKind; serverId: string },
     input: SelectionInput,
     source?: ContentSource,
   ): Promise<CardContentsView> {
-    if (this.isRunning(card.volumeId)) throw new SyncBusyError();
+    return this.edit(card, () => this.changeSelection(card, from, input, source));
+  }
+
+  private async changeSelection(
+    card: CardView,
+    from: { source: SourceKind; serverId: string },
+    input: SelectionInput,
+    source?: ContentSource,
+  ): Promise<CardContentsView> {
     const manifest = await this.manifest(card);
     const wanted = selectionKey({ ...from, type: input.type, id: input.id });
     // Things from a source the kid used before can still be taken off (or kept).
@@ -237,8 +255,15 @@ export class SyncController {
     return this.otherView(scan, manifest);
   }
 
-  async setOtherRemoval(card: CardView, id: string, on: boolean): Promise<OtherStuffView[]> {
-    if (this.isRunning(card.volumeId)) throw new SyncBusyError();
+  setOtherRemoval(card: CardView, id: string, on: boolean): Promise<OtherStuffView[]> {
+    return this.edit(card, () => this.changeOtherRemoval(card, id, on));
+  }
+
+  private async changeOtherRemoval(
+    card: CardView,
+    id: string,
+    on: boolean,
+  ): Promise<OtherStuffView[]> {
     const manifest = await this.manifest(card);
     const scan = this.otherScans.get(manifest.cardId);
     const item = scan?.items.find((i) => i.id === id);
@@ -284,6 +309,7 @@ export class SyncController {
     void (async () => {
       let outcome: SyncOutcome;
       try {
+        await this.edits;
         const otherRemoved = await this.removeOther(card, await this.manifest(card));
         const manifest = await this.manifest(card);
         const result = await runSync(manifest, {
