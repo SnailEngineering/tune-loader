@@ -25,6 +25,7 @@ import { FakeDeviceProvider } from './devices/adapters/fake';
 import { LinuxDeviceProvider } from './devices/adapters/linux';
 import { MacDeviceProvider } from './devices/adapters/macos';
 import { WindowsDeviceProvider } from './devices/adapters/windows';
+import { MusicDrives, musicDriveSettings } from './devices/musicDrives';
 import type { DeviceProvider } from './devices/types';
 import { DeviceWatcher } from './devices/watcher';
 import { registerIpcHandlers } from './ipc/handlers';
@@ -68,6 +69,7 @@ function deviceProvider(): DeviceProvider {
     process.env['OFFLINE_SYNCER_FAKE_DEVICES'],
     delimiter,
     process.env['OFFLINE_SYNCER_FAKE_CAPACITY'],
+    process.env['OFFLINE_SYNCER_FAKE_VOLUMES'],
   );
   if (fake) return fake;
   if (process.platform === 'darwin') {
@@ -173,17 +175,22 @@ async function start(): Promise<BrowserWindow> {
   const cardStore = new CardStore(join(userData, 'cards'), app.getVersion());
   // Dev only: let hdiutil FAT images act as cards (never in a packaged app).
   const allowVirtual = diskImages === '1' || diskImages === 'only';
+  const music = new MusicDrives({
+    ...musicDriveSettings(settings),
+    log: (level, message) => log[level](message),
+  });
   // eslint-disable-next-line prefer-const -- assigned after services, which the watcher needs
   let services: AppServices;
   const watcher = new DeviceWatcher({
     provider,
     // PowerShell takes a while to start: poll Windows less often (PLAN §3.5).
     intervalMs: provider.name === 'windows' ? 5000 : 2000,
-    safety: () => ({
+    safety: async (volumes) => ({
       maxEligibleBytes: settings.get().drives.maxEligibleBytes,
       trustedVolumeIds: settings.get().drives.trustedVolumeIds,
       appPaths: [dirname(app.getPath('exe')), app.getAppPath(), userData],
       allowVirtual,
+      holdsMusic: await music.check(volumes),
     }),
     readManifest: async (mount) => (await cardStore.read(mount))?.manifest ?? null,
     matchProfile: (owner) => services.matchProfile(owner),
@@ -237,7 +244,7 @@ async function start(): Promise<BrowserWindow> {
     deviceName: hostname(),
     appVersion: app.getVersion(),
     log: (level, message) => log[level](message),
-    devices: { watcher, provider, cards: cardStore },
+    devices: { watcher, provider, cards: cardStore, music },
     sync: new SyncController({
       cards: cardStore,
       stagingRoot,

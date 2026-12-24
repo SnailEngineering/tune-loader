@@ -41,7 +41,8 @@ import {
   SyncBusyError,
   type SyncController,
 } from './syncController';
-import type { DeviceProvider } from '../devices/types';
+import type { MusicDrives } from '../devices/musicDrives';
+import type { DeviceProvider, VolumeInfo } from '../devices/types';
 import { EjectError } from '../devices/types';
 import { isBookId } from '../audiobookshelf/book';
 import { AbsSession, absSignIn, absStatus } from '../audiobookshelf/client';
@@ -90,7 +91,12 @@ export interface ServicesDeps {
   appVersion: string;
   log?: (level: 'info' | 'warn' | 'error', message: string) => void;
   /** Card detection; absent in tests that only exercise sources. */
-  devices?: { watcher: DeviceWatcher; provider: DeviceProvider; cards: CardStore };
+  devices?: {
+    watcher: DeviceWatcher;
+    provider: DeviceProvider;
+    cards: CardStore;
+    music: MusicDrives;
+  };
   sync?: SyncController;
 }
 
@@ -284,14 +290,26 @@ export class AppServices {
   async connectSource(input: ConnectSourceInput): Promise<SourceView> {
     this.grownUp();
     const config = await this.checkSource(input);
+    if (config.kind === 'folder') await this.refuseIfLoading(config.path);
     await this.deps.settings.update((s) => {
       const i = s.sources.findIndex((x) => x.id === config.id);
       if (i >= 0) s.sources[i] = config;
       else s.sources.push(config);
     });
     this.dropSessions(config.id);
+    // A card with the new folder on it is no longer a card.
+    await this.deps.devices?.watcher.pollAfresh();
     this.deps.log?.('info', `Connected ${config.kind} source ${config.id}`);
     return sourceView(config);
+  }
+
+  private async refuseIfLoading(path: string): Promise<void> {
+    const { devices, sync } = this.deps;
+    for (const { volumeId } of this.cards()) {
+      const volume = devices?.watcher.volume(volumeId);
+      if (volume && sync?.isRunning(volumeId) && (await devices!.music.holds(path, volume)))
+        fail('card-busy', 'That folder is on the card being loaded');
+    }
   }
 
   private async checkSource(input: ConnectSourceInput): Promise<MusicSource> {
@@ -605,15 +623,38 @@ export class AppServices {
   private usableCard(volumeId: string): { card: CardView; mount: string } {
     const card = this.cards().find((c) => c.volumeId === volumeId);
     if (!card) fail('not-found', 'That card is not inserted any more');
+    if (card.problems.some((p) => p === 'holds-music' || p === 'music-unknown'))
+      fail('card-protected', 'That drive holds your music library');
     if (card.problems.length)
       fail('invalid-input', `This card can't be used: ${card.problems.join(', ')}`);
     return { card, mount: card.mountPoint };
   }
 
+  /**
+   * Look again before anything that can change a card: the drive may hold the family's music.
+   * `seen` stands in for a card pulled mid-load, so that still ends as a lost card.
+   */
+  private async writable(volumeId: string, seen?: VolumeInfo): Promise<void> {
+    const { watcher, music } = this.devices();
+    const volume = watcher.volume(volumeId) ?? seen;
+    if (!volume) fail('not-found', 'That card is not inserted any more');
+    if ((await music.fresh(volume, watcher.allVolumes())) === 'no') return;
+    void watcher.pollAfresh();
+    fail('card-protected', 'That drive holds your music library');
+  }
+
+  private guard(volumeId: string): () => Promise<void> {
+    const seen = this.devices().watcher.volume(volumeId);
+    return () => this.writable(volumeId, seen);
+  }
+
   /** Called by main whenever the watcher reports a change. */
   onCardsChanged(cards: CardView[]): void {
-    if (this.activeCardVolumeId && !cards.some((c) => c.volumeId === this.activeCardVolumeId)) {
-      this.deps.log?.('info', 'Active card was removed');
+    const active = this.activeCardVolumeId;
+    const card = cards.find((c) => c.volumeId === active);
+    // A load on a card that can't be used any more is stopped by its own guard.
+    if (active && (!card || (card.problems.length && !this.deps.sync?.isRunning(active)))) {
+      this.deps.log?.('info', card ? 'Active card cannot be used' : 'Active card was removed');
       this.activeCardVolumeId = null;
       this.activeProfileId = null;
     }
@@ -664,6 +705,7 @@ export class AppServices {
     const { account } = profile;
     if (!account) fail('unauthorized', 'This kid needs to sign in again');
     const config = this.sourceConfig(account.sourceId);
+    await this.writable(volumeId);
     const { watcher, cards } = this.devices();
     const volume = watcher.volume(volumeId);
     if (!volume) fail('not-found', 'That card is not inserted any more');
@@ -709,7 +751,13 @@ export class AppServices {
       const card = this.activeCard();
       const { source } = this.part(input.id);
       const from = { source: source.kind, serverId: source.serverId };
-      return await this.syncer().setSelection(card, from, input, input.on ? source : undefined);
+      return await this.syncer().setSelection(
+        card,
+        from,
+        input,
+        input.on ? source : undefined,
+        this.guard(card.volumeId),
+      );
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       if (err instanceof CardFullError) fail('card-full', err.message);
@@ -723,7 +771,8 @@ export class AppServices {
 
   async setOtherRemoval(id: string, on: boolean): Promise<OtherStuffView[]> {
     try {
-      return await this.syncer().setOtherRemoval(this.activeCard(), id, on);
+      const card = this.activeCard();
+      return await this.syncer().setOtherRemoval(card, id, on, this.guard(card.volumeId));
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       if (err instanceof NotInScanError) fail('not-found', err.message);
@@ -734,8 +783,10 @@ export class AppServices {
   async startSync(): Promise<null> {
     const card = this.activeCard();
     const { source, books } = this.activeSession();
+    const guard = this.guard(card.volumeId);
+    await guard();
     try {
-      this.syncer().start(card, source, books?.source);
+      this.syncer().start(card, source, books?.source, guard);
     } catch (err) {
       if (err instanceof SyncBusyError) fail('card-busy', err.message);
       throw err;

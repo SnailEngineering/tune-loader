@@ -53,6 +53,8 @@ export interface SyncDeps {
   preset: PlayerPreset;
   bitrate: number;
   signal?: AbortSignal;
+  /** Throws if the card must not be changed; asked before deleting and before each album. */
+  guard?: () => Promise<void>;
   now?: () => Date;
   onProgress?: (p: SyncProgress) => void;
   log?: (level: 'info' | 'warn', message: string) => void;
@@ -334,6 +336,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
 
   try {
     emit();
+    await deps.guard?.();
     let manifest = await recover(start, deps);
     const { desired, playlists, pinned, unavailable } = await expand(manifest, sources);
     const stamp = now();
@@ -372,6 +375,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     }
 
     // ---- Deletes first, to free space ----
+    await deps.guard?.();
     emit({
       phase: 'removing',
       filesTotal: planned.deletes.length + planned.adds.length,
@@ -415,6 +419,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     for (const album of albums) {
       if (cardFull) break;
       signal?.throwIfAborted();
+      await deps.guard?.();
       const stagingDir = join(deps.stagingRoot, jobId, album[0]!.track.albumId);
       emit({
         phase: 'downloading',
@@ -499,6 +504,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     }
 
     emit({ phase: 'finishing', current: undefined });
+    await deps.guard?.();
     let playlistFiles = manifest.playlists;
     try {
       playlistFiles = await writePlaylists(manifest, playlists, mount, preset);

@@ -18,6 +18,7 @@ const ctx: SafetyContext = {
   trustedVolumeIds: [],
   appPaths: ['/Applications/Tune Loader.app', '/Users/me/Library/Application Support/Tune Loader'],
   allowVirtual: false,
+  holdsMusic: () => 'no',
 };
 
 const card = (over: Partial<VolumeInfo> = {}): VolumeInfo => ({
@@ -247,6 +248,18 @@ describe('classifyVolume (PLAN §3.6)', () => {
     expect(classifyVolume(card({ hostsSystem: true }), trusted).reasons).toEqual(['system-volume']);
   });
 
+  it('rejects a drive with the music library on it, even when trusted', () => {
+    const trusted = { ...ctx, trustedVolumeIds: ['UUID-1'] };
+    for (const [answer, reason] of [
+      ['yes', 'holds-music'],
+      ['unknown', 'music-unknown'],
+    ] as const)
+      expect(classifyVolume(card(), { ...trusted, holdsMusic: () => answer })).toEqual({
+        eligible: false,
+        reasons: [reason],
+      });
+  });
+
   it('isInside handles prefixes correctly', () => {
     expect(isInside('/Volumes/CARD', '/Volumes/CARD/Music')).toBe(true);
     expect(isInside('/Volumes/CARD', '/Volumes/CARD')).toBe(true);
@@ -278,5 +291,13 @@ describe('FakeDeviceProvider', () => {
     await rm(a, { recursive: true });
     await mkdir(a);
     expect(await p.list()).toHaveLength(1);
+  });
+
+  it('applies overrides from OFFLINE_SYNCER_FAKE_VOLUMES', async () => {
+    const a = join(root, 'card-a');
+    await mkdir(a);
+    const over = JSON.stringify({ [a]: { volumeUuid: 'U', sizeBytes: 1e9, writable: false } });
+    const [v] = await FakeDeviceProvider.fromEnv(a, ':', undefined, over)!.list();
+    expect(v).toMatchObject({ volumeUuid: 'U', sizeBytes: 1e9, writable: false, fsType: 'vfat' });
   });
 });

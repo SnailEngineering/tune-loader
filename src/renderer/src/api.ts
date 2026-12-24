@@ -29,6 +29,7 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   'invalid-input': 'Please check what you typed.',
   'card-busy': 'The card is still busy. Wait a moment and try again.',
   'card-full': "That won't fit on the card.",
+  'card-protected': "That drive holds your music library, so Tune Loader won't change it.",
   'parent-locked': 'Enter the grown-ups PIN first.',
   internal: 'Something went wrong. Details are in the log.',
 };
@@ -41,6 +42,7 @@ const KID_TEXT: Partial<Record<ErrorCode, string>> = {
   'read-only': "This playlist can't be changed.",
   'card-busy': 'Wait a sec… try again!',
   'card-full': "That won't fit on your card! Take something off first.",
+  'card-protected': "This drive can't be used as a music card. Ask a grown-up.",
 };
 
 /** The same error means different things for different sources. */

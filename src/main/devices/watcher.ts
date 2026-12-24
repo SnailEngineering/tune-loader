@@ -10,11 +10,17 @@ import type { DeviceProvider, VolumeInfo } from './types';
  * filesystem, read-only, too big) are included with `problems` so the UI can explain them.
  */
 
-const HINT_PROBLEMS = new Set(['unsupported-fs', 'read-only', 'too-big']);
+const HINT_PROBLEMS = new Set([
+  'unsupported-fs',
+  'read-only',
+  'too-big',
+  'holds-music',
+  'music-unknown',
+]);
 
 export interface WatcherDeps {
   provider: DeviceProvider;
-  safety: () => SafetyContext;
+  safety: (volumes: VolumeInfo[]) => SafetyContext | Promise<SafetyContext>;
   readManifest: (mount: string) => Promise<CardManifest | null>;
   matchProfile: (owner: CardManifest['owner']) => string | null;
   freeBytes?: (mount: string, volume: VolumeInfo) => Promise<number>;
@@ -33,6 +39,7 @@ export class DeviceWatcher {
   private last = '';
   private current: CardView[] = [];
   private volumes = new Map<string, VolumeInfo>();
+  private listed: VolumeInfo[] = [];
   private polling: Promise<CardView[]> | null = null;
 
   constructor(private readonly deps: WatcherDeps) {}
@@ -43,6 +50,11 @@ export class DeviceWatcher {
 
   volume(volumeId: string): VolumeInfo | undefined {
     return this.volumes.get(volumeId);
+  }
+
+  /** Every volume in the last listing, cards or not. */
+  allVolumes(): VolumeInfo[] {
+    return this.listed;
   }
 
   start(): void {
@@ -68,10 +80,17 @@ export class DeviceWatcher {
     return this.polling;
   }
 
+  /** Poll after a change of ours: one already under way may have started before it. */
+  async pollAfresh(): Promise<CardView[]> {
+    await this.polling;
+    return this.poll();
+  }
+
   private async doPoll(): Promise<CardView[]> {
     try {
       const volumes = await this.deps.provider.list();
-      const ctx = this.deps.safety();
+      this.listed = volumes;
+      const ctx = await this.deps.safety(volumes);
       const cards: CardView[] = [];
       const seen = new Map<string, VolumeInfo>();
       for (const v of volumes) {

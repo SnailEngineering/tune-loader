@@ -26,6 +26,7 @@ const ctx: SafetyContext = {
   trustedVolumeIds: [],
   appPaths: [],
   allowVirtual: false,
+  holdsMusic: () => 'no',
 };
 
 function setup(

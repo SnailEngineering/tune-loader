@@ -1,4 +1,5 @@
 import { isAbsolute, relative, resolve } from 'node:path';
+import type { HoldsMusic } from './musicDrives';
 import type { VolumeInfo } from './types';
 
 /**
@@ -15,6 +16,8 @@ export interface SafetyContext {
   appPaths: readonly string[];
   /** Dev/test only: accept disk images (e.g. an hdiutil FAT image) as cards. */
   allowVirtual: boolean;
+  /** Is the family's music library on this volume (see `musicDrives.ts`)? */
+  holdsMusic: (volume: VolumeInfo) => HoldsMusic;
 }
 
 export type RejectReason =
@@ -25,7 +28,9 @@ export type RejectReason =
   | 'contains-app'
   | 'too-big'
   | 'read-only'
-  | 'unsupported-fs';
+  | 'unsupported-fs'
+  | 'holds-music'
+  | 'music-unknown';
 
 export interface Classification {
   eligible: boolean;
@@ -52,6 +57,10 @@ export function classifyVolume(v: VolumeInfo, ctx: SafetyContext): Classificatio
   if (v.sizeBytes > ctx.maxEligibleBytes && !trusted) reasons.push('too-big');
   if (!v.writable) reasons.push('read-only');
   if (!SUPPORTED_FS.has(v.fsType) && !trusted) reasons.push('unsupported-fs');
+  // Never overridable: a card claimed before we knew this must become protected too.
+  const music = ctx.holdsMusic(v);
+  if (music === 'yes') reasons.push('holds-music');
+  if (music === 'unknown') reasons.push('music-unknown');
 
   return { eligible: reasons.length === 0, reasons };
 }

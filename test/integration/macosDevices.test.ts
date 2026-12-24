@@ -68,6 +68,7 @@ suite('MacDeviceProvider with a real FAT32 disk image (integration)', () => {
       trustedVolumeIds: [],
       appPaths: [process.cwd()],
       allowVirtual: false,
+      holdsMusic: () => 'no' as const,
     };
     expect(classifyVolume(vol!, ctx).reasons).toEqual(['virtual']);
     expect(classifyVolume(vol!, { ...ctx, allowVirtual: true }).eligible).toBe(true);

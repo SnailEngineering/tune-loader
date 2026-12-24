@@ -77,6 +77,8 @@ export const MusicSource = z.discriminatedUnion('kind', [
     name: z.string(),
     /** Absolute path, on this computer or a connected network drive. */
     path: z.string().min(1),
+    /** The volume it was last seen on (`musicDrives.ts`); null: on none; missing: not known. */
+    onVolume: z.string().min(1).nullable().optional(),
   }),
   z.object({
     kind: z.literal('audiobookshelf'),

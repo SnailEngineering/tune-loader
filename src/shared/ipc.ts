@@ -46,6 +46,7 @@ export type ErrorCode =
   | 'invalid-input'
   | 'card-busy'
   | 'card-full'
+  | 'card-protected'
   | 'parent-locked'
   | 'internal';
 
@@ -140,7 +141,9 @@ export type CardProblem =
   | 'contains-app'
   | 'too-big'
   | 'read-only'
-  | 'unsupported-fs';
+  | 'unsupported-fs'
+  | 'holds-music'
+  | 'music-unknown';
 
 export interface CardView {
   volumeId: string;

@@ -6,11 +6,15 @@ import type { DeviceProvider, VolumeInfo } from '../types';
  * Development and test provider (PLAN §3.5): each configured directory that exists is a
  * removable FAT card. Deleting the directory simulates pulling the card out; eject is a no-op.
  * Enabled with OFFLINE_SYNCER_FAKE_DEVICES=/path/a:/path/b (path.delimiter separated).
+ * OFFLINE_SYNCER_FAKE_VOLUMES can change what a card looks like, as JSON of path to some of
+ * `sizeBytes`, `volumeUuid`, `writable` and `fsType`.
  */
 function identity(dir: string): string {
   const st = statSync(dir, { bigint: true });
   return `${st.ino}:${st.birthtimeNs}`;
 }
+
+type FakeVolume = Partial<Pick<VolumeInfo, 'sizeBytes' | 'volumeUuid' | 'writable' | 'fsType'>>;
 
 export class FakeDeviceProvider implements DeviceProvider {
   readonly name = 'fake';
@@ -24,12 +28,14 @@ export class FakeDeviceProvider implements DeviceProvider {
     private readonly dirs: string[],
     /** Pretend card size (default 32 GiB); the host disk's real size would trip the size rule. */
     private readonly capacityBytes = 32 * 1024 ** 3,
+    private readonly overrides: Record<string, FakeVolume> = {},
   ) {}
 
   static fromEnv(
     value: string | undefined,
     delimiter: string,
     capacity?: string,
+    volumes?: string,
   ): FakeDeviceProvider | null {
     if (!value) return null;
     return new FakeDeviceProvider(
@@ -38,6 +44,11 @@ export class FakeDeviceProvider implements DeviceProvider {
         .filter(Boolean)
         .map((d) => resolve(d)),
       Number(capacity) || undefined,
+      Object.fromEntries(
+        Object.entries(JSON.parse(volumes || '{}') as Record<string, FakeVolume>).map(
+          ([dir, v]) => [resolve(dir), v],
+        ),
+      ),
     );
   }
 
@@ -63,6 +74,7 @@ export class FakeDeviceProvider implements DeviceProvider {
         writable: true,
         bus: 'Fake',
         hostsSystem: false,
+        ...this.overrides[dir],
       });
     }
     return out;

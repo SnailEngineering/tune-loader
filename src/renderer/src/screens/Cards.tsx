@@ -13,6 +13,9 @@ const PROBLEM_TEXT: Record<CardProblem, string> = {
   'not-removable': 'This is not a removable card.',
   virtual: 'This is not a real card.',
   'contains-app': 'This drive holds Tune Loader itself.',
+  'holds-music': "Your music library is on this drive, so it can't be used as a music card.",
+  'music-unknown':
+    "Tune Loader can't tell if your music library is on this drive. Ask a grown-up to connect the music folder once, or remove it in Grown-ups.",
 };
 
 export function gigabytes(bytes: number): string {

@@ -115,6 +115,14 @@ describe('schema 1 (Jellyfin only)', () => {
 });
 
 describe('Settings', () => {
+  it('keeps where a music folder is, and reads folders from before that was kept', () => {
+    const folder = { kind: 'folder' as const, id: 'f', name: 'music', path: '/music' };
+    for (const source of [folder, { ...folder, onVolume: 'U' }, { ...folder, onVolume: null }]) {
+      const stored = JSON.parse(JSON.stringify({ ...defaultSettings(), sources: [source] }));
+      expect(Settings.parse(stored).sources).toEqual([source]);
+    }
+  });
+
   it('defaults are valid and match decisions', () => {
     const d = defaultSettings();
     expect(Settings.parse(d)).toEqual(d);

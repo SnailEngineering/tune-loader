@@ -185,13 +185,18 @@ export class SyncController {
     };
   }
 
+  /** `guard` refuses a card that must not be changed; checked in turn, so taps keep their order. */
   setSelection(
     card: CardView,
     from: { source: SourceKind; serverId: string },
     input: SelectionInput,
     source?: ContentSource,
+    guard?: () => Promise<void>,
   ): Promise<CardContentsView> {
-    return this.edit(card, () => this.changeSelection(card, from, input, source));
+    return this.edit(card, async () => {
+      await guard?.();
+      return this.changeSelection(card, from, input, source);
+    });
   }
 
   private async changeSelection(
@@ -255,8 +260,16 @@ export class SyncController {
     return this.otherView(scan, manifest);
   }
 
-  setOtherRemoval(card: CardView, id: string, on: boolean): Promise<OtherStuffView[]> {
-    return this.edit(card, () => this.changeOtherRemoval(card, id, on));
+  setOtherRemoval(
+    card: CardView,
+    id: string,
+    on: boolean,
+    guard?: () => Promise<void>,
+  ): Promise<OtherStuffView[]> {
+    return this.edit(card, async () => {
+      await guard?.();
+      return this.changeOtherRemoval(card, id, on);
+    });
   }
 
   private async changeOtherRemoval(
@@ -294,7 +307,12 @@ export class SyncController {
   }
 
   /** Start loading the card in the background; events go through `push`. */
-  start(card: CardView, source: ContentSource, books?: ContentSource): void {
+  start(
+    card: CardView,
+    source: ContentSource,
+    books?: ContentSource,
+    guard?: () => Promise<void>,
+  ): void {
     if (this.running) throw new SyncBusyError();
     const abort = new AbortController();
     this.running = { volumeId: card.volumeId, abort };
@@ -310,6 +328,7 @@ export class SyncController {
       let outcome: SyncOutcome;
       try {
         await this.edits;
+        await guard?.();
         const otherRemoved = await this.removeOther(card, await this.manifest(card));
         const manifest = await this.manifest(card);
         const result = await runSync(manifest, {
@@ -321,6 +340,7 @@ export class SyncController {
           preset: preset(manifest.layout.preset),
           bitrate: player.bitrate,
           signal: abort.signal,
+          guard,
           log: (level, message) => log(level, `sync: ${message}`),
           findCover: this.deps.findCover,
           copyDelayMs: this.deps.copyDelayMs,
