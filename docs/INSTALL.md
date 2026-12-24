@@ -38,7 +38,14 @@ Tune Loader checks both settings in step 4 when you add a kid and warns you if e
 3. To show a kid only some of it, keep their music in its own top-level folder. This hides the rest
    in Tune Loader; it doesn't protect the files.
 
-Songs from Plex and folders are converted to MP3 on this computer with **ffmpeg**. The Mac and
+### Audiobookshelf (audiobooks)
+
+1. Make one Audiobookshelf user per kid, with only the libraries they should see.
+2. Turn on **Can Download** for them.
+3. In Tune Loader: Grown-ups → **Add music or audiobooks** → Audiobookshelf, then **Add audiobooks**
+   next to the kid.
+
+Songs and books from Plex, folders and Audiobookshelf are converted to MP3 on this computer with **ffmpeg**. The Mac and
 Windows apps include it, and the `.deb` installs it. With the AppImage, install it yourself
 (`sudo apt install ffmpeg`).
 
@@ -93,5 +100,5 @@ says "Windows protected your PC", click **More info** → **Run anyway**.
 | Settings and logs | `~/Library/Application Support/Tune Loader` | `~/.config/Tune Loader` | `%APPDATA%\Tune Loader` |
 | Logs              | `…/logs/main.log`                           | same                    | same                    |
 
-Jellyfin and Plex sign-ins are stored encrypted with the OS keychain where there is one. On a Pi without
+Jellyfin, Plex and Audiobookshelf sign-ins are stored encrypted with the OS keychain where there is one. On a Pi without
 a desktop keyring they are only obfuscated; they are media-server tokens for the home network.

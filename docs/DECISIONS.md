@@ -1,6 +1,6 @@
 # Decisions
 
-Rows 1, 2, 5, 10 and 16 were widened on 2026-12-23 to Jellyfin, Plex and folders: see `SOURCES.md`.
+Rows 1, 2, 5, 9, 10 and 16 were widened on 2026-12-23 to Jellyfin, Plex, folders and Audiobookshelf: see `SOURCES.md`.
 
 Quick reference for the answers recorded in `PLAN.md` §1 (all decided 2026-12-09). `PLAN.md` has the full reasoning.
 

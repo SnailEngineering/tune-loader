@@ -1,6 +1,7 @@
-# Plan: Jellyfin, Plex and plain folders
+# Sources: Jellyfin, Plex, folders and Audiobookshelf
 
-Tune Loader launches with three music sources. A grown-up adds one or more; each kid uses one.
+Tune Loader launches with three music sources. A grown-up adds one or more; each kid uses one,
+plus audiobooks from Audiobookshelf if you like.
 This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and 10).
 
 ## Decisions
@@ -49,6 +50,20 @@ This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and
 - If the server's address changed, Tune Loader asks plex.tv again before saying it is offline.
 - Downloads use Plex's own download permission. Adding a kid checks it and warns if it is off.
 
+## Audiobookshelf details
+
+- A kid can have audiobooks **as well as** their music (Grown-ups → **Add audiobooks**), or only
+  audiobooks. Trouble with one never hides the other, but a card with both needs both to load.
+- Each kid uses their own Audiobookshelf account; the server decides which books they see. E-books
+  and podcasts are left out.
+- Sign-ins renew themselves. A kid who doesn't open the app for about 30 days has to be signed in
+  again.
+- A book becomes **one MP3 per chapter**. A single big file (`.m4b`) is cut at its chapter marks; MP3
+  books that already are several files are copied as they are; more than an hour without a chapter
+  mark is split into pieces of about 30 minutes. Conversions are 128 kbps, which is plenty for speech.
+- The place a kid stopped at lives on the player and is not sent back to Audiobookshelf.
+- Tested with Audiobookshelf 3.0.1 (`npm run dev:audiobookshelf`).
+
 ## What goes on the card (Innioasis Y2)
 
 The maker does not document what its firmware reads. These rules come from the source code and
@@ -56,6 +71,8 @@ release notes of the community firmware [Y2Player](https://github.com/SchulzCode
 still need checking on a real player with the original firmware.
 
 - **Songs** are MP3s with ID3v2.3 tags: `Music/<Artist>/<Album (Year)>/01 - Title.mp3`.
+- **Audiobooks** go in `Audiobooks/<Author>/<Title>/01 - Chapter.mp3`. The firmware keeps that folder
+  out of the music lists and treats each folder in it as one book.
 - **Covers** are embedded in every song (500 px baseline JPEG, at most 150 KB) and also saved once
   per album as `folder.jpg`, which players use when they can't read the embedded one. Tune Loader
   never replaces a `folder.jpg` it did not write, and removes its own when the album comes off.
@@ -79,4 +96,5 @@ still need checking on a real player with the original firmware.
 - [x] Plex source
 - [x] Setup screens
 - [x] Tests: unit, folder end to end, Jellyfin and Plex servers in Docker
+- [x] Audiobookshelf
 - [x] Install guide, README and PLAN updates

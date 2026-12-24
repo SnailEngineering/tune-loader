@@ -5,6 +5,8 @@ players (built around the Innioasis Y2).
 
 - Music comes from [Jellyfin](https://jellyfin.org), [Plex](https://www.plex.tv), or a plain folder
   on this computer, a drive or a network share. Use one, or several.
+- Audiobooks come from [Audiobookshelf](https://www.audiobookshelf.org), one file per chapter, in the
+  player's audiobook folder.
 - Each kid sees only what their own Jellyfin or Plex Home account can see, or the folders you pick.
 - Pick albums, songs or playlists; FLAC and other formats become MP3s with tags and covers the
   player can read.
@@ -23,7 +25,7 @@ npm run check          # format, types, lint, unit tests
 npm run package:mac    # or package:pi / package:linux / package:win
 ```
 
-Integration tests need Docker: `npm run dev:jellyfin`, `npm run dev:plex`, then
+Integration tests need Docker: `npm run dev:jellyfin`, `npm run dev:plex`, `npm run dev:audiobookshelf`, then
 `npm run test:integration`. Converting songs in development needs `ffmpeg` installed.
 
 How the sources and the card format work: [docs/SOURCES.md](docs/SOURCES.md).
