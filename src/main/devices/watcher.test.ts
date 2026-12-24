@@ -172,3 +172,14 @@ describe('DeviceWatcher', () => {
     expect(errors).toHaveLength(1);
   });
 });
+
+it('tells a listener that failed about the same change again', async () => {
+  const { w, onChange } = setup([vol('sd1')]);
+  onChange.mockImplementationOnce(() => {
+    throw new Error('the window has gone');
+  });
+  await w.poll();
+  await w.poll();
+  await w.poll();
+  expect(onChange).toHaveBeenCalledTimes(2);
+});

@@ -401,7 +401,15 @@ export class SyncController {
     if (!resumed) this.emptyResumes = 0;
     this.lost = null;
     this.progress = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
-    const { push, log } = this.deps;
+    const { log } = this.deps;
+    // Telling someone how it goes must never be what stops a load.
+    const push = (event: SyncEvent) => {
+      try {
+        this.deps.push(event);
+      } catch (err) {
+        log('warn', `could not report the sync: ${String(err)}`);
+      }
+    };
     const player = this.deps.player();
     // Main-process lag during the sync, logged so a Pi run shows whether the engine needs its
     // own process (PLAN Phase 3: measured ~1–6 ms of CPU per track on an M-series Mac).

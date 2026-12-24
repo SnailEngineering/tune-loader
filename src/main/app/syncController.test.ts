@@ -161,3 +161,18 @@ describe('a card that errors during a load', () => {
     expect(c.sync.waitingFor()).toBeNull();
   });
 });
+
+it('finishes a load when nobody can be told how it is going', async () => {
+  const push = vi.fn(() => {
+    throw new TypeError('Object has been destroyed');
+  });
+  const { sync, card, tap, cards } = await setUp({ push });
+  await tap('a');
+  sync.start(card, fakeSource({ a: [fakeTrack('a', 1)] }));
+  await vi.waitFor(() => expect(sync.isRunning()).toBe(false));
+  expect((await cards.read(mount))!.manifest.files).toHaveLength(1);
+  expect(push).toHaveBeenLastCalledWith({
+    type: 'finished',
+    outcome: expect.objectContaining({ status: 'done', added: 1 }),
+  });
+});

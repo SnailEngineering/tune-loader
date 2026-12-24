@@ -200,8 +200,8 @@ export class DeviceWatcher {
         ]),
       );
       if (key !== this.last) {
-        this.last = key;
         this.deps.onChange(cards);
+        this.last = key; // only once it has been heard: a listener that fails hears it again
       }
       return cards;
     } catch (err) {

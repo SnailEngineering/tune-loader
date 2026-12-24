@@ -144,8 +144,34 @@ function createMainWindow(): BrowserWindow {
   return win;
 }
 
-async function start(): Promise<BrowserWindow> {
-  let window: BrowserWindow | null = null;
+let mainWindow: BrowserWindow | null = null;
+
+/** Bring the window forward, making one if there is none (on a Mac it can be closed). */
+function openWindow(): BrowserWindow {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!hidden) mainWindow.focus();
+    return mainWindow;
+  }
+  const win = createMainWindow();
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+  return (mainWindow = win);
+}
+
+/** Tell every window. Never throws: there may be none, and one may be on its way out. */
+function send(channel: string, payload: unknown): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    try {
+      if (!win.isDestroyed()) win.webContents.send(channel, payload);
+    } catch {
+      // gone
+    }
+  }
+}
+
+async function start(): Promise<void> {
   const log = initLogging();
   log.info(`Tune Loader ${app.getVersion()} starting on ${process.platform}/${process.arch}`);
   const rendererLog = log.scope('renderer');
@@ -206,7 +232,7 @@ async function start(): Promise<BrowserWindow> {
         `cards: ${cards.map((c) => `${c.label}${c.cardId ? `(${c.owner?.name})` : ''}`).join(', ') || 'none'}`,
       );
       services.onCardsChanged(cards);
-      window?.webContents.send(PushChannels.cardsChanged, cards);
+      send(PushChannels.cardsChanged, cards);
     },
     onError: (err) => log.warn('device poll failed', err),
   });
@@ -243,7 +269,9 @@ async function start(): Promise<BrowserWindow> {
         title: 'Pick your music folder',
         properties: ['openDirectory'],
       };
-      const r = await (window ? dialog.showOpenDialog(window, opts) : dialog.showOpenDialog(opts));
+      const r = await (mainWindow
+        ? dialog.showOpenDialog(mainWindow, opts)
+        : dialog.showOpenDialog(opts));
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     openExternal: (url) => shell.openExternal(url),
@@ -256,7 +284,7 @@ async function start(): Promise<BrowserWindow> {
       cards: cardStore,
       cardGone: (volumeId) => cardGone(watcher, volumeId),
       stagingRoot,
-      push: (event) => window?.webContents.send(PushChannels.sync, event),
+      push: (event) => send(PushChannels.sync, event),
       log: (level, message) => log[level](message),
       player: () => settings.get().player,
       toError: toAppError,
@@ -324,9 +352,8 @@ async function start(): Promise<BrowserWindow> {
     logMain: (level, message) => log[level](message),
     services,
   });
-  window = createMainWindow();
+  const win = openWindow();
   if (smokeTest) {
-    const win = window;
     void runSmokeTest({
       rendererReady: () => rendererDrew(win),
       listCards: () => provider.list(),
@@ -335,7 +362,7 @@ async function start(): Promise<BrowserWindow> {
         (level === 'error' ? process.stderr : process.stdout).write(`${message}\n`);
       },
     }).then((code) => app.exit(code));
-    return window;
+    return;
   }
   watcher.start();
   if (checkUpdates) updates.start();
@@ -343,7 +370,6 @@ async function start(): Promise<BrowserWindow> {
     watcher.stop();
     updates.stop();
   });
-  return window;
 }
 
 /** True once the page has loaded and React has put something in #root. */
@@ -370,20 +396,16 @@ async function rendererDrew(win: BrowserWindow): Promise<boolean> {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  let mainWindow: BrowserWindow | null = null;
-
+  // Before the first window exists, start() is still on its way to making it.
+  let started = false;
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    if (started) openWindow();
   });
 
   void app.whenReady().then(async () => {
-    mainWindow = await start();
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
-    });
+    await start();
+    started = true;
+    app.on('activate', () => void openWindow());
   });
 
   app.on('window-all-closed', () => {
