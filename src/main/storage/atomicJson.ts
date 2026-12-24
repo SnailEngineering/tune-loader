@@ -43,13 +43,27 @@ async function fsyncDir(dir: string): Promise<void> {
   }
 }
 
-export async function atomicWriteJson(
+/** The last write per file: two at once would fight over the same `.tmp`. */
+const writing = new Map<string, Promise<void>>();
+
+export function atomicWriteJson(
   path: string,
   data: unknown,
   options: AtomicWriteOptions = {},
 ): Promise<void> {
-  const { backup = true, beforeRename } = options;
   const json = `${JSON.stringify(data, null, 2)}\n`;
+  const previous = writing.get(path) ?? Promise.resolve();
+  const mine = previous.catch(() => undefined).then(() => replaceFile(path, json, options));
+  writing.set(path, mine);
+  const done = () => {
+    if (writing.get(path) === mine) writing.delete(path);
+  };
+  mine.then(done, done);
+  return mine;
+}
+
+async function replaceFile(path: string, json: string, options: AtomicWriteOptions): Promise<void> {
+  const { backup = true, beforeRename } = options;
   await writeDurable(tmpPath(path), json);
 
   if (backup) {

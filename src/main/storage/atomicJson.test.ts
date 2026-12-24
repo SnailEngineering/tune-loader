@@ -25,6 +25,23 @@ describe('atomicWriteJson', () => {
     expect(JSON.parse(await readFile(bakPath(file), 'utf8'))).toEqual({ v: 1 });
   });
 
+  it('writes to the same file take turns, and a failed one does not block the next', async () => {
+    const crash = { beforeRename: () => Promise.reject(new Error('power cut')) };
+    const results = await Promise.allSettled([
+      atomicWriteJson(file, { v: 1 }),
+      atomicWriteJson(file, { v: 2 }, crash),
+      atomicWriteJson(file, { v: 3 }),
+      atomicWriteJson(file, { v: 4 }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([
+      'fulfilled',
+      'rejected',
+      'fulfilled',
+      'fulfilled',
+    ]);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ v: 4 });
+  });
+
   it('a crash before rename leaves the old primary intact', async () => {
     await atomicWriteJson(file, { v: 1 });
     await expect(
