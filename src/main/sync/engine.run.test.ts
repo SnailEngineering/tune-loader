@@ -143,8 +143,8 @@ describe('recovering an interrupted write', () => {
   it('leaves a file it never created', async () => {
     expect(await interrupted(false, THEIRS)).toBe('kept');
   });
-  it('treats a journal from an older version as before', async () => {
-    expect(await interrupted(undefined, 'half')).toBe('removed');
+  it('leaves a file that an older version’s journal names: it may not be ours', async () => {
+    expect(await interrupted(undefined, THEIRS)).toBe('kept');
   });
 });
 

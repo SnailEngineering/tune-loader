@@ -119,11 +119,12 @@ export async function recover(
     try {
       const abs = cardPath(deps.mount, partial);
       await assertInside(roots, abs);
-      // If we hadn't made the file yet, only an empty one can be ours.
-      if (created !== false || (await lstat(abs)).size === 0) {
+      // Unless the journal says we made the file, only an empty one is surely no loss. Older
+      // versions didn't say, so what they half wrote stays.
+      if (created || (await lstat(abs)).size === 0) {
         await unlink(abs);
         deps.log?.('info', `recovered: removed partial ${partial}`);
-      } else deps.log?.('warn', `recover: left ${partial} alone, we hadn't written it`);
+      } else deps.log?.('warn', `recover: left ${partial} alone, it may not be ours`);
     } catch (err) {
       if (codeOf(err) !== 'ENOENT')
         deps.log?.('warn', `recover: could not remove ${partial}: ${String(err)}`);
