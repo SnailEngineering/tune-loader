@@ -288,6 +288,12 @@ export function PlaylistEditor({
       <div className="playlisteditor__bar">
         {renaming !== null ? (
           <form
+            // Escape leaves the form, not the page.
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              setRenaming(null);
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               const n = renaming.trim();

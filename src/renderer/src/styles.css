@@ -743,6 +743,14 @@ select {
 .content {
   padding-bottom: 6rem;
 }
+/* Also after a mouse press: it shows which tile Back or a letter has come to. */
+.tile:focus {
+  outline: 4px solid var(--kid-color);
+  outline-offset: 2px;
+}
+.pagetitle:focus {
+  outline: none;
+}
 /* While a song plays, the last rows and whatever has focus stay clear of the player. */
 #root:has(.miniplayer) .content {
   padding-bottom: 8rem;

@@ -11,10 +11,13 @@ import type {
   AlbumSummary,
   ArtistSummary,
   PlaylistEntry,
+  PlaylistSummary,
   SearchResults,
   Track,
 } from '@shared/library';
+import { Grid } from '../components/Grid';
 import { Modal } from '../components/Modal';
+import { usePlaces } from '../place';
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
@@ -138,6 +141,27 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   const hasBooks = !!library?.albums.some(isBook);
   const onlyBooks = hasBooks && library!.albums.every(isBook);
   const view = chosen ?? { kind: 'tab' as const, tab: onlyBooks ? 'books' : 'albums' };
+  const places = usePlaces(chosen);
+  /** Open a page by its tile, to come back to it. */
+  const open = (key: string, next: View & { from: View }) => {
+    places.leave(next.from, key);
+    setView(next);
+  };
+
+  // Escape goes back, unless something nearer wanted it.
+  const from = 'from' in view ? view.from : null;
+  const busy = !!(cardCtx?.sync.running || cardCtx?.sync.outcome);
+  useEffect(() => {
+    if (!from || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
+      if (document.querySelector('dialog[open]')) return;
+      if ((e.target as Element).closest('input, textarea, select')) return;
+      setView(from);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [from, busy]);
 
   useEffect(() => {
     let live = true;
@@ -172,10 +196,14 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   const tab = view.kind === 'tab' ? view.tab : null;
   // The tabs scroll sideways when they don't all fit: keep the current one in sight.
   const tabBar = useRef<HTMLElement>(null);
+  // Sideways only: the page must stay where the reader is.
   useEffect(() => {
-    tabBar.current
-      ?.querySelector('[aria-current="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const bar = tabBar.current;
+    const on = bar?.querySelector('[aria-current="true"]')?.getBoundingClientRect();
+    if (!bar || !on) return;
+    const { left, right } = bar.getBoundingClientRect();
+    if (on.left < left) bar.scrollLeft += on.left - left - 6;
+    else if (on.right > right) bar.scrollLeft += on.right - right + 6;
   }, [tab, library]);
 
   if (cardCtx?.sync.running)
@@ -274,6 +302,8 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
             view={view}
             library={library}
             setView={setView}
+            open={open}
+            forget={places.forget}
             onLibraryChanged={() =>
               void api.refreshLibrary().then((r) => {
                 if (!r.ok) return;
@@ -292,16 +322,29 @@ function ViewBody({
   view,
   library,
   setView,
+  open,
+  forget,
   onLibraryChanged,
 }: {
   view: View;
   library: LibraryView;
   setView: (v: View) => void;
+  open: (key: string, next: View & { from: View }) => void;
+  forget: (from: View) => void;
   onLibraryChanged: () => void;
 }) {
-  const openAlbum = (album: AlbumSummary) => setView({ kind: 'album', album, from: view });
+  const openAlbum = (album: AlbumSummary) =>
+    open(`album:${album.id}`, { kind: 'album', album, from: view });
   const openArtist = (a: ArtistSummary) =>
-    setView({ kind: 'artist', artistId: a.id, artistName: a.name, from: view });
+    open(`artist:${a.id}`, { kind: 'artist', artistId: a.id, artistName: a.name, from: view });
+  const openPlaylist = (p: PlaylistSummary) =>
+    open(`playlist:${p.id}`, {
+      kind: 'playlist',
+      playlistId: p.id,
+      name: p.name,
+      readOnly: p.readOnly,
+      from: view,
+    });
   // Kept here so Back from an album or artist returns to the same search.
   const [term, setTerm] = useState('');
   switch (view.kind) {
@@ -321,6 +364,10 @@ function ViewBody({
           name={view.name}
           readOnly={view.readOnly}
           onBack={() => setView(view.from)}
+          onDeleted={() => {
+            forget(view.from);
+            setView(view.from);
+          }}
           onLibraryChanged={onLibraryChanged}
         />
       );
@@ -331,7 +378,7 @@ function ViewBody({
       return (
         <>
           <BackButton onBack={() => setView(view.from)} />
-          <h2>{view.artistName}</h2>
+          <PageTitle>{view.artistName}</PageTitle>
           <AlbumGrid albums={albums} onOpen={openAlbum} />
         </>
       );
@@ -363,30 +410,7 @@ function ViewBody({
               }}
             >
               {library.playlists.length ? (
-                <div className="grid">
-                  {library.playlists.map((p) => (
-                    <button
-                      key={p.id}
-                      className="tile"
-                      onClick={() =>
-                        setView({
-                          kind: 'playlist',
-                          playlistId: p.id,
-                          name: p.name,
-                          readOnly: p.readOnly,
-                          from: view,
-                        })
-                      }
-                    >
-                      <OnCardBadge id={p.id} />
-                      <Cover id={p.id} tag={p.imageTag} label={p.name} />
-                      <span className="tile__title">{p.name}</span>
-                      {p.trackCount !== undefined && (
-                        <span className="tile__sub">{count(p.trackCount, 'song')}</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
+                <PlaylistGrid playlists={library.playlists} onOpen={openPlaylist} />
               ) : (
                 <p className="muted">No playlists yet. Make one!</p>
               )}
@@ -440,16 +464,16 @@ function AlbumGrid({
 }) {
   if (!albums.length) return <p className="muted">Nothing here yet.</p>;
   return (
-    <div className="grid">
+    <Grid>
       {albums.map((a) => (
-        <button key={a.id} className="tile" onClick={() => onOpen(a)}>
+        <button key={a.id} data-key={`album:${a.id}`} className="tile" onClick={() => onOpen(a)}>
           <OnCardBadge id={a.id} />
           <Cover id={a.id} tag={a.imageTag} label={a.name} />
           <span className="tile__title">{a.name}</span>
           <span className="tile__sub">{a.albumArtist}</span>
         </button>
       ))}
-    </div>
+    </Grid>
   );
 }
 
@@ -461,14 +485,46 @@ function ArtistGrid({
   onOpen: (a: ArtistSummary) => void;
 }) {
   return (
-    <div className="grid">
+    <Grid>
       {artists.map((a) => (
-        <button key={a.id} className="tile" onClick={() => onOpen(a)}>
+        <button key={a.id} data-key={`artist:${a.id}`} className="tile" onClick={() => onOpen(a)}>
           <Cover id={a.id} tag={a.imageTag} label={a.name} />
           <span className="tile__title">{a.name}</span>
         </button>
       ))}
-    </div>
+    </Grid>
+  );
+}
+
+function PlaylistGrid({
+  playlists,
+  onOpen,
+}: {
+  playlists: PlaylistSummary[];
+  onOpen: (p: PlaylistSummary) => void;
+}) {
+  return (
+    <Grid>
+      {playlists.map((p) => (
+        <button key={p.id} data-key={`playlist:${p.id}`} className="tile" onClick={() => onOpen(p)}>
+          <OnCardBadge id={p.id} />
+          <Cover id={p.id} tag={p.imageTag} label={p.name} />
+          <span className="tile__title">{p.name}</span>
+          {p.trackCount !== undefined && (
+            <span className="tile__sub">{count(p.trackCount, 'song')}</span>
+          )}
+        </button>
+      ))}
+    </Grid>
+  );
+}
+
+/** A page's heading: where its reader starts. */
+function PageTitle({ children }: { children: ReactNode }) {
+  return (
+    <h2 className="pagetitle" tabIndex={-1}>
+      {children}
+    </h2>
   );
 }
 
@@ -531,7 +587,7 @@ function AlbumPage({
       <div className="albumpage__head">
         <Cover id={album.id} tag={album.imageTag} size={500} label={album.name} />
         <div>
-          <h2>{album.name}</h2>
+          <PageTitle>{album.name}</PageTitle>
           <p>{album.albumArtist}</p>
           {album.year && <p className="muted">{album.year}</p>}
           <PutOnCard type="MusicAlbum" id={album.id} name={album.name} />
@@ -573,12 +629,14 @@ function PlaylistPage({
   name: initialName,
   readOnly,
   onBack,
+  onDeleted,
   onLibraryChanged,
 }: {
   playlistId: string;
   name: string;
   readOnly?: boolean;
   onBack: () => void;
+  onDeleted: () => void;
   onLibraryChanged: () => void;
 }) {
   const [entries, setEntries] = useState<PlaylistEntry[] | null>(null);
@@ -592,7 +650,7 @@ function PlaylistPage({
   return (
     <div>
       <BackButton onBack={onBack} />
-      <h2>📜 {name}</h2>
+      <PageTitle>📜 {name}</PageTitle>
       <PutOnCard type="Playlist" id={playlistId} name={name} />
       {error && <p className="error">{error}</p>}
       {entries && (
@@ -608,7 +666,7 @@ function PlaylistPage({
           }}
           onDeleted={() => {
             onLibraryChanged();
-            onBack();
+            onDeleted();
           }}
         />
       )}

@@ -33,7 +33,11 @@ export function Confirm({
       className="row confirm"
       role="group"
       aria-label={question}
-      onKeyDown={(e) => e.key === 'Escape' && setStep('kept')}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        setStep('kept');
+      }}
     >
       <span>{question}</span>
       <button
