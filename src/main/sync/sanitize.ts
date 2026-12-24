@@ -115,39 +115,50 @@ export function sanitizeFilename(base: string, ext: string, opts: SanitizeOption
 
 /**
  * Pick a name that doesn't collide case-insensitively with `taken` (FAT is case-insensitive):
- * `Song.mp3`, `Song (2).mp3`, `Song (3).mp3`, ... Adds the chosen name to `taken`.
+ * `Song.mp3`, `Song (2).mp3`, `Song (3).mp3`, ... Adds the chosen name to `taken`. The stem gives
+ * way when the number would make the name longer than `max`.
  */
-export function dedupe(name: string, taken: Set<string>): string {
+export function dedupe(name: string, taken: Set<string>, max = Infinity): string {
   const dot = name.lastIndexOf('.');
   const stem = dot > 0 ? name.slice(0, dot) : name;
   const ext = dot > 0 ? name.slice(dot) : '';
   let candidate = name;
-  for (let n = 2; taken.has(candidate.toLowerCase()); n++) candidate = `${stem} (${n})${ext}`;
+  for (let n = 2; taken.has(candidate.toLowerCase()); n++) {
+    const tag = ` (${n})`;
+    const room = Math.max(max - tag.length - ext.length, 1);
+    candidate = `${trimEdges(truncateUnits(stem, room))}${tag}${ext}`;
+  }
   taken.add(candidate.toLowerCase());
   return candidate;
 }
 
 export const MAX_RELATIVE_PATH = 180;
 
+/** Cut `over` units off a stem, ending it `~N` to show it was cut. */
+function shorten(stem: string, over: number, n: number): string {
+  const tag = `~${n}`;
+  const keep = Math.max(stem.length - over - tag.length, 4);
+  return `${trimEdges(truncateUnits(stem, keep))}${tag}`;
+}
+
 /**
- * Fit a card-relative path (components already sanitized) into MAX_RELATIVE_PATH by shortening
- * album (index len-2), then artist (len-3), then title (last), appending `~N` to stay unique.
+ * Fit an album folder (root first, components already sanitized) into `max` by shortening the
+ * album (last), then the artist (the one above), never the root.
  */
-export function fitPath(components: string[], max = MAX_RELATIVE_PATH, suffix = 1): string[] {
-  const parts = [...components];
-  const total = () => parts.join('/').length;
-  const order = [parts.length - 2, parts.length - 3, parts.length - 1].filter((i) => i >= 1);
-  for (const i of order) {
-    const over = total() - max;
+export function fitFolder(parts: string[], max: number, n = 1): string[] {
+  const out = [...parts];
+  for (const i of [out.length - 1, out.length - 2]) {
+    const over = out.join('/').length - max;
     if (over <= 0) break;
-    const isFile = i === parts.length - 1;
-    const p = parts[i]!;
-    const dot = isFile ? p.lastIndexOf('.') : -1;
-    const stem = dot > 0 ? p.slice(0, dot) : p;
-    const ext = dot > 0 ? p.slice(dot) : '';
-    const tag = `~${suffix}`;
-    const keep = Math.max(stem.length - over - tag.length, 4);
-    parts[i] = `${trimEdges(truncateUnits(stem, keep))}${tag}${ext}`;
+    if (i >= 1) out[i] = shorten(out[i]!, over, n);
   }
-  return parts;
+  return out;
+}
+
+/** Fit a filename into `max`, keeping its extension. */
+export function fitName(name: string, max: number): string {
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  return `${shorten(stem, name.length - max, 1)}${dot > 0 ? name.slice(dot) : ''}`;
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   dedupe,
-  fitPath,
+  fitFolder,
+  fitName,
   MAX_RELATIVE_PATH,
   sanitizeComponent,
   sanitizeFilename,
@@ -107,16 +108,25 @@ describe('dedupe (case-insensitive)', () => {
   });
 });
 
-describe('fitPath', () => {
-  it('leaves short paths alone', () => {
-    expect(fitPath(['Music', 'A', 'B', '01 - C.mp3'])).toEqual(['Music', 'A', 'B', '01 - C.mp3']);
+describe('fitting a path', () => {
+  it('leaves short folders and names alone', () => {
+    expect(fitFolder(['Music', 'A', 'B'], MAX_RELATIVE_PATH)).toEqual(['Music', 'A', 'B']);
+    expect(fitName('01 - C.mp3', 170)).toBe('01 - C.mp3');
   });
-  it('shortens album first, then artist, then title, to fit', () => {
-    const parts = ['Music', 'x'.repeat(64), 'y'.repeat(64), `01 - ${'z'.repeat(55)}.mp3`];
-    const out = fitPath(parts);
-    expect(out.join('/').length).toBeLessThanOrEqual(MAX_RELATIVE_PATH);
-    expect(out[0]).toBe('Music');
-    expect(out[2]).toMatch(/~1$/);
-    expect(out[3]!.endsWith('.mp3')).toBe(true);
+  it('shortens album first, then artist, never the root', () => {
+    const parts = ['Music', 'x'.repeat(64), 'y'.repeat(64)];
+    const out = fitFolder(parts, 100);
+    expect(out.join('/')).toHaveLength(100);
+    expect(out).toEqual(['Music', 'x'.repeat(64), `${'y'.repeat(27)}~1`]);
+    const tighter = fitFolder(parts, 40);
+    expect(tighter).toEqual(['Music', `${'x'.repeat(25)}~1`, 'yyyy~1']);
+    expect(fitFolder(['Music', 'z'.repeat(64)], 30)).toEqual(['Music', `${'z'.repeat(22)}~1`]);
+  });
+  it('shortens a name and keeps its extension', () => {
+    expect(fitName(`01 - ${'z'.repeat(55)}.mp3`, 20)).toBe('01 - zzzzzzzzz~1.mp3');
+  });
+  it('keeps a numbered name within the limit', () => {
+    const taken = new Set(['abcdefgh.mp3']);
+    expect(dedupe('abcdefgh.mp3', taken, 12)).toBe('abcd (2).mp3');
   });
 });

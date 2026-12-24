@@ -2,7 +2,9 @@ import type { Track } from '@shared/library';
 import type { PlayerPreset } from './presets';
 import {
   dedupe,
-  fitPath,
+  fitFolder,
+  fitName,
+  MAX_RELATIVE_PATH,
   sanitizeComponent,
   sanitizeFilename,
   type SanitizeOptions,
@@ -14,8 +16,10 @@ import {
  *   artist-album: <root>/<AlbumArtist>/<Album> (<Year>)/[d-]NN - <Title>.<ext>
  *   books:        Audiobooks/<Author>/<Title>/NN - <Chapter>.<ext>
  *   flat:         <root>/<AlbumArtist> - <Album>/[d-]NN - <Title>.<ext>
- * A folder belongs to one album: if another album (or foreign files) already use that name,
- * the new album gets `<Album> (2)`. Filenames dedupe case-insensitively (FAT).
+ * An album has one folder, shortened to leave room for its longest name (file names give way only
+ * when a longer one joins later). A folder belongs to one album: if another album (or foreign
+ * files) already use that name, the new album gets `<Album> (2)`. Filenames dedupe
+ * case-insensitively (FAT).
  */
 
 /** Where the Y2 looks for audiobooks (it ignores case); other players just see a folder. */
@@ -112,14 +116,21 @@ export function planAlbumPaths(
   });
   if (!fresh.length) return out;
 
+  // A long book needs 001, or simple players put 100 before 11.
+  const digits = Math.max(2, String(Math.max(...tracks.map((t) => t.trackNumber ?? 0))).length);
+  const multiDisc = new Set(tracks.map((t) => t.discNumber ?? 1)).size > 1;
+  const named = fresh.map((t) => ({
+    id: t.id,
+    name: sanitizeFilename(
+      `${trackPrefix(t, multiDisc, digits)}${t.name || 'Unknown'}`,
+      ext(t),
+      opts,
+    ),
+  }));
+
   // Folder: reuse this album's folder if it already has one, else claim a free name.
-  const known = state.albumFolder.get(albumId);
-  let folder: string;
-  let folderParts: string[];
-  if (known) {
-    folder = lower(known);
-    folderParts = known.split('/');
-  } else {
+  let dir = state.albumFolder.get(albumId);
+  if (!dir) {
     const artist = sanitizeComponent(albumArtistOf(tracks), opts);
     const book = !!tracks[0]!.book;
     const root = book ? state.booksRoot : state.musicRoot;
@@ -131,18 +142,20 @@ export function planAlbumPaths(
       p.layout === 'flat'
         ? [sanitizeComponent(`${albumArtistOf(tracks)} - ${albumName}`, opts)]
         : [artist, sanitizeComponent(year ? `${albumName} (${year})` : albumName, opts)];
-    let leaf = base[base.length - 1]!;
-    for (let n = 2; ; n++) {
-      const candidate = [root, ...base.slice(0, -1), leaf].join('/');
-      const owner = state.folderOwner.get(lower(candidate));
+    const room = MAX_RELATIVE_PATH - 1 - Math.max(...named.map((f) => f.name.length));
+    // Check who has the folder as it will be written: shortening can make two names alike.
+    for (let n = 1; ; n++) {
+      const suffix = n === 1 ? '' : ` (${n})`;
+      const parts = fitFolder([root, ...base], room - suffix.length);
+      parts[parts.length - 1] += suffix;
+      dir = parts.join('/');
+      const owner = state.folderOwner.get(lower(dir));
       if (!owner || owner === albumId) break;
-      leaf = `${base[base.length - 1]} (${n})`;
     }
-    folderParts = [root, ...base.slice(0, -1), leaf];
-    folder = lower(folderParts.join('/'));
-    state.folderOwner.set(folder, albumId);
-    state.albumFolder.set(albumId, folderParts.join('/'));
+    state.folderOwner.set(lower(dir), albumId);
+    state.albumFolder.set(albumId, dir);
   }
+  const folder = lower(dir);
 
   // Names already used in that folder (case-insensitive).
   const taken = new Set<string>();
@@ -151,21 +164,12 @@ export function planAlbumPaths(
     if (o.startsWith(prefix) && !o.slice(prefix.length).includes('/'))
       taken.add(o.slice(prefix.length));
 
-  // A long book needs 001, or simple players put 100 before 11.
-  const digits = Math.max(2, String(Math.max(...tracks.map((t) => t.trackNumber ?? 0))).length);
-  const multiDisc = new Set(tracks.map((t) => t.discNumber ?? 1)).size > 1;
-  for (const t of fresh) {
-    const name = sanitizeFilename(
-      `${trackPrefix(t, multiDisc, digits)}${t.name || 'Unknown'}`,
-      ext(t),
-      opts,
-    );
-    const fitted = fitPath([...folderParts, name]);
-    const file = dedupe(fitted[fitted.length - 1]!, taken);
-    const path = [...fitted.slice(0, -1), file].join('/');
-    out.set(t.id, path);
+  const room = MAX_RELATIVE_PATH - dir.length - 1;
+  for (const { id, name } of named) {
+    const path = `${dir}/${dedupe(fitName(name, room), taken, room)}`;
+    out.set(id, path);
     state.occupied.add(lower(path));
-    state.existing.set(t.id, path);
+    state.existing.set(id, path);
   }
   return out;
 }
