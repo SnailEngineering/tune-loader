@@ -78,15 +78,17 @@ async function cardWithEverything() {
     toError: () => ({ code: 'internal', message: '' }),
   });
   const view = { volumeId: 'v', cardId: m.cardId, mountPoint: c.mount, sizeBytes: 32e9 };
-  const give = () =>
+  const give = (server: CardManifest['servers'][number] = FOLDER) =>
     sync.changeOwner(
       view as CardView,
       { profileId: 'p2', name: 'Ben', avatar: 'owl', color: '#00A86B' },
-      { source: 'folder', id: 's', name: 'Music' },
+      server,
     );
   const pick = async (id: string) => (await read()).selections.find((s) => s.id === id)!;
   return { ...c, read, load, give, pick, sync, view: view as CardView };
 }
+
+const FOLDER = { source: 'folder', id: 's', name: 'Music' } as const;
 
 /** The new kid sees only the first song of everything, and not the "gone" album. */
 const LESS = fakeSource(
@@ -183,5 +185,61 @@ describe('changing whose card it is', { timeout: 30_000 }, () => {
       c.sync.changeOwner(swapped, before.owner, { source: 'folder', id: 's', name: 'Music' }),
     ).rejects.toThrow();
     expect(await c.read()).toEqual(before);
+  });
+});
+
+/** A kid on another server, which has never heard of anything on the card. */
+const ELSEWHERE = { ...fakeSource({}), kind: 'jellyfin', serverId: 'j' } as ContentSource;
+
+describe('giving a card to a kid on another source', { timeout: 30_000 }, () => {
+  async function handOver() {
+    const c = await cardWithEverything();
+    // As the app tells it: only the new kid's own source is in use.
+    c.sync.inUse = (s) => s.serverId === 'j';
+    const before = await files(c.mount);
+    await c.give({ source: 'jellyfin', id: 'j', name: 'Server' });
+    const contents = () => c.sync.contents(c.view);
+    const set = (type: 'MusicAlbum' | 'Playlist', id: string, on: boolean) =>
+      c.sync.setSelection(
+        c.view,
+        { source: 'jellyfin', serverId: 'j' },
+        { type, id, name: id, on },
+      );
+    return { ...c, before, contents, set };
+  }
+
+  it('changes and deletes nothing, now or at the next load', async () => {
+    const c = await handOver();
+    expect(await files(c.mount)).toEqual(c.before);
+    expect(await c.load(ELSEWHERE)).toMatchObject({ added: 0, removed: 0, failed: [] });
+    expect(await files(c.mount)).toEqual(c.before);
+    expect((await c.read()).selections).toHaveLength(6);
+  });
+
+  it('shows the old picks as from other music, with nothing to load', async () => {
+    const c = await handOver();
+    for (const after of [false, true]) {
+      if (after) await c.load(ELSEWHERE);
+      const view = await c.contents();
+      expect(view.selections.map((s) => [s.id, s.unused, s.pending, s.unavailable])).toEqual(
+        ['loaded', 'half', 'marked', 'gone', 'mix', 'waiting'].map((id) => [id, true, null, false]),
+      );
+      expect(view).toMatchObject({ pendingChanges: 0, pendingAddBytes: 0, interrupted: false });
+    }
+  });
+
+  it('takes the old picks off when asked, and only those', async () => {
+    const c = await handOver();
+    await c.set('MusicAlbum', 'loaded', false);
+    await c.set('Playlist', 'mix', false);
+    const view = await c.set('MusicAlbum', 'waiting', false);
+    expect(view.pendingChanges).toBe(2);
+    expect(view.selections.map((s) => s.id)).not.toContain('waiting');
+    expect(await c.load(ELSEWHERE)).toMatchObject({ added: 0, removed: 6 });
+    const gone = (p: string) => p.includes('/loaded/') || p.includes('/mix/') || p.endsWith('.m3u');
+    expect(await files(c.mount)).toEqual(
+      Object.fromEntries(Object.entries(c.before).filter(([p]) => !gone(p))),
+    );
+    expect((await c.contents()).pendingChanges).toBe(0);
   });
 });

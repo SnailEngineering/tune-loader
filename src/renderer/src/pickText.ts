@@ -25,7 +25,9 @@ export function pickLine(s: CardSelectionView): string {
     s.songs !== undefined && s.filesOnCard < s.songs
       ? `${s.filesOnCard} of ${s.songs} ${unit}`
       : `${s.songs ?? s.filesOnCard} ${unit}`;
-  if (s.unused && s.pending !== 'remove') return `${count} · from music you don't use any more`;
+  // The kid may never have used it: a card can change hands.
+  if (s.unused && s.pending !== 'remove')
+    return `${s.filesOnCard ? count : 'Never loaded'} · from other music`;
   switch (s.pending) {
     case 'add':
       return 'Waiting to load';

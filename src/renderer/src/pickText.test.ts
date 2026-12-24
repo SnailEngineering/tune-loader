@@ -23,11 +23,10 @@ const card = (selections: CardSelectionView[], over: Partial<CardContentsView> =
 describe('pickLine', () => {
   it.each([
     [{}, '3 songs'],
-    [{ unused: true }, "3 songs · from music you don't use any more"],
-    [
-      { unused: true, filesOnCard: 2, songs: 4 },
-      "2 of 4 songs · from music you don't use any more",
-    ],
+    // Left from music the kid stopped using, or from whoever had the card before.
+    [{ unused: true }, '3 songs · from other music'],
+    [{ unused: true, filesOnCard: 2, songs: 4 }, '2 of 4 songs · from other music'],
+    [{ unused: true, filesOnCard: 0, songs: undefined }, 'Never loaded · from other music'],
     [{ pending: 'add' }, 'Waiting to load'],
     [{ pending: 'remove' }, 'Coming off'],
     [{ pending: 'update' }, 'Changed · Load to update'],
