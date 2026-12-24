@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { ParentStatusView } from '@shared/ipc';
 import { Confirm } from '../components/Confirm';
 import { count } from '../words';
@@ -141,15 +142,29 @@ export function GrownUpsGate({
   );
 }
 
+/**
+ * Over the whole window: inside its box on the page it would be half out of sight. The screen
+ * behind is out of reach, for the keyboard too.
+ */
+function Cover({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    const app = document.getElementById('root')!;
+    app.inert = true;
+    return () => {
+      app.inert = false;
+    };
+  }, []);
+  return createPortal(<div className="cover-all">{children}</div>, document.body);
+}
+
 /** Set, change or remove the PIN from the grown-ups screen. */
 export function PinSettings({ pinSet, onChanged }: { pinSet: boolean; onChanged: () => void }) {
   const [step, setStep] = useState<'idle' | 'first' | 'again'>('idle');
   const [first, setFirst] = useState('');
   const [error, setError] = useState<string | null>(null);
   if (step === 'first' || step === 'again')
-    // Over the whole window: inside its box on the page it would be half out of sight.
     return (
-      <div className="cover-all">
+      <Cover>
         <PinPad
           title={step === 'first' ? 'Pick a PIN (4 to 8 numbers)' : 'Type it again'}
           hint="Kids need this PIN to open the grown-ups screen."
@@ -177,7 +192,7 @@ export function PinSettings({ pinSet, onChanged }: { pinSet: boolean; onChanged:
             }
           }}
         />
-      </div>
+      </Cover>
     );
   return (
     <div className="row">

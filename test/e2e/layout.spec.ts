@@ -166,6 +166,15 @@ test('the screens about cards and the PIN fit a small screen', async () => {
         await inWindow(page.getByRole('button', { name: key, exact: true }));
     };
     await whole();
+    // Tab stays on the pad: the screen behind it is out of reach.
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Tab');
+      expect(
+        await page.evaluate("!document.activeElement.closest('#root')"),
+        'focus behind the pad',
+      ).toBe(true);
+    }
+    await page.evaluate('document.activeElement.blur()');
     await page.keyboard.type('1234');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Type it again' })).toBeVisible();
