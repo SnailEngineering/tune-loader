@@ -60,7 +60,8 @@ This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and
   again.
 - A book becomes **one MP3 per chapter**. A single big file (`.m4b`) is cut at its chapter marks; MP3
   books are otherwise copied as they are, even a single long file without chapters; other formats
-  without a chapter mark for more than an hour are split into pieces of about 30 minutes. Conversions are 128 kbps, which is plenty for speech.
+  without a chapter mark for more than an hour are split into pieces of about 30 minutes.
+  Conversions are 128 kbps, which is plenty for speech.
 - The place a kid stopped at lives on the player and is not sent back to Audiobookshelf.
 - Tested with Audiobookshelf 3.0.1 (`npm run dev:audiobookshelf`).
 
