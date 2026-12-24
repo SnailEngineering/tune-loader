@@ -68,15 +68,16 @@ export function KidSignIn({
     }
   };
 
+  const button = (
+    <button className="button button--ghost button--small" onClick={start}>
+      Sign in again
+    </button>
+  );
+  // Closed, it stays on the kid's own line.
+  if (!open && !warnings.length) return button;
   return (
     <div className="kidbooks">
-      {!open && (
-        <div className="row">
-          <button className="button button--ghost button--small" onClick={start}>
-            Sign in again
-          </button>
-        </div>
-      )}
+      {!open && <div className="row">{button}</div>}
       {open && (
         <form
           className="form"
@@ -113,7 +114,14 @@ export function KidSignIn({
             )
           )}
           <div className="row">
-            <button type="button" className="button button--ghost" onClick={() => setOpen(false)}>
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={() => {
+                setOpen(false);
+                setError(null);
+              }}
+            >
               Cancel
             </button>
             <button className="button" disabled={busy || (kind === 'plex' && needsPin === null)}>
