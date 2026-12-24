@@ -253,7 +253,8 @@ select {
 .kids {
   display: flex;
   justify-content: center;
-  gap: 1.5rem;
+  /* Three kids still fit in a row. */
+  gap: 1rem;
   flex-wrap: wrap;
   margin: 2rem 0;
 }
@@ -263,8 +264,8 @@ select {
   align-content: start;
   gap: 0.5rem;
   justify-items: center;
-  width: 220px;
-  padding: 1.5rem;
+  width: 200px;
+  padding: 1.5rem 0.25rem;
   border-radius: 28px;
   border: 6px solid;
   background: var(--card);
@@ -274,7 +275,7 @@ select {
   font-size: 5rem;
 }
 .kid__name {
-  font-size: 1.5rem;
+  font-size: 1.35rem;
   font-weight: 800;
 }
 .browse {
@@ -776,6 +777,7 @@ html:has(.miniplayer) {
 }
 .kids--cards .kid {
   width: 300px;
+  padding-inline: 1rem;
 }
 .kid .muted {
   overflow-wrap: anywhere;
@@ -891,6 +893,12 @@ html:has(.miniplayer) {
   .panel {
     padding-block: 1rem;
   }
+  .panel--center h1 {
+    margin: 0.3rem 0;
+  }
+  .panel--center > p {
+    margin: 0.5rem 0;
+  }
   .albumpage__head {
     grid-template-columns: minmax(120px, 180px) 1fr;
   }
@@ -900,15 +908,25 @@ html:has(.miniplayer) {
   .kids {
     margin: 0.8rem 0;
   }
+  .stack {
+    gap: 0.5rem;
+  }
+  .stack .hero {
+    font-size: 3rem;
+    margin: 0;
+  }
+  .stack p {
+    margin: 0;
+  }
   .kid {
     gap: 0.2rem;
-    padding: 0.8rem;
+    padding: 0.8rem 0.25rem;
   }
   .kid__avatar {
     font-size: 4rem;
   }
   .kid__name {
-    font-size: 1.3rem;
+    font-size: 1.2rem;
   }
   .link {
     margin-top: 0.8rem;

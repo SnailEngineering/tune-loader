@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, renameSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -12,7 +12,7 @@ const HEIGHT = 600;
 const NAME = 'Maximiliana-Persephone Wigglesworth-Vane';
 const LONG = 'The Extraordinarily Long Bedtime Adventures of a Very Small Dragon';
 
-async function setUp(cards: string[] = []) {
+async function setUp(cards: string[] = [], env?: (userData: string) => Record<string, string>) {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const music = join(userData, 'music');
   for (let n = 1; n <= 12; n++)
@@ -24,7 +24,7 @@ async function setUp(cards: string[] = []) {
     });
   song(music, 'Band/Rockets/1.mp3', { title: 'Launch', album: 'Rockets', artist: 'Band' });
   const fakeCards = cards.length ? cards.map((c) => join(userData, c)) : undefined;
-  const launched = await launch({ userData, fakeCards });
+  const launched = await launch({ userData, fakeCards, env: env?.(userData) });
   await launched.app.evaluate(
     ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!),
     [WIDTH, HEIGHT],
@@ -181,6 +181,51 @@ test('the screens about cards and the PIN fit a small screen', async () => {
     }
     await expect(page.getByText('Too many tries.')).toBeVisible();
     await whole();
+  } finally {
+    await close();
+  }
+});
+
+test('the exits stay on screen with three kids, and when a card may be a known one', async () => {
+  const launched = await setUp(['card'], (userData) => ({
+    OFFLINE_SYNCER_FAKE_VOLUMES: JSON.stringify({
+      [join(userData, 'card')]: { volumeUuid: 'CARD-1' },
+    }),
+  }));
+  const { page, userData, close } = launched;
+  const card = join(userData, 'card');
+  try {
+    for (const name of ['Ben', 'Cleo']) {
+      await press(page, 'Grown-ups');
+      await press(page, 'Add a kid');
+      await page.getByLabel("Kid's name").fill(name);
+      await press(page, 'Add kid');
+      await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+    }
+    mkdirSync(card);
+    await expect(page.getByRole('heading', { name: /Whose card/ })).toBeVisible();
+    for (const name of [/Cleo/, 'Just look around', 'Grown-ups'])
+      await inWindow(page.getByRole('button', { name }));
+
+    await press(page, /Ben/);
+    await press(page, /Rockets/);
+    await press(page, /Put on my card/);
+    await press(page, /Load my card/);
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible();
+    // Pulled out, tidied up elsewhere, and put back.
+    renameSync(card, `${card}-out`);
+    await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+    rmSync(join(`${card}-out`, '.offline-syncer'), { recursive: true });
+    renameSync(`${card}-out`, card);
+    await expect(page.getByRole('heading', { name: "Is this Ben's card?" })).toBeVisible();
+    for (const name of [
+      'Yes, bring it back',
+      "No, it's a new card",
+      'Not now',
+      'Just look around',
+      'Grown-ups',
+    ])
+      await inWindow(page.getByRole('button', { name }));
   } finally {
     await close();
   }
