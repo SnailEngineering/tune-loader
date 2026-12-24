@@ -50,10 +50,10 @@ Findings from a full review of the app, and where each one stands.
 
 | ID  | Finding                                                     | Status |
 | --- | ----------------------------------------------------------- | ------ |
-| R15 | Small windows wasted space and hid menus                    | to do  |
+| R15 | Small windows wasted space and hid menus                    | done   |
 | R16 | Back lost your place, and keyboard use was weak             | to do  |
-| R17 | Easy to take the card out with changes not loaded           | to do  |
-| R19 | Progress stood still during long downloads                  | to do  |
+| R17 | Easy to take the card out with changes not loaded           | done   |
+| R19 | Progress stood still during long downloads                  | done   |
 | R20 | White text was hard to read on most kid colors              | done   |
 | R23 | Some symbols were unclear or invisible in the dark          | done   |
 | R25 | Search didn't work offline                                  | to do  |
