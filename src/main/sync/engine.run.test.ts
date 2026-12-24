@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
 import { claimedCard, fakePick, fakeSource, fakeTrack } from '../../../test/unit-helpers';
+import { NetError } from '../net/errors';
 import { contentOf, pickState } from './picks';
 import { recover, runSync } from './engine';
 
@@ -321,5 +322,30 @@ describe('how much of a pick is on the card', () => {
     const hash = (m: CardManifest) => m.selections[0]!.content!.hash;
     expect(hash(second.manifest)).not.toBe(hash(first.manifest));
     expect(states(second.manifest)).toEqual([['mix', null, undefined]]);
+  });
+});
+
+describe('a playlist that has gone from the source', () => {
+  it('keeps its file on the card until the pick is taken off', async () => {
+    const source = fakeSource({}, { mix: ALBUMS.alb });
+    const c = await card(source);
+    const first = await runSync(c.picking(fakePick('Playlist', 'mix')), c.deps);
+    if (first.status !== 'done') throw new Error(first.status);
+    const text = await c.read('Playlists/mix.m3u');
+    source.playlistEntries = async () => {
+      throw new NetError('not-found', 'gone');
+    };
+    const gone = await runSync(first.manifest, c.deps);
+    if (gone.status !== 'done') throw new Error(gone.status);
+    expect(await c.read('Playlists/mix.m3u')).toBe(text);
+    expect(gone.manifest.playlists).toEqual(first.manifest.playlists);
+    expect(gone.removed).toBe(0);
+
+    const removed = await runSync(
+      { ...gone.manifest, selections: [{ ...gone.manifest.selections[0]!, remove: true }] },
+      c.deps,
+    );
+    expect(removed).toMatchObject({ status: 'done', removed: 3 });
+    expect(existsSync(c.at('Playlists/mix.m3u'))).toBe(false);
   });
 });

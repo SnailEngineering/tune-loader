@@ -595,7 +595,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
     let playlistFiles = manifest.playlists;
     let playlistsWritten = false;
     try {
-      playlistFiles = await writePlaylists(manifest, playlists, mount, preset);
+      playlistFiles = await writePlaylists(manifest, playlists, mount, preset, pinned);
       playlistsWritten = true;
     } catch (err) {
       if (codeOf(err) !== 'ENOSPC') throw err;

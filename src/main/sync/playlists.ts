@@ -2,7 +2,7 @@ import { mkdir, open, readFile, readdir, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Track } from '@shared/library';
 import type { SourceKind } from '@shared/schemas/common';
-import type { CardManifest } from '@shared/schemas/manifest';
+import { selectionKey, type CardManifest } from '@shared/schemas/manifest';
 import { assertInside, cardPath } from '../devices/confine';
 import type { PlayerPreset } from './presets';
 import { dedupe, sanitizeFilename } from './sanitize';
@@ -46,7 +46,8 @@ async function othersIn(root: string, listed: Set<string>): Promise<string[]> {
 }
 
 /**
- * Write wanted playlists and remove ones we wrote before that aren't wanted any more. A new one
+ * Write wanted playlists and remove ones we wrote before that aren't wanted any more. One whose
+ * pick is `pinned` (still picked, but its source can't be asked for it) stays as it is. A new one
  * never takes the name of a file that isn't ours, unless that file already says the same.
  */
 export async function writePlaylists(
@@ -54,6 +55,7 @@ export async function writePlaylists(
   wanted: DesiredPlaylist[],
   mount: string,
   preset: PlayerPreset,
+  pinned: Set<string> = new Set(),
 ): Promise<CardManifest['playlists']> {
   const root = cardPath(mount, PLAYLIST_DIR);
   const ext = preset.playlists === 'm3u8' ? 'm3u8' : 'm3u';
@@ -105,6 +107,9 @@ export async function writePlaylists(
     }
     result.push({ source: pl.source, serverId: pl.serverId, id: pl.id, path: rel });
   }
+
+  for (const p of manifest.playlists)
+    if (pinned.has(selectionKey({ ...p, type: 'Playlist' }))) result.push(p);
 
   const now = new Set(result.map((p) => p.path));
   for (const p of manifest.playlists) {
