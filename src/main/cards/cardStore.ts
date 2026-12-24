@@ -118,6 +118,7 @@ export class CardStore {
     private readonly backupDir: string,
     private readonly appVersion: string,
     private readonly now: () => Date = () => new Date(),
+    private readonly log?: (level: 'warn', message: string) => void,
   ) {}
 
   /** The list, or null on a card without one. Throws `CardListError` for one we can't use. */
@@ -343,10 +344,15 @@ export class CardStore {
     const path = manifestPath(mount);
     await assertInside([join(mount, MANIFEST_DIR)], path);
     await atomicWriteJson(path, manifest);
-    await mkdir(this.backupDir, { recursive: true });
-    await atomicWriteJson(join(this.backupDir, `${manifest.cardId}.json`), manifest, {
-      backup: false,
-    });
+    // The card's list is what counts; a full disk here must not fail the load.
+    try {
+      await mkdir(this.backupDir, { recursive: true });
+      await atomicWriteJson(join(this.backupDir, `${manifest.cardId}.json`), manifest, {
+        backup: false,
+      });
+    } catch (err) {
+      this.log?.('warn', `could not keep a copy of the card's list: ${String(err)}`);
+    }
   }
 
   private async prepareCard(mount: string): Promise<void> {

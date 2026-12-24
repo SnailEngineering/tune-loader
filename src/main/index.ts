@@ -172,7 +172,12 @@ async function start(): Promise<BrowserWindow> {
     force: true,
   }).catch(() => undefined);
   const provider = deviceProvider();
-  const cardStore = new CardStore(join(userData, 'cards'), app.getVersion());
+  const cardStore = new CardStore(
+    join(userData, 'cards'),
+    app.getVersion(),
+    undefined,
+    (level, message) => log[level](message),
+  );
   // Dev only: let hdiutil FAT images act as cards (never in a packaged app).
   const allowVirtual = diskImages === '1' || diskImages === 'only';
   const music = new MusicDrives({

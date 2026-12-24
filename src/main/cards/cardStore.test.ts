@@ -423,3 +423,14 @@ describe('setting a damaged card up again', () => {
     await chmod(manifestPath(mount), 0o644);
   });
 });
+
+it('a copy this computer cannot keep does not fail the card', async () => {
+  await mkdir(join(base, 'userData'));
+  await writeFile(backups, 'a file where the folder should be, as good as a full disk');
+  const warnings: string[] = [];
+  const store = new CardStore(backups, '0.0.1', undefined, (_level, m) => warnings.push(m));
+  const { m } = await claimed(store);
+  await store.save(mount, m);
+  expect((await store.inspect(mount)).state).toBe('ok');
+  expect(warnings).toHaveLength(2);
+});
