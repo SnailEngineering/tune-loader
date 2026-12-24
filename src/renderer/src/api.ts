@@ -103,6 +103,7 @@ export const AVATARS: Record<string, string> = {
   unicorn: '🦄',
   robot: '🤖',
   rocket: '🚀',
+  pig: '🐷',
 };
 
 export const COLORS = ['#FF7A00', '#E0245E', '#7B3FE4', '#1D9BF0', '#00A86B', '#F5B800'];
