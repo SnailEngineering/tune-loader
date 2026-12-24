@@ -1,15 +1,23 @@
 import { useEffect, useState, useRef } from 'react';
-import type { AppError, AppState, CardView, SourceView, SyncOutcome } from '@shared/ipc';
+import type {
+  AppError,
+  AppState,
+  CardView,
+  EjectResult,
+  SourceView,
+  SyncOutcome,
+} from '@shared/ipc';
 import { api, isAppError, kidMessage, unwrap } from './api';
 import { AddKid } from './screens/AddKid';
 import { Browse } from './screens/Browse';
-import { choose, kindOf, newlyInserted, ownerOf } from './cardChoice';
+import { canTakeOut, choose, kindOf, newlyInserted, ownerOf } from './cardChoice';
 import { CardPicker, CardProblemNotice, Exits, InsertCard, WhoseCard } from './screens/Cards';
 import { GrownUps } from './screens/GrownUps';
 import { PutCardBack, SyncResult } from './screens/SyncScreen';
 import { PickKid } from './screens/PickKid';
 import { GrownUpsGate } from './screens/PinPad';
 import { SourceSetup } from './screens/SourceSetup';
+import { TakeOutCards } from './screens/TakeOutCards';
 import { useCards } from './useCards';
 
 type Screen = 'auto' | 'grown-ups' | 'source' | 'add-kid' | 'look-around' | 'not-now';
@@ -18,6 +26,8 @@ export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [screen, setScreen] = useState<Screen>('auto');
   const ejecting = useRef(false);
+  /** "What are you taking out?" is open. */
+  const [takingOut, setTakingOut] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   /** The source being changed on the 'source' screen; null = adding one. */
   const [editing, setEditing] = useState<SourceView | null>(null);
@@ -38,7 +48,9 @@ export function App() {
     setSeen(cards);
     const before = seen?.map((c) => c.volumeId);
     const waiting = screen === 'look-around' || screen === 'not-now';
+    if (takingOut && !canTakeOut(cards ?? []).length) setTakingOut(false);
     if (cards && before && waiting && newlyInserted(before, cards).length) {
+      setTakingOut(false);
       setPickedId(null);
       setScreen('auto');
     }
@@ -153,10 +165,58 @@ export function App() {
     );
   }
 
+  /** One result per card. The screen moves on once the card being worked on is out. */
+  const eject = async (out: CardView[]): Promise<EjectResult[]> => {
+    // A second press while the first is at it would only report a card that is gone.
+    if (ejecting.current) return [];
+    ejecting.current = true;
+    try {
+      const results = await unwrap(api.ejectCards(out.map((c) => c.volumeId))).catch(
+        (err: unknown): EjectResult[] =>
+          out.map((c) => ({ volumeId: c.volumeId, error: appError(err) })),
+      );
+      const gone = results.filter((r) => !r.error).map((r) => r.volumeId);
+      if (gone.length === out.length) {
+        setTakingOut(false);
+        setToast(
+          gone.length > 1
+            ? 'All safe! You can take them out now! 👋'
+            : 'You can take the card out now! 👋',
+        );
+      }
+      if (gone.length && (!activeCard || gone.includes(activeCard.volumeId))) {
+        setPickedId(null);
+        await reload('not-now');
+      }
+      return results;
+    } finally {
+      ejecting.current = false;
+    }
+  };
+
+  const openTakeOut = () => {
+    setToast(null);
+    setTakingOut(true);
+  };
+
+  const notice = (
+    <>
+      {toast && <Toast text={toast} onDone={() => setToast(null)} />}
+      {takingOut && (
+        <TakeOutCards
+          cards={canTakeOut(cards)}
+          profiles={state.profiles}
+          onEject={eject}
+          onClose={() => setTakingOut(false)}
+        />
+      )}
+    </>
+  );
+
   if (activeProfile && (activeCard || screen === 'look-around')) {
     return (
       <>
-        {toast && <Toast text={toast} onDone={() => setToast(null)} />}
+        {notice}
         <Browse
           profile={activeProfile}
           card={activeCard}
@@ -167,20 +227,13 @@ export function App() {
               setState((s) => s && { ...s, activeProfileId: null, activeCardVolumeId: null }),
             );
           }}
-          onEject={async (card: CardView) => {
-            // A second press while the first is at it would only report a card that is gone.
-            if (ejecting.current) return;
-            ejecting.current = true;
-            try {
-              await unwrap(api.ejectCard(card.volumeId));
-              setPickedId(null);
-              setToast('You can take the card out now! 👋');
-              await reload('not-now');
-            } catch (err) {
-              setToast(isAppError(err) ? kidMessage(err) : String(err));
-            } finally {
-              ejecting.current = false;
-            }
+          // Alone, a card just goes; with more in, ask which.
+          onEject={(card: CardView) => {
+            if (canTakeOut(cards).length > 1) openTakeOut();
+            else
+              void eject([card]).then(([r]) => {
+                if (r?.error) setToast(kidMessage(r.error));
+              });
           }}
         />
       </>
@@ -188,7 +241,6 @@ export function App() {
   }
 
   const shout = (err: unknown) => setToast(kidMessage(appError(err)));
-  const notice = toast && <Toast text={toast} onDone={() => setToast(null)} />;
   const exits = {
     onLookAround: () => {
       setBefore(screen === 'not-now' ? 'not-now' : 'auto');
@@ -228,22 +280,26 @@ export function App() {
   };
 
   const picker = (
-    <CardPicker
-      cards={cards}
-      profiles={state.profiles}
-      onPick={async (card) => {
-        if (kindOf(card) === 'ready' && card.cardId && card.localProfileId) {
-          try {
-            await unwrap(api.selectCard(card.volumeId));
-          } catch (err) {
-            setOpenError({ card, error: appError(err) });
+    <>
+      {notice}
+      <CardPicker
+        onTakeOut={openTakeOut}
+        cards={cards}
+        profiles={state.profiles}
+        onPick={async (card) => {
+          if (kindOf(card) === 'ready' && card.cardId && card.localProfileId) {
+            try {
+              await unwrap(api.selectCard(card.volumeId));
+            } catch (err) {
+              setOpenError({ card, error: appError(err) });
+            }
           }
-        }
-        setPickedId(card.volumeId);
-        await reload('auto');
-      }}
-      {...exits}
-    />
+          setPickedId(card.volumeId);
+          await reload('auto');
+        }}
+        {...exits}
+      />
+    </>
   );
 
   if (screen === 'not-now') {

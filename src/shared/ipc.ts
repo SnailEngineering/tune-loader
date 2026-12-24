@@ -296,7 +296,8 @@ export interface TuneLoaderApi {
   restoreCard(volumeId: string): Promise<Result<null>>;
   /** Grown-ups: make a card with a damaged list new again for `profileId`. Its music stays. */
   startCardOver(volumeId: string, profileId: string): Promise<Result<null>>;
-  ejectCard(volumeId: string): Promise<Result<null>>;
+  /** Eject these; says for each whether it can come out. */
+  ejectCards(volumeIds: string[]): Promise<Result<EjectResult[]>>;
   /** Mount a card the computer didn't open by itself (Linux without automount). */
   openCard(volumeId: string): Promise<Result<null>>;
   /** Give a card to another kid; nothing on it is moved or deleted (grown-ups only). */
@@ -407,6 +408,12 @@ export interface OtherStuffView {
   removing: boolean;
 }
 
+export interface EjectResult {
+  volumeId: string;
+  /** Null once it is safe to take out. */
+  error: AppError | null;
+}
+
 export interface SelectionInput {
   type: 'MusicAlbum' | 'Playlist' | 'Audio';
   id: string;
@@ -501,7 +508,7 @@ export const IpcChannels = {
   claimCard: 'cards:claim',
   restoreCard: 'cards:restore',
   startCardOver: 'cards:start-over',
-  ejectCard: 'cards:eject',
+  ejectCards: 'cards:eject',
   openCard: 'cards:open',
   changeCardOwner: 'cards:change-owner',
   cardContents: 'card:contents',

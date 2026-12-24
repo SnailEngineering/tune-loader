@@ -10,6 +10,7 @@ import type {
   CardContentsView,
   CardProblem,
   CardView,
+  EjectResult,
   ConnectSourceInput,
   EditKidInput,
   Options,
@@ -1119,25 +1120,40 @@ export class AppServices {
     return null;
   }
 
-  async ejectCard(volumeId: string): Promise<null> {
+  /** Eject several: one that won't go doesn't keep the others in. */
+  async ejectCards(volumeIds: string[]): Promise<EjectResult[]> {
+    const results: EjectResult[] = [];
+    for (const volumeId of new Set(volumeIds)) {
+      try {
+        await this.ejectCard(volumeId);
+        results.push({ volumeId, error: null });
+      } catch (err) {
+        results.push({ volumeId, error: toAppError(err) });
+      }
+    }
+    return results;
+  }
+
+  private async ejectCard(volumeId: string): Promise<void> {
     if (this.deps.sync?.isRunning(volumeId))
       fail('card-busy', 'Still loading music onto this card');
     const { watcher, provider } = this.devices();
     const volume = watcher.volume(volumeId);
-    if (!volume) return null; // already gone
+    if (!volume) return; // already gone
     try {
       await provider.eject(volume);
     } catch (err) {
-      if (err instanceof EjectError)
+      // Two parts of one drive go together: this one may have left with the last.
+      const now = (await watcher.pollAfresh(), watcher.volume(volumeId));
+      if (now?.mountPoint && err instanceof EjectError)
         fail(err.reason === 'busy' ? 'card-busy' : 'internal', err.message);
-      throw err;
+      if (now?.mountPoint) throw err;
     }
     if (this.activeCardVolumeId === volumeId) {
       this.activeCardVolumeId = null;
       this.activeProfileId = null;
     }
     await watcher.poll();
-    return null;
   }
 
   /** The browsing session for a profile, created on first use. */

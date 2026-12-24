@@ -10,11 +10,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { song } from '../../../test/unit-helpers';
 import { CardStore } from '../cards/cardStore';
 import { FfmpegConverter } from '../convert/ffmpeg';
 import { FakeDeviceProvider } from '../devices/adapters/fake';
+import { EjectError } from '../devices/types';
 import { MusicDrives, musicDriveSettings } from '../devices/musicDrives';
 import { DeviceWatcher } from '../devices/watcher';
 import { SecretStore, plaintextCipher } from '../storage/secretStore';
@@ -92,7 +93,7 @@ async function make() {
   // The first tag scan writes into `base`: let it finish before the test cleans up.
   await services.session(kid.profile.id).source.listAlbums();
   await watcher.poll();
-  return { services, settings, watcher, sync, profileId: kid.profile.id };
+  return { services, settings, watcher, sync, provider, profileId: kid.profile.id };
 }
 
 type Made = Awaited<ReturnType<typeof make>>;
@@ -185,5 +186,39 @@ describe('a drive with the music library on it', () => {
       m.services.connectSource({ kind: 'folder', path: join(card, 'Family') }),
     ).rejects.toMatchObject({ appError: { code: 'card-busy' } });
     expect(m.settings.get().sources).toHaveLength(1);
+  });
+});
+
+describe('taking out several cards', () => {
+  it('ejects them all, and one that is busy keeps only itself in', async () => {
+    const m = await make();
+    const [a, b] = [idOf(m, drive), idOf(m, card)];
+    const eject = m.provider.eject.bind(m.provider);
+    const spy = vi.spyOn(m.provider, 'eject').mockImplementation(async (v) => {
+      if (v.mountPoint === drive) throw new EjectError('busy', 'in use');
+      return eject(v);
+    });
+    expect(await m.services.ejectCards([a, b])).toEqual([
+      { volumeId: a, error: { code: 'card-busy', message: 'in use' } },
+      { volumeId: b, error: null },
+    ]);
+    expect(m.services.cards().map((c) => c.volumeId)).toEqual([a]);
+    spy.mockRestore();
+    expect(await m.services.ejectCards([a, a])).toEqual([{ volumeId: a, error: null }]);
+    expect(m.services.cards()).toEqual([]);
+  });
+
+  it('counts one that left with another part of the same drive as out', async () => {
+    const m = await make();
+    const ids = [idOf(m, drive), idOf(m, card)];
+    const eject = m.provider.eject.bind(m.provider);
+    const volumes = m.watcher.allVolumes();
+    vi.spyOn(m.provider, 'eject').mockImplementationOnce(async () => {
+      for (const v of volumes) await eject(v);
+      throw new EjectError('failed', 'no such disk');
+    });
+    expect(await m.services.ejectCards(ids)).toEqual(
+      ids.map((volumeId) => ({ volumeId, error: null })),
+    );
   });
 });

@@ -10,12 +10,15 @@ const press = (page: Page, name: string | RegExp) =>
 const insert = (page: Page) => page.getByRole('heading', { name: 'Put your music card in!' });
 
 /** Ava's card is in, with Sunshine picked and not loaded. */
-async function picked() {
+async function picked(storage?: string) {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const music = join(userData, 'music');
   song(music, 'Band/Sunshine/1.mp3', { title: 'Morning', album: 'Sunshine', artist: 'Band' });
   const card = join(userData, 'card');
-  const launched = await launch({ userData, fakeCards: [card] });
+  const launched = await launch({
+    userData,
+    fakeCards: [card, ...(storage ? [join(userData, storage)] : [])],
+  });
   const { page } = launched;
   await press(page, /Folder/);
   await page.getByLabel('Folder', { exact: true }).fill(music);
@@ -76,7 +79,10 @@ test('"Load first" loads, and the Done screen takes the card out', async () => {
     // Nothing is waiting now: no question.
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('cards:eject');
-      ipcMain.handle('cards:eject', () => ({ ok: true, value: null }));
+      ipcMain.handle('cards:eject', (_e, ids: string[]) => ({
+        ok: true,
+        value: ids.map((volumeId) => ({ volumeId, error: null })),
+      }));
     });
     await takeOut(page);
     await expect(page.getByText('You can take the card out now!')).toBeVisible();
@@ -109,6 +115,50 @@ test('pulling the card closes the question', async () => {
     await expect(page.locator('dialog')).toHaveCount(0);
     await press(page, 'Grown-ups');
     await expect(page.getByRole('heading', { name: 'Grown-ups', exact: true })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test('a player with its own storage and a card: both come out together', async () => {
+  const { page, userData, close } = await picked('player');
+  const box = page.getByRole('dialog', { name: 'What are you taking out?' });
+  try {
+    await press(page, /Load my card/);
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible();
+    mkdirSync(join(userData, 'player'));
+    // The app sees the storage within a poll or two.
+    await expect
+      .poll(() => page.evaluate('window.api.cards().then((c) => c.length)'), { timeout: 10_000 })
+      .toBe(2);
+
+    await takeOut(page);
+    await expect(box.getByRole('checkbox')).toHaveCount(2);
+    for (const c of await box.getByRole('checkbox').all()) await expect(c).toBeChecked();
+    await expect(box.getByText("Ava's card")).toBeVisible();
+    await expect(box.getByText('PLAYER', { exact: true })).toBeVisible();
+
+    // Leaving the card in keeps the kid where they were, and the box open for it.
+    await box.getByRole('checkbox', { name: /Ava/ }).uncheck();
+    await box.getByRole('button', { name: /Take out$/ }).click();
+    await expect(page.getByText('You can take the card out now!')).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible();
+
+    // Put the storage back in: this time all of it goes.
+    renameSync(join(userData, 'player'), join(userData, 'player-out'));
+    await page.waitForTimeout(2500);
+    mkdirSync(join(userData, 'player'));
+    await expect
+      .poll(() => page.evaluate('window.api.cards().then((c) => c.length)'), { timeout: 10_000 })
+      .toBe(2);
+    await takeOut(page);
+    if (process.env['TUNE_LOADER_SHOT'])
+      await page.screenshot({ path: process.env['TUNE_LOADER_SHOT'] });
+    await box.getByRole('button', { name: /Take out 2/ }).click();
+    await expect(page.getByText('All safe! You can take them out now!')).toBeVisible();
+    await expect(insert(page)).toBeVisible();
+    await expect(box).toHaveCount(0);
   } finally {
     await close();
   }

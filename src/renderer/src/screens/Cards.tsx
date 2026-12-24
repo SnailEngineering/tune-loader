@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
-import { ignoredNote, kindOf, ownerOf } from '../cardChoice';
+import { canTakeOut, ignoredNote, kindOf, ownerOf } from '../cardChoice';
 import { CardIcon, NoteIcon } from '../components/icons';
 import { count, size } from '../words';
 
@@ -90,12 +90,14 @@ export function CardPicker({
   cards,
   profiles,
   onPick,
+  onTakeOut,
   onLookAround,
   onGrownUps,
 }: {
   cards: CardView[];
   profiles: ProfileView[];
   onPick: (card: CardView) => void;
+  onTakeOut: () => void;
   onLookAround: () => void;
   onGrownUps: () => void;
 }) {
@@ -129,6 +131,11 @@ export function CardPicker({
           </button>
         ))}
       </div>
+      {canTakeOut(cards).length > 0 && (
+        <button className="button button--ghost" onClick={onTakeOut}>
+          ⏏ Take cards out
+        </button>
+      )}
       <Exits onLookAround={onLookAround} onGrownUps={onGrownUps} />
     </main>
   );

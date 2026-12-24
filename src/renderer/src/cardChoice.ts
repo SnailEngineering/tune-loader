@@ -35,6 +35,16 @@ export function choose(cards: CardView[], pickedId: string | null): Choice {
   return { show: from.length ? 'picker' : 'insert', ignored };
 }
 
+/** What can be taken out: anything open that could be a card, not the family's big drives. */
+export function canTakeOut(cards: CardView[]): CardView[] {
+  return cards.filter(
+    (c) =>
+      kindOf(c) !== 'ignore' &&
+      !c.problems.includes('not-mounted') &&
+      !c.problems.includes('music-unknown'),
+  );
+}
+
 /** Cards that weren't in before. One that only got opened, or was ejected and left in, was. */
 export function newlyInserted(before: string[], cards: CardView[]): CardView[] {
   return cards.filter((c) => !before.includes(c.volumeId) && kindOf(c) !== 'ignore');

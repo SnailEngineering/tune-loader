@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { CardProblem, CardView } from '@shared/ipc';
-import { choose, firstUnused, ignoredNote, kindOf, newlyInserted, ownerOf } from './cardChoice';
+import {
+  canTakeOut,
+  choose,
+  firstUnused,
+  ignoredNote,
+  kindOf,
+  newlyInserted,
+  ownerOf,
+} from './cardChoice';
 
 const card = (volumeId: string, ...problems: CardProblem[]) =>
   ({ volumeId, label: volumeId.toUpperCase(), problems }) as CardView;
@@ -57,6 +65,15 @@ describe('choose', () => {
       "A drive can't be a music card: your music library is on it.",
     );
   });
+});
+
+it('offers to take out every open card, but not the big drives', () => {
+  const unsure = card('unsure', 'music-unknown');
+  expect(canTakeOut([ready, other, closed, locked, big, music, unsure])).toEqual([
+    ready,
+    other,
+    locked,
+  ]);
 });
 
 describe('newlyInserted', () => {
