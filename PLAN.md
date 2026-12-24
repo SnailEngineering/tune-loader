@@ -319,6 +319,7 @@ Write-confinement rules:
 6. Done. The engine writes playlists, cleans macOS junk, does a final manifest write and backs it up to `userData`. The UI shows "Eject" → Ejector → "Safe to take out!".
 
 ### 3.8 Eject per OS
+- **Several at once:** a player over USB shows its own storage next to its card, and both must be ejected before the cable goes. With more than one in, "Take my card out" lists them all, ticked, and ejects them together. One that is busy stays in the list with the reason. Drives that are never used as cards are left out.
 - **Linux:** `udisksctl unmount -b /dev/sdX1`, then `udisksctl power-off -b /dev/sdX`. Power-off can fail for internal SD slots, which is fine.
 - **macOS:** `diskutil eject <diskIdentifier>`.
 - **Windows:** PowerShell `(New-Object -ComObject Shell.Application).Namespace(17).ParseName('E:').InvokeVerb('Eject')`, then poll until the drive disappears. If it fails (a handle is open), say "Wait a moment and press Eject again". Before ejecting, close all handles and run a `sync` (Linux) or `fsync` on the files.
@@ -356,7 +357,7 @@ Write-confinement rules:
    - **Put it on my card:** the same toggle as albums. The space meter counts only songs not already on the card. Songs that are already on the card show a small green check.
    - Songs the kid's account can no longer see are shown greyed out ("not available any more") and skipped at sync.
 6. **Card removed mid-sync:** a full-screen "Oops! Put the card back in to keep going". When the same `cardId` reappears, the sync resumes automatically.
-7. **Done screen:** "All done! 42 songs on your card" with a big **Take my card out** button and a smaller **Pick more music**. (Taking a card out with changes not loaded asks first, and never refuses.) After a successful eject: "You can take the card out now!" with an animated hand. If eject fails: "Wait a sec... try again".
+7. **Done screen:** "All done! 42 songs on your card" with a big **Take my card out** button and a smaller **Pick more music**. (Taking a card out with changes not loaded asks first, and never refuses. With more than one card in, it asks which: see §3.8.) After a successful eject: "You can take the card out now!" with an animated hand. If eject fails: "Wait a sec... try again".
 8. **Offline server:** a banner "Can't reach the music computer. You can still look and take songs off." Adding is disabled.
 
 ### 4.3 Parent / admin mode
@@ -451,7 +452,7 @@ Staging also means a slow or failed transcode never leaves half-written files on
 
 ### 5.6 Verification and failure handling
 
-- **After each file:** the `fs.stat` size equals the staged size. Optionally, "deep verify" (parent setting) re-reads the file and compares SHA-1 with the staging hash. On Linux this can hit the page cache, so it's best-effort and documented as such. Transcoded streams have no Content-Length, so the staged file size is the source of truth. A truncated download is caught by comparing the duration (from the MP3 frame count, cheap to parse) with `RunTimeTicks` within ±2 s. An original that arrives whole (the stated size) is accepted whatever length the server states.
+- **After each file:** the `fs.stat` size equals the staged size. **After each load** the new songs are read back and compared (SHA-256): a worn-out or fake card can take a file, report the right size and still lose it. Reading straight after writing may be answered from the computer's memory, so the card is closed and opened again first (macOS `diskutil unmount`/`mount`, Linux `udisksctl`). A song that differs is taken off the card and its list, and the load ends with "This card isn't keeping your music". If something keeps the card from closing, the load still counts and the Done screen says it wasn't double-checked. Songs of a load that was cut short are checked with the next one, unless the app was closed in between. **Not on Windows**, which can't close and open a card without administrator rights. Transcoded streams have no Content-Length, so the staged file size is the source of truth. A truncated download is caught by comparing the duration (from the MP3 frame count, cheap to parse) with `RunTimeTicks` within ±2 s. An original that arrives whole (the stated size) is accepted whatever length the server states.
 - **Download errors:** retry 3 times with backoff, then mark the track failed, continue with the rest, and show a summary like "2 songs couldn't be copied, try again later".
 - **Card removed mid-sync:** `ENOENT`, `EIO`, `EROFS`, `ENODEV` or `EBUSY` on a card op, *or* a DeviceWatcher `removed` event, makes the engine pause and emit `cardLost`, and the UI shows "Put the card back". On `added` with the same `cardId`, resume from the journal. A timeout of 10 minutes leaves the job paused but resumable from the Home screen ("Finish putting music on Maya's card?").
 - **ENOSPC:** stop adds, keep the manifest consistent, and tell the kid "Card got full. Some songs didn't fit". Then recompute the space meter from the real `statfs`.
