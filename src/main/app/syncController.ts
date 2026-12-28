@@ -115,7 +115,7 @@ export class SyncController {
   private emptyResumes = 0;
   private done: Promise<void> = Promise.resolve();
   private lostListeners: (() => void)[] = [];
-  private finishedListeners: ((outcome: SyncOutcome) => void)[] = [];
+  private finishedListeners: ((outcome: SyncOutcome, card: CardView) => void)[] = [];
   private last: LastLoad | null = null;
   /** Per card, songs written that nobody has read back yet (a load may be cut short). */
   private unchecked = new Map<string, Map<string, string>>();
@@ -147,7 +147,7 @@ export class SyncController {
   }
 
   /** How each load ended, before the screen hears of it. */
-  onFinished(listener: (outcome: SyncOutcome) => void): void {
+  onFinished(listener: (outcome: SyncOutcome, card: CardView) => void): void {
     this.finishedListeners.push(listener);
   }
 
@@ -712,7 +712,13 @@ export class SyncController {
         `sync finished: ${outcome.status} (main lag p99 ${Math.round(lag.percentile(99) / 1e6)} ms, max ${Math.round(lag.max / 1e6)} ms)`,
       );
       this.last = { at: new Date().toISOString(), outcome };
-      for (const l of this.finishedListeners) l(outcome);
+      for (const l of this.finishedListeners) {
+        try {
+          l(outcome, card);
+        } catch (err) {
+          log('warn', `could not report the end of the sync: ${String(err)}`);
+        }
+      }
       push({ type: 'finished', outcome });
       if (this.lost) for (const l of this.lostListeners) l();
     })();

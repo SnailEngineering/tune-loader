@@ -518,3 +518,15 @@ it('counts what was loaded before the card came out when it is stopped after', a
   sync.cancel();
   expect(await second).toMatchObject({ status: 'cancelled', added: 1 });
 });
+
+it('ends a load properly even if someone told of it fails', async () => {
+  const push = vi.fn();
+  const { sync, card, tap } = await setUp({ push });
+  sync.onFinished(() => {
+    throw new Error('no');
+  });
+  await tap('a');
+  sync.start(card, fakeSource({ a: [fakeTrack('a', 1)] }));
+  await sync.stopped();
+  expect(push).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'finished' }));
+});

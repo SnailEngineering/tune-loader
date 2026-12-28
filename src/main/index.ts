@@ -9,6 +9,7 @@ import {
   nativeImage,
   nativeTheme,
   net,
+  Notification,
   powerMonitor,
   powerSaveBlocker,
   protocol,
@@ -17,6 +18,7 @@ import {
 } from 'electron';
 import { PushChannels } from '@shared/ipc';
 import { cardGone } from './app/cardGone';
+import { loadNews, type News } from './app/loadNews';
 import { quitGuard } from './app/quitGuard';
 import { AppServices, imagesDir, toAppError } from './app/services';
 import { ParentLock } from './app/parentLock';
@@ -36,7 +38,7 @@ import { registerIpcHandlers } from './ipc/handlers';
 import { CoverFinder, type ImageEncoder } from './library/coverFinder';
 import { ImageCache, parseCoverUrl } from './library/imageCache';
 import { servePreview } from './library/preview';
-import { initLogging, logFile } from './logging';
+import { initLogging, log, logFile } from './logging';
 import type { FetchLike } from './net/fetch';
 import { hardenSession, hardenWindow } from './security';
 import { electronCipher } from './storage/electronCipher';
@@ -53,6 +55,11 @@ if (userDataOverride) app.setPath('userData', userDataOverride);
 // Tests run without a window on screen, a Dock icon or taking the keyboard away from anyone.
 const hidden = process.env['TUNE_LOADER_TEST_HIDDEN'] === '1';
 if (hidden && process.platform === 'darwin') app.setActivationPolicy('prohibited');
+/** A test run, with or without windows on screen: it never shows a notification. */
+const testing = process.env['TUNE_LOADER_TEST_HIDDEN'] !== undefined;
+
+// Windows shows notifications only for an app it knows: `appId` in electron-builder.yml.
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('app.tuneloader.desktop');
 
 // Cover art is served by main so server tokens never reach the renderer (PLAN §3.1).
 protocol.registerSchemesAsPrivileged([
@@ -186,9 +193,31 @@ function openWindow(): BrowserWindow {
   };
   win.on('closed', forget);
   // Nothing stops a window from closing on a Mac, and the app can be opened again before it has.
-  if (process.platform === 'darwin') win.on('close', forget);
+  if (process.platform === 'darwin')
+    win.on('close', () => {
+      win.setProgressBar(-1); // the Dock would keep showing it
+      forget();
+    });
   onNewWindow(win);
   return (mainWindow = win);
+}
+
+/** Show a notification; the function returned takes it away again. */
+function notify({ title, body }: News): () => void {
+  log.info(`notification: ${title} ${body}`);
+  if (testing) return () => {};
+  // An app that isn't signed, or may not notify, shows none on a Mac: the icon asks as well.
+  const win = currentWindow();
+  if (process.platform === 'darwin') app.dock?.bounce('informational');
+  else win?.flashFrame(true);
+  const note = Notification.isSupported() ? new Notification({ title, body }) : null;
+  note?.on('click', () => void openWindow());
+  note?.on('failed', (_e, error) => log.warn(`could not show a notification: ${error}`));
+  note?.show();
+  return () => {
+    note?.close();
+    if (process.platform !== 'darwin' && win && !win.isDestroyed()) win.flashFrame(false);
+  };
 }
 
 /** Tell every window. Never throws: there may be none, and one may be on its way out. */
@@ -203,7 +232,7 @@ function send(channel: string, payload: unknown): void {
 }
 
 async function start(): Promise<void> {
-  const log = initLogging();
+  initLogging();
   log.info(`Tune Loader ${app.getVersion()} starting on ${process.platform}/${process.arch}`);
   const rendererLog = log.scope('renderer');
   hardenSession(session.defaultSession);
@@ -275,6 +304,11 @@ async function start(): Promise<void> {
       resourcesPath: app.isPackaged ? process.resourcesPath : undefined,
     }),
   );
+  const news = loadNews({
+    watched: () => currentWindow()?.isFocused() ?? false,
+    bar: (fraction) => currentWindow()?.setProgressBar(fraction ?? -1),
+    show: notify,
+  });
   const sync = new SyncController({
     cards: cardStore,
     cardGone: (volumeId, mountPoint) => cardGone(watcher, volumeId, mountPoint),
@@ -301,7 +335,10 @@ async function start(): Promise<void> {
       return () => powerSaveBlocker.stop(id);
     },
     stagingRoot,
-    push: (event) => send(PushChannels.sync, event),
+    push: (event) => {
+      send(PushChannels.sync, event);
+      if (event.type === 'progress') news.progress(event.progress);
+    },
     log: (level, message) => log[level](message),
     player: () => settings.get().player,
     toError: toAppError,
@@ -310,6 +347,7 @@ async function start(): Promise<void> {
       ? undefined
       : Number(process.env['TUNE_LOADER_TEST_COPY_DELAY_MS']) || undefined,
   });
+  sync.onFinished((outcome, card) => news.finished(outcome, card.owner?.name));
   const guard = quitGuard({
     loading: () => sync.isRunning(),
     ask: askToStop,
@@ -420,16 +458,17 @@ async function start(): Promise<void> {
     logMain: (level, message) => log[level](message),
     services,
   });
-  // Tests quit without being asked, unless one is about the question.
-  if (!hidden || testAnswer) {
-    onNewWindow = (win) => {
+  onNewWindow = (win) => {
+    win.on('focus', () => news.seen());
+    // Tests quit without being asked, unless one is about the question.
+    if (!hidden || testAnswer) {
       // Closing the window quits, except on a Mac, where the load goes on without it.
       win.on('close', (e) => {
         if (process.platform !== 'darwin' && guard.hold()) e.preventDefault();
       });
       win.on('session-end', () => guard.shutdown());
-    };
-  }
+    }
+  };
   const win = openWindow();
   if (smokeTest) {
     void runSmokeTest({

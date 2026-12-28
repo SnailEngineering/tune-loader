@@ -1,12 +1,12 @@
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { song } from '../unit-helpers';
 import { launch } from './helpers';
 
 /** Ava's card is in. "Long" has four songs, "Short" one, and each takes a while to copy. */
-async function setUp() {
+async function setUp(copyDelayMs = 700) {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const music = join(userData, 'music');
   const card = join(userData, 'card');
@@ -22,7 +22,7 @@ async function setUp() {
   const launched = await launch({
     userData,
     fakeCards: [card],
-    env: { TUNE_LOADER_TEST_COPY_DELAY_MS: '700' },
+    env: { TUNE_LOADER_TEST_COPY_DELAY_MS: String(copyDelayMs) },
   });
   const { page } = launched;
   await press(page, /Folder/);
@@ -33,20 +33,63 @@ async function setUp() {
   await expect(heading(page, 'Put your music card in!')).toBeVisible();
   mkdirSync(card);
   await press(page, /Ava/);
-  return launched;
+  /** The notifications the app would have shown. A test run never shows any. */
+  const news = () => {
+    const file = join(userData, 'logs', 'main.log');
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    return [...text.matchAll(/notification: (.*)$/gm)].map((m) => m[1]);
+  };
+  return { ...launched, news };
 }
 
 const press = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name }).first().click();
 const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 
+/** Make the window say whether it is in front, and write down what its bar is told. */
+const watch = (app: ElectronApplication, focused: boolean) =>
+  app.evaluate(({ BrowserWindow }, focused) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    const bar: number[] = [];
+    Object.assign(globalThis, { bar });
+    win.isFocused = () => focused;
+    win.setProgressBar = (n) => void bar.push(n);
+  }, focused);
+const bar = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as { bar: number[] }).bar);
+
+test('a load fills the bar on the icon, and tells someone who is not looking', async () => {
+  const { app, page, news, close } = await setUp(0);
+  try {
+    await watch(app, false);
+    await press(page, 'Put Short on my card');
+    await press(page, /Load my card/);
+    await expect(heading(page, 'All done!')).toBeVisible();
+    await expect.poll(news).toEqual(["All done! Ava's card is loaded."]);
+    const seen = await bar(app);
+    expect(seen.at(-1)).toBe(-1);
+    expect(seen.slice(0, -1)).toEqual(seen.slice(0, -1).sort((a, b) => a - b));
+    expect(seen.at(-2)).toBe(1);
+
+    await press(page, 'Pick more music');
+    await watch(app, true);
+    await press(page, 'Put Long on my card');
+    await press(page, /Load my card/);
+    await expect(heading(page, 'All done!')).toBeVisible();
+    expect(news()).toHaveLength(1);
+  } finally {
+    await close();
+  }
+});
+
 test('a stopped load says what it took off as well as what it added', async () => {
-  const { page, close } = await setUp();
+  const { page, news, close } = await setUp();
   try {
     await press(page, 'Put Short on my card');
     await press(page, /Load my card/);
     await expect(heading(page, 'All done!')).toBeVisible();
     await press(page, 'Pick more music');
+    const before = news().length;
     await press(page, 'Take Short off my card');
     await press(page, 'Put Long on my card');
     await press(page, /Load my card/);
@@ -57,6 +100,8 @@ test('a stopped load says what it took off as well as what it added', async () =
     await expect(heading(page, 'Stopped')).toBeVisible();
     await expect(page.getByText(/^\d songs? made it onto your card\.$/)).toBeVisible();
     await expect(page.getByText('1 taken off.')).toBeVisible();
+    // Whoever pressed Stop knows.
+    expect(news()).toHaveLength(before);
   } finally {
     await close();
   }
