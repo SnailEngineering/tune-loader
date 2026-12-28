@@ -8,16 +8,25 @@ import { launch } from './helpers';
 /** Putting albums on a card, with folder music: no server needed. */
 const numbered = (n: number) => `Album ${String(n).padStart(3, '0')}`;
 
-/** `look`: stop at "Just look around", with no card in yet. */
-async function setUp(env: Record<string, string> = {}, albums = 40, look = false) {
+/**
+ * `look`: stop at "Just look around", with no card in yet.
+ * `songs`: how many an album has, one unless named here.
+ */
+async function setUp(
+  env: Record<string, string> = {},
+  albums = 40,
+  look = false,
+  songs: Record<number, number> = {},
+) {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const music = join(userData, 'music');
   for (let n = 1; n <= albums; n++)
-    song(music, `Band/${numbered(n)}/1.mp3`, {
-      title: `${numbered(n)} song`,
-      album: numbered(n),
-      artist: 'Band',
-    });
+    for (let i = 1; i <= (songs[n] ?? 1); i++)
+      song(music, `Band/${numbered(n)}/${i}.mp3`, {
+        title: `${numbered(n)} song${i > 1 ? ` ${i}` : ''}`,
+        album: numbered(n),
+        artist: 'Band',
+      });
   const card = join(userData, 'card');
   const launched = await launch({ userData, fakeCards: [card], env });
   const { page, app } = launched;
@@ -81,6 +90,27 @@ test("a pick that doesn't fit says so where the kid is", async () => {
     await tab(page, 'My card').click();
     await expect(page.locator('.meter')).toHaveAttribute('aria-valuetext', /Full/);
     await expect(page.getByText(/No room left/).first()).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test('a refusal stays when the next pick goes on', async () => {
+  // Room for a few one-song albums, but not for the eight songs of Album 002.
+  const { page, close } = await setUp(
+    { OFFLINE_SYNCER_FAKE_CAPACITY: String(64 * 1024 * 1024 + 500_000) },
+    4,
+    false,
+    { 2: 8 },
+  );
+  try {
+    const alert = page.getByRole('alert');
+    await put(page, 2).click();
+    await put(page, 1).click();
+    await expect(off(page, 1)).toBeVisible();
+    await expect(alert).toHaveText(/Album 002.*won't fit on your card/);
+    await off(page, 1).click();
+    await expect(alert).toHaveCount(0);
   } finally {
     await close();
   }

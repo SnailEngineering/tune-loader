@@ -38,8 +38,11 @@ export interface CardCtx {
   refresh: () => Promise<void>;
   /** The card's contents couldn't be read. */
   unreadable: boolean;
-  /** What went wrong last; a new `id` each time, so the same words are said again. */
-  error: { text: string; id: number } | null;
+  /**
+   * What went wrong last; a new `id` each time, so the same words are said again.
+   * `about` is the item it concerns.
+   */
+  error: { text: string; id: number; about?: string } | null;
   /** The message has been read, or is about another page. */
   dismissError: () => void;
 }
@@ -54,7 +57,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
   const [contents, setContents] = useState<CardContentsView | null>(null);
   const [error, setError] = useState<CardCtx['error']>(null);
   const errors = useRef(0);
-  const fail = (text: string) => setError({ text, id: ++errors.current });
+  const fail = (text: string, about?: string) => setError({ text, id: ++errors.current, about });
   // The ref stops a second press before React has drawn the first.
   const asking = useRef(new Set<string>());
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
@@ -126,10 +129,11 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
       setChecking(new Set(asking.current));
       try {
         setContents(await unwrap(api.setSelection(input)));
-        setError(null);
+        // Another pick going on doesn't answer what was said about this one.
+        setError((e) => (e && input.on && e.about !== input.id ? e : null));
       } catch (err) {
-        if (isAppError(err) && err.code === 'card-full') fail(wontFit(input.name));
-        else fail(isAppError(err) ? kidMessage(err) : String(err));
+        if (isAppError(err) && err.code === 'card-full') fail(wontFit(input.name), input.id);
+        else fail(isAppError(err) ? kidMessage(err) : String(err), input.id);
       } finally {
         asking.current.delete(input.id);
         setChecking(new Set(asking.current));
