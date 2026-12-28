@@ -1,0 +1,85 @@
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { song } from '../unit-helpers';
+import { launch } from './helpers';
+
+/** Putting albums on a card, with folder music: no server needed. */
+const numbered = (n: number) => `Album ${String(n).padStart(3, '0')}`;
+
+async function setUp(env: Record<string, string> = {}) {
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const music = join(userData, 'music');
+  for (let n = 1; n <= 40; n++)
+    song(music, `Band/${numbered(n)}/1.mp3`, {
+      title: `${numbered(n)} song`,
+      album: numbered(n),
+      artist: 'Band',
+    });
+  const card = join(userData, 'card');
+  const launched = await launch({ userData, fakeCards: [card], env });
+  const { page, app } = launched;
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.setContentSize(800, 600),
+  );
+  await page.getByRole('button', { name: /Folder/ }).click();
+  await page.getByLabel('Folder', { exact: true }).fill(music);
+  await page.getByRole('button', { name: 'Use this folder' }).click();
+  await page.getByLabel("Kid's name").fill('Ava');
+  await page.getByRole('button', { name: 'Add kid' }).click();
+  await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+  mkdirSync(card);
+  await page.getByRole('button', { name: /Ava/ }).click();
+  await expect(page.locator('.tile')).toHaveCount(40);
+  return { ...launched, userData };
+}
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const put = (page: Page, n: number) => button(page, `Put ${numbered(n)} on my card`);
+const off = (page: Page, n: number) => button(page, `Take ${numbered(n)} off my card`);
+const tab = (page: Page, name: string) => page.locator('.tab', { hasText: name });
+
+test("a pick that doesn't fit says so where the kid is", async () => {
+  // Room for exactly one album beyond what is kept back.
+  const { page, close } = await setUp({
+    OFFLINE_SYNCER_FAKE_CAPACITY: String(64 * 1024 * 1024 + 250_000),
+  });
+  try {
+    const search = page.getByLabel('Search', { exact: true });
+    const alert = page.getByRole('alert');
+    const refused = async () => {
+      await put(page, 40).click();
+      await expect(alert).toHaveText(/Album 040.*won't fit on your card/);
+      await expect(alert).toBeInViewport({ ratio: 1 });
+      await expect(put(page, 40)).toBeVisible();
+    };
+    await tab(page, 'Search').click();
+    await search.fill('album');
+    await put(page, 1).click();
+    await expect(off(page, 1)).toBeVisible();
+    await refused();
+    expect(await page.evaluate<number>('window.scrollY')).toBeGreaterThan(500);
+
+    await button(page, 'Close this message').click();
+    await expect(alert).toHaveCount(0);
+    await expect(tab(page, 'Search')).toBeFocused();
+
+    // Another page, and taking something off, are the end of it.
+    await refused();
+    await tab(page, 'Albums').click();
+    await expect(alert).toHaveCount(0);
+    await tab(page, 'Search').click();
+    await refused();
+    await off(page, 1).click();
+    await expect(alert).toHaveCount(0);
+    await put(page, 1).click();
+    await expect(off(page, 1)).toBeVisible();
+
+    await tab(page, 'My card').click();
+    await expect(page.locator('.meter')).toHaveAttribute('aria-valuetext', /Full/);
+    await expect(page.getByText(/No room left/).first()).toBeVisible();
+  } finally {
+    await close();
+  }
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardContentsView, CardSelectionView } from '@shared/ipc';
-import { finishHint, loadLabel, pickLine, takeOutQuestion } from './pickText';
+import { finishHint, loadLabel, pickLine, takeOutQuestion, wontFit } from './pickText';
 
 const pick = (over: Partial<CardSelectionView>): CardSelectionView => ({
   key: 'jellyfin:s:MusicAlbum:a',
@@ -64,5 +64,16 @@ describe('takeOutQuestion', () => {
     expect(takeOutQuestion('additions')).toBe("You picked things that aren't on your card yet.");
     expect(takeOutQuestion('removals')).toBe('Some music is still waiting to come off your card.');
     expect(takeOutQuestion('both')).toBe("Your card isn't up to date yet.");
+  });
+});
+
+describe('wontFit', () => {
+  it('names what was refused', () => {
+    expect(wontFit('Rockets')).toBe("“Rockets” won't fit on your card! Take something off first.");
+  });
+  it('cuts a very long name, and still says the rest', () => {
+    expect(wontFit('a'.repeat(60))).toBe(
+      `“${'a'.repeat(39)}…” won't fit on your card! Take something off first.`,
+    );
   });
 });

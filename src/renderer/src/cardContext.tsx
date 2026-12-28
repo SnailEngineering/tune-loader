@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type {
   CardContentsView,
   CardSelectionView,
@@ -9,6 +17,7 @@ import type {
   SyncProgressView,
 } from '@shared/ipc';
 import { api, isAppError, kidMessage, unwrap } from './api';
+import { wontFit } from './pickText';
 
 export interface CardCtx {
   contents: CardContentsView | null;
@@ -27,7 +36,10 @@ export interface CardCtx {
   refresh: () => Promise<void>;
   /** The card's contents couldn't be read. */
   unreadable: boolean;
-  error: string | null;
+  /** What went wrong last; a new `id` each time, so the same words are said again. */
+  error: { text: string; id: number } | null;
+  /** The message has been read, or is about another page. */
+  dismissError: () => void;
 }
 
 const Ctx = createContext<CardCtx | null>(null);
@@ -38,7 +50,9 @@ export function useCard(): CardCtx | null {
 
 export function CardProvider({ card, children }: { card: CardView | null; children: ReactNode }) {
   const [contents, setContents] = useState<CardContentsView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<CardCtx['error']>(null);
+  const errors = useRef(0);
+  const fail = (text: string) => setError({ text, id: ++errors.current });
   const [unreadable, setUnreadable] = useState(false);
   const [sync, setSync] = useState<CardCtx['sync']>({
     running: false,
@@ -106,7 +120,8 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
         setContents(await unwrap(api.setSelection(input)));
         setError(null);
       } catch (err) {
-        setError(isAppError(err) ? kidMessage(err) : String(err));
+        if (isAppError(err) && err.code === 'card-full') fail(wontFit(input.name));
+        else fail(isAppError(err) ? kidMessage(err) : String(err));
       }
     },
     sync,
@@ -117,10 +132,11 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
           progress: { phase: 'preparing', filesDone: 0, filesTotal: 0 },
           outcome: null,
         });
+        setError(null);
         await unwrap(api.startSync());
       } catch (err) {
         setSync({ running: false, progress: null, outcome: null });
-        setError(isAppError(err) ? kidMessage(err) : String(err));
+        fail(isAppError(err) ? kidMessage(err) : String(err));
       }
     },
     cancelSync: () => void api.cancelSync(),
@@ -132,6 +148,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
     refresh: reload,
     unreadable,
     error,
+    dismissError: () => setError(null),
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

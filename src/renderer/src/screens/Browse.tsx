@@ -211,6 +211,20 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
     else if (on.right > right) bar.scrollLeft += on.right - right + 6;
   }, [tab, library]);
 
+  // What was said about a pick belongs to the page it was made on.
+  useEffect(() => {
+    cardCtx?.dismissError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page changes
+  }, [chosen]);
+  const closeError = () => {
+    cardCtx?.dismissError();
+    // The button goes with the message: don't leave the keyboard at the top of the page.
+    // The current tab, or on a page without one the first. (One selector list can't say that.)
+    const bar = tabBar.current;
+    const to = bar?.querySelector<HTMLElement>('.tab--on') ?? bar?.querySelector('button');
+    to?.focus({ preventScroll: true });
+  };
+
   if (cardCtx?.sync.running)
     return <SyncProgress progress={cardCtx.sync.progress} onCancel={cardCtx.cancelSync} />;
   if (cardCtx?.sync.outcome)
@@ -267,6 +281,14 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
             </button>
           ))}
         </nav>
+        {cardCtx?.error && (
+          <div className="topbar__error" key={cardCtx.error.id}>
+            <p role="alert">{cardCtx.error.text}</p>
+            <button className="iconbutton" aria-label="Close this message" onClick={closeError}>
+              ✕
+            </button>
+          </div>
+        )}
       </header>
       {library?.offline && (
         <p className="banner" role="status">
@@ -288,11 +310,6 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
       {contents?.interrupted && (
         <p className="banner" role="status">
           Last time, loading stopped before it was finished. Press the rocket to finish it.
-        </p>
-      )}
-      {cardCtx?.error && (
-        <p className="banner banner--error" role="alert">
-          {cardCtx.error}
         </p>
       )}
       {error && !library && (

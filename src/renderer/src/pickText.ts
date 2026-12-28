@@ -52,3 +52,9 @@ export const takeOutQuestion = (waiting: CardContentsView['worthLoading']) =>
     : waiting === 'both'
       ? "Your card isn't up to date yet."
       : "You picked things that aren't on your card yet.";
+
+/** A pick that was refused, by name: the kid may have moved on by the time the answer comes. */
+export function wontFit(name: string): string {
+  const short = name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name;
+  return `“${short}” won't fit on your card! Take something off first.`;
+}

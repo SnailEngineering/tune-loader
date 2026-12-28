@@ -296,6 +296,22 @@ select {
   top: 0;
   z-index: 2;
 }
+/* In the header, so it is in sight however far down the page is. */
+.topbar__error {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 -1rem -0.5rem;
+  padding: 0.3rem 1rem;
+  background: var(--error-bg);
+  font-weight: 600;
+}
+.topbar__error p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .kidchip {
   font: inherit;
   font-weight: 800;
@@ -821,6 +837,9 @@ select {
 html {
   scroll-padding-top: 180px;
 }
+html:has(.topbar__error) {
+  scroll-padding-top: 260px;
+}
 html:has(.miniplayer) {
   scroll-padding-bottom: 8rem;
 }
@@ -910,6 +929,10 @@ html:has(.miniplayer) {
 /* Small screens: keep the header to two lines, and give song names the room. */
 @media (max-width: 900px) {
   .topbar {
+    padding-inline: 0.5rem;
+  }
+  .topbar__error {
+    margin-inline: -0.5rem;
     padding-inline: 0.5rem;
   }
   .cardinfo__free {
