@@ -207,6 +207,72 @@ describe('signing a kid in again', () => {
     expect(await stored()).toEqual(before);
   });
 
+  const token = (id: string) => secrets.get(`jellyfin-token:${id}`);
+  const addKid = (name: string, userName: string, password: string) =>
+    services.addKid({
+      name,
+      avatar: 'owl',
+      color: '#7B3FE4',
+      account: { kind: 'jellyfin', sourceId: 'server-1', userName, password },
+    });
+
+  it("turns down a new kid on another kid's account, naming them, before the server hears", async () => {
+    const before = await stored();
+    await expect(addKid('Cleo', ' AVA ', 'ava-pass')).rejects.toMatchObject({
+      appError: { code: 'account-taken', kid: 'Ava' },
+    });
+    expect(server.state.signIns).toEqual([]);
+    expect(await stored()).toEqual(before);
+  });
+
+  it('keeps a kid signed in when their renamed account is tried for a new kid', async () => {
+    server.state.users = { ...server.state.users, eva: server.state.users.ava } as never;
+    const before = token(ava);
+    await expect(addKid('Cleo', 'eva', 'ava-pass')).rejects.toMatchObject({
+      appError: { code: 'account-taken', kid: 'Ava' },
+    });
+    expect(services.state().profiles.map((p) => p.name)).toEqual(['Ava', 'Ben']);
+    // The server ended the old one; the new one is Ava's.
+    expect(token(ava)).not.toBe(before);
+    expect(profile().accountName).toBe('eva');
+  });
+
+  it("keeps the other kid signed in when their renamed account is tried for a kid's own", async () => {
+    server.state.users = { ...server.state.users, benny: server.state.users.ben } as never;
+    const ben = services.state().profiles[1]!.id;
+    const before = [token(ava), token(ben)];
+    await expect(signIn('benny', 'ben-pass')).rejects.toMatchObject({
+      appError: { code: 'wrong-account' },
+    });
+    expect(token(ava)).toBe(before[0]);
+    expect(token(ben)).not.toBe(before[1]);
+  });
+
+  it('signs in both kids who already share an account', async () => {
+    const ben = services.state().profiles[1]!.id;
+    await settings.update((s) => {
+      s.profiles[1]!.account = s.profiles[0]!.account;
+    });
+    await signIn('Ava', 'ava-pass');
+    expect(token(ben)).toBe(token(ava));
+  });
+
+  it("finds a shared account's card by the name on it, else by the account", async () => {
+    const ben = services.state().profiles[1]!.id;
+    await settings.update((s) => {
+      s.profiles[1]!.account = s.profiles[0]!.account;
+    });
+    const account = { source: 'jellyfin' as const, serverId: 'server-1', userId: 'u-ava' };
+    const owner = { profileId: 'elsewhere', avatar: 'fox', color: '#FF7A00', account };
+    expect(services.matchProfile({ ...owner, name: 'Ben' })).toBe(ben);
+    expect(services.matchProfile({ ...owner, name: 'Ava' })).toBe(ava);
+    expect(services.matchProfile({ ...owner, name: 'Someone' })).toBe(ava);
+    expect(services.matchProfile({ ...owner, name: 'Ava', profileId: ben })).toBe(ben);
+    expect(
+      services.matchProfile({ ...owner, name: 'Ava', account: { ...account, userId: 'x' } }),
+    ).toBeNull();
+  });
+
   it.each([
     ['unauthorized', () => (server.state.status = 401), { signedOut: true, offline: false }],
     ['forbidden', () => (server.state.status = 403), { offline: true }],

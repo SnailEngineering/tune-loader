@@ -53,11 +53,15 @@ export type ErrorCode =
   | 'card-full'
   | 'card-protected'
   | 'parent-locked'
+  /** Another kid here has that account, and it only works for one. */
+  | 'account-taken'
   | 'internal';
 
 export interface AppError {
   code: ErrorCode;
   message: string;
+  /** The kid it is about, by name. */
+  kid?: string;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
@@ -216,7 +220,7 @@ export interface NewKidInput {
 }
 
 export interface AccountWarning {
-  code: 'is-admin' | 'no-download' | 'no-transcode' | 'no-converter';
+  code: 'is-admin' | 'no-download' | 'no-transcode' | 'no-converter' | 'shared-account';
 }
 
 export interface LibraryView {

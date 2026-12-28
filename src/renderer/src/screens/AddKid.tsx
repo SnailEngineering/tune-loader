@@ -17,6 +17,8 @@ export const WARNING_TEXT: Record<AccountWarning['code'], string> = {
     'This account is not allowed to convert audio. Turn on "Allow audio playback that requires transcoding" in Jellyfin.',
   'no-converter':
     "This computer has no ffmpeg. MP3s will load, but FLAC and other songs can't be converted until you install it.",
+  'shared-account':
+    'Another kid here is the same person in Plex. That works, but they share their playlists.',
 };
 
 type Look = { name: string; avatar: string; color: string };

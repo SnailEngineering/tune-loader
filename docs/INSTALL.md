@@ -20,6 +20,8 @@ Do this in the Jellyfin web dashboard, as an administrator.
      server; Jellyfin 12.4 makes 256 kbps MP3s)
 5. Leave **Is administrator** off for kids.
 
+Two kids can't use the same Jellyfin user: Jellyfin would sign the first one out.
+
 Tune Loader checks both settings in step 4 when you add a kid and warns you if either is off.
 
 ### Plex

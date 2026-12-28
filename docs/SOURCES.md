@@ -54,7 +54,8 @@ This replaces the "Jellyfin only" assumption in `PLAN.md` (decisions 1, 2, 9 and
 
 - A kid can have audiobooks **as well as** their music (Grown-ups → **Add audiobooks**), or only
   audiobooks. Trouble with one never hides the other, but a card with both needs both to load.
-- Each kid uses their own Audiobookshelf account; the server decides which books they see. E-books
+- Each kid uses their own Audiobookshelf account, or brothers and sisters share one (every sign-in is
+  separate, so nobody is signed out); the server decides which books they see. E-books
   and podcasts are left out.
 - Sign-ins renew themselves. A kid who doesn't open the app for about 30 days has to be signed in
   again.

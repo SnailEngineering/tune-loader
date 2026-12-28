@@ -20,6 +20,7 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   'no-server': 'Set up a music source first.',
   'source-in-use': 'A kid still uses this music. Remove them first.',
   'wrong-account': "That's a different account.",
+  'account-taken': 'Another kid already uses that account. Each kid needs their own.',
   'plex-signed-out': 'Sign in to Plex again first: press Change next to your Plex server.',
   'in-the-way': 'Another file is in the way on the card.',
   damaged: "The card didn't keep a song.",
@@ -65,6 +66,7 @@ export const KID_TEXT: Record<ErrorCode, string> = {
   // Only grown-ups' screens lead to these.
   'source-in-use': GROWN_UP,
   'wrong-account': GROWN_UP,
+  'account-taken': GROWN_UP,
   'plex-signed-out': GROWN_UP,
   'folder-is-card': GROWN_UP,
   'network-address': GROWN_UP,
@@ -110,6 +112,8 @@ export const SOURCE_NAMES: Record<SourceView['kind'], string> = {
 };
 
 export function parentMessage(e: AppError, kind?: SourceView['kind']): string {
+  if (e.code === 'account-taken' && e.kid)
+    return `${e.kid} already uses that account. Each kid needs their own.`;
   return (kind && SOURCE_TEXT[kind][e.code]) ?? PARENT_TEXT[e.code] ?? PARENT_TEXT.internal;
 }
 

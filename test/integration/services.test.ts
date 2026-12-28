@@ -79,6 +79,27 @@ suite('AppServices against the dev server (integration)', () => {
     expect((await restarted.library()).albums).toHaveLength(libA.albums.length);
   });
 
+  it('keeps the first kid signed in when a second is tried on the same account', async () => {
+    await services.connectSource({ kind: 'jellyfin', url: c.server });
+    const a = await services.addKid(kid(0));
+    const { userName } = kid(0).account;
+    const same = (name: string) =>
+      services.addKid({ ...kid(0), name: 'Twin', account: { ...kid(0).account, userName: name } });
+    await expect(same(userName.toUpperCase())).rejects.toMatchObject({
+      appError: { code: 'account-taken', kid: 'Kid 0' },
+    });
+    // As if it was renamed on the server since: only signing in shows whose it is.
+    const settings = new SettingsStore(join(dir, 'settings.json'));
+    await settings.load();
+    await settings.update((s) => {
+      s.profiles[0]!.account = { ...s.profiles[0]!.account!, userName: 'old-name' } as never;
+    });
+    services = await make();
+    await expect(same(userName)).rejects.toMatchObject({ appError: { code: 'account-taken' } });
+    await services.setActiveProfile(a.profile.id);
+    expect(await services.refreshLibrary()).toMatchObject({ offline: false });
+  });
+
   it('warns when a kid is given an admin account', async () => {
     await services.connectSource({ kind: 'jellyfin', url: c.server });
     const r = await services.addKid({

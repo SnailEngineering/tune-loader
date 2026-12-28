@@ -142,6 +142,14 @@ function fail(code: AppError['code'], message: string): never {
   throw Object.assign(new Error(message), { appError: { code, message } });
 }
 
+/** Turn down an account another kid has, saying who. */
+function failTaken(kid: KidProfile): never {
+  const message = 'Another kid already uses that account';
+  throw Object.assign(new Error(message), {
+    appError: { code: 'account-taken', message, kid: kid.name } satisfies AppError,
+  });
+}
+
 function failLocked(err: unknown): never {
   if (err instanceof ParentLockedError) fail('parent-locked', err.message);
   throw err;
@@ -154,6 +162,11 @@ export async function asResult<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: false, error: toAppError(err) };
   }
 }
+
+/** An account as the server knows it, whatever it is called. */
+type AccountId = Pick<KidAccount, 'kind' | 'sourceId' | 'userId'>;
+const hasAccount = ({ account: a }: KidProfile, x: AccountId) =>
+  a?.kind === x.kind && a.sourceId === x.sourceId && a.userId === x.userId;
 
 const uses = (p: KidProfile, sourceId: string) =>
   p.account?.sourceId === sourceId || p.books?.sourceId === sourceId;
@@ -493,7 +506,16 @@ export class AppServices {
     if (!name || name.length > 40) fail('invalid-input', 'Name must be 1 to 40 characters');
     if (!HexColor.safeParse(input.color).success) fail('invalid-input', 'Pick a color');
 
+    this.refuseTaken(input.account);
     const { account, token, warnings } = await this.checkAccount(name, input.account);
+    const [other] = this.kidsOn(account);
+    if (other && account.kind === 'jellyfin') {
+      // Theirs under a name we didn't know. Signing in has just ended their sign-in: pass it on.
+      await this.keepSignIn(account, token!);
+      failTaken(other);
+    }
+    // Plex lets two kids be the same person, but it is easily picked by mistake.
+    if (other && account.kind === 'plex') warnings.push({ code: 'shared-account' });
     const id = `p-${randomUUID()}`;
     if (token) await this.deps.secrets.set(tokenKey(account.kind, id), token);
     await this.deps.settings.update((s) => {
@@ -508,6 +530,41 @@ export class AppServices {
         .cache.refresh()
         .catch((err: unknown) => this.deps.log?.('warn', `first folder scan: ${String(err)}`));
     return { profile: this.profileView(id)!, warnings };
+  }
+
+  private kidsOn(account: AccountId): KidProfile[] {
+    return this.deps.settings.get().profiles.filter((p) => hasAccount(p, account));
+  }
+
+  /**
+   * Jellyfin keeps one sign-in per account and computer: a second kid on it would sign the first
+   * one out. So a name that is taken is turned down before the server hears it.
+   */
+  private refuseTaken(input: NewKidInput['account']): void {
+    if (input.kind !== 'jellyfin') return;
+    const typed = input.userName.trim().toLowerCase();
+    const other = this.deps.settings
+      .get()
+      .profiles.find(
+        ({ account: a }) =>
+          a?.kind === 'jellyfin' &&
+          a.sourceId === input.sourceId &&
+          a.userName.toLowerCase() === typed,
+      );
+    if (other) failTaken(other);
+  }
+
+  /** A new Jellyfin sign-in ended the one before, so it is for every kid on that account. */
+  private async keepSignIn(account: KidAccount, token: string): Promise<void> {
+    const ids = this.kidsOn(account).map((p) => p.id);
+    for (const id of ids) await this.deps.secrets.set(tokenKey(account.kind, id), token);
+    await this.deps.settings.update((s) => {
+      s.profiles = s.profiles.map((p) => (ids.includes(p.id) ? { ...p, account } : p));
+    });
+    for (const id of ids) {
+      this.sessions.delete(id);
+      this.expired.delete(id);
+    }
   }
 
   private async checkAccount(
@@ -617,7 +674,9 @@ export class AppServices {
     const { account: old } = kid;
     if (!old || old.kind !== input.kind || (old.kind !== 'jellyfin' && old.kind !== 'plex'))
       fail('invalid-input', 'This kid does not sign in that way');
-    if (this.loading === profileId && this.deps.sync?.status().running)
+    // Kids set up by an older version may share a Jellyfin account.
+    const affected = old.kind === 'jellyfin' ? this.kidsOn(old).map((p) => p.id) : [profileId];
+    if (affected.includes(this.loading ?? '') && this.deps.sync?.status().running)
       fail('card-busy', 'Still loading music for this kid');
     const otherAccount = () => fail('wrong-account', 'That is a different account');
 
@@ -647,14 +706,21 @@ export class AppServices {
     }
 
     const { account, token, warnings } = await this.checkAccount(kid.name, request);
-    if (account.kind !== old.kind || account.userId !== old.userId) otherAccount();
+    if (account.kind !== old.kind || account.userId !== old.userId) {
+      // Perhaps another kid's, under a name we didn't know: then this has just signed them out.
+      if (account.kind === 'jellyfin') await this.keepSignIn(account, token!);
+      otherAccount();
+    }
     if (!this.profileView(profileId)) fail('no-profile', 'Unknown profile');
-    await this.deps.secrets.set(tokenKey(old.kind, profileId), token!);
-    await this.deps.settings.update((s) => {
-      s.profiles = s.profiles.map((p) => (p.id === profileId ? { ...p, account } : p));
-    });
-    this.sessions.delete(profileId);
-    this.expired.delete(profileId);
+    if (account.kind === 'jellyfin') await this.keepSignIn(account, token!);
+    else {
+      await this.deps.secrets.set(tokenKey(old.kind, profileId), token!);
+      await this.deps.settings.update((s) => {
+        s.profiles = s.profiles.map((p) => (p.id === profileId ? { ...p, account } : p));
+      });
+      this.sessions.delete(profileId);
+      this.expired.delete(profileId);
+    }
     this.deps.log?.('info', `Signed kid profile ${profileId} in again`);
     return { profile: this.profileView(profileId)!, warnings };
   }
@@ -806,15 +872,18 @@ export class AppServices {
 
   // ---- Cards (PLAN §3.4, §4.2) ----
 
-  /** Which local profile owns a card: same profile ID, else the same account. */
+  /**
+   * Which local profile owns a card: same profile ID, else the same account. Kids may share one:
+   * then the one with the name on the card.
+   */
   matchProfile(owner: CardManifest['owner']): string | null {
     const profiles = this.deps.settings.get().profiles;
-    const same = (p: KidProfile) =>
-      !!owner.account &&
-      p.account?.kind === owner.account.source &&
-      p.account.sourceId === owner.account.serverId &&
-      p.account.userId === owner.account.userId;
-    return (profiles.find((p) => p.id === owner.profileId) ?? profiles.find(same))?.id ?? null;
+    const own = profiles.find((p) => p.id === owner.profileId);
+    if (own) return own.id;
+    if (!owner.account) return null;
+    const { source: kind, serverId: sourceId, userId } = owner.account;
+    const same = profiles.filter((p) => hasAccount(p, { kind, sourceId, userId }));
+    return (same.find((p) => p.name === owner.name) ?? same[0])?.id ?? null;
   }
 
   private devices() {

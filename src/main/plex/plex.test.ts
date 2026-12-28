@@ -166,6 +166,14 @@ describe('Plex through AppServices', () => {
     expect(JSON.stringify([services.state(), library])).not.toMatch(/pms-|tv-u|"account"/);
   });
 
+  it('lets two kids be the same person, and says so', async () => {
+    await connect();
+    expect((await services.addKid(kid('u-ava', '1234'))).warnings).toEqual([]);
+    const { warnings } = await services.addKid(kid('u-ava', '1234'));
+    expect(warnings).toEqual([{ code: 'shared-account' }]);
+    expect(services.state().profiles.map((p) => p.signedIn)).toEqual([true, true]);
+  });
+
   it('explains a wrong PIN, no access, no downloads and no ffmpeg', async () => {
     await connect();
     await expect(services.addKid(kid('u-ava', '0000'))).rejects.toMatchObject({
