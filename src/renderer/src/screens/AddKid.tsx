@@ -188,7 +188,12 @@ export function AddKid({
         )}
         <div className="row">
           {onCancel && (
-            <button type="button" className="button button--ghost" onClick={onCancel}>
+            <button
+              type="button"
+              className="button button--ghost"
+              disabled={busy}
+              onClick={onCancel}
+            >
               Cancel
             </button>
           )}

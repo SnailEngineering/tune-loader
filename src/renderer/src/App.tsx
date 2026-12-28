@@ -61,6 +61,12 @@ export function App() {
     setScreen(next);
   };
 
+  /** After something a grown-up did. It can take a while: if they have left, they stay where they are. */
+  const moveOn = async (next: Screen) => {
+    setState(await api.getState());
+    setScreen((now) => (now === screen ? next : now));
+  };
+
   // Main may change the active card/kid when cards come and go: re-read state on every change.
   useEffect(() => {
     let live = true;
@@ -124,7 +130,7 @@ export function App() {
         <SourceSetup
           first={!state.sources.length}
           source={editing ?? undefined}
-          onDone={() => reload(state.profiles.length ? 'grown-ups' : 'auto')}
+          onDone={() => moveOn(state.profiles.length ? 'grown-ups' : 'auto')}
           onCancel={state.sources.length ? () => setScreen('grown-ups') : undefined}
         />
       </GrownUpsGate>
@@ -139,7 +145,7 @@ export function App() {
           sources={state.sources}
           kids={state.profiles}
           // Back where they came from; after the first kid, on to the cards.
-          onDone={() => reload(screen === 'add-kid' ? 'grown-ups' : 'auto')}
+          onDone={() => moveOn(screen === 'add-kid' ? 'grown-ups' : 'auto')}
           onCancel={screen === 'add-kid' ? () => setScreen('grown-ups') : undefined}
           // With no kid yet there is no Grown-ups page to put a wrong source right on.
           onOtherSource={
@@ -160,7 +166,7 @@ export function App() {
         <GrownUps
           state={state}
           cards={cards}
-          onChanged={() => reload('grown-ups')}
+          onChanged={() => moveOn('grown-ups')}
           onAddKid={() => setScreen('add-kid')}
           onSource={(source) => {
             setEditing(source ?? null);

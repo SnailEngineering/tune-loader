@@ -136,12 +136,15 @@ export async function proxy(target: string) {
   const state = {
     url: '',
     down: false,
+    /** Hold every request for this long first. */
+    delayMs: 0,
     /** Every sign-in token that has come through. */
     tokens,
     revoke: () => tokens.forEach((t) => revoked.add(t)),
     close: () => {},
   };
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
+    if (state.delayMs) await new Promise((r) => setTimeout(r, state.delayMs));
     if (state.down) return void req.socket.destroy();
     const token = /Token="([^"]+)"/.exec(req.headers.authorization ?? '')?.[1];
     if (token) {
