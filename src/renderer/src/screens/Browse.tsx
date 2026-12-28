@@ -27,7 +27,7 @@ import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '..
 import { about, count, fullness, room } from '../words';
 import { meter } from '../space';
 import { Cover } from '../components/Cover';
-import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon } from '../components/icons';
+import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon, Spinner } from '../components/icons';
 import { CardProvider, useCard } from '../cardContext';
 import { MiniPlayer, PlayerProvider, PlayButton, usePlayer } from '../player';
 import { AddToPlaylist, NewPlaylist, PlaylistEditor } from './Playlists';
@@ -899,22 +899,30 @@ function PutOnCard({
   const status = card.status(id);
   const on = status === 'on' || status === 'adding' || status === 'unfinished';
   const pending = card.pick(id)?.pending;
+  const busy = card.checking(id);
   return (
     <div className="putoncard">
       {on ? (
         <button
           className="button button--ghost"
+          aria-disabled={busy || undefined}
           onClick={() => void card.toggle({ type, id, name, on: false })}
         >
-          ✓ On my card · Take it off
+          {busy ? <Spinner /> : '✓'} On my card · Take it off
         </button>
       ) : (
         <button
           className="button button--go"
+          aria-disabled={busy || undefined}
           onClick={() => void card.toggle({ type, id, name, on: true })}
         >
-          <PlusIcon /> Put on my card
+          {busy ? <Spinner /> : <PlusIcon />} Put on my card
         </button>
+      )}
+      {busy && !on && (
+        <span className="muted later" role="status">
+          Checking if it fits…
+        </span>
       )}
       {status === 'adding' && <span className="muted">Press Load my card to copy it.</span>}
       {pending === 'finish' && (
@@ -943,9 +951,10 @@ function QuickPick({ album }: { album: AlbumSummary }) {
     <button
       className={`iconbutton tilebox__pick ${on ? 'iconbutton--on' : ''}`}
       aria-label={on ? `Take ${name} off my card` : `Put ${name} on my card`}
+      aria-disabled={card.checking(id) || undefined}
       onClick={() => void card.toggle({ type: 'MusicAlbum', id, name, on: !on })}
     >
-      {!on ? <PlusIcon /> : status === 'unfinished' ? '…' : '✓'}
+      {card.checking(id) ? <Spinner /> : !on ? <PlusIcon /> : status === 'unfinished' ? '…' : '✓'}
     </button>
   );
 }
@@ -967,6 +976,7 @@ function PutSongOnCard({ song }: { song: Track }) {
     <button
       className={`iconbutton ${on ? 'iconbutton--on' : ''}`}
       aria-label={on ? `Take ${song.name} off my card` : `Put ${song.name} on my card`}
+      aria-disabled={card.checking(song.id) || undefined}
       onClick={() =>
         void card.toggle({
           type: 'Audio',
@@ -977,7 +987,7 @@ function PutSongOnCard({ song }: { song: Track }) {
         })
       }
     >
-      {on ? '✓' : <PlusIcon />}
+      {card.checking(song.id) ? <Spinner /> : on ? '✓' : <PlusIcon />}
     </button>
   );
 }
@@ -1081,6 +1091,7 @@ function MyCard({ library }: { library: LibraryView }) {
               </span>
               <button
                 className="button button--ghost button--small"
+                aria-disabled={card.checking(s.id) || undefined}
                 onClick={() => toggle(s, s.pending === 'remove')}
               >
                 {s.pending === 'remove' ? 'Keep it' : 'Take off'}

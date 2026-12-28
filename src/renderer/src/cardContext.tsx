@@ -26,6 +26,8 @@ export interface CardCtx {
   /** The pick itself, for its own words. */
   pick: (id: string) => CardSelectionView | undefined;
   toggle: (input: SelectionInput) => Promise<void>;
+  /** This pick is being changed: its button waits. */
+  checking: (id: string) => boolean;
   sync: { running: boolean; progress: SyncProgressView | null; outcome: SyncOutcome | null };
   startSync: () => Promise<void>;
   cancelSync: () => void;
@@ -53,6 +55,9 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
   const [error, setError] = useState<CardCtx['error']>(null);
   const errors = useRef(0);
   const fail = (text: string) => setError({ text, id: ++errors.current });
+  // The ref stops a second press before React has drawn the first.
+  const asking = useRef(new Set<string>());
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
   const [unreadable, setUnreadable] = useState(false);
   const [sync, setSync] = useState<CardCtx['sync']>({
     running: false,
@@ -116,14 +121,21 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
     },
     pick: (id) => byId.get(id),
     toggle: async (input) => {
+      if (asking.current.has(input.id)) return;
+      asking.current.add(input.id);
+      setChecking(new Set(asking.current));
       try {
         setContents(await unwrap(api.setSelection(input)));
         setError(null);
       } catch (err) {
         if (isAppError(err) && err.code === 'card-full') fail(wontFit(input.name));
         else fail(isAppError(err) ? kidMessage(err) : String(err));
+      } finally {
+        asking.current.delete(input.id);
+        setChecking(new Set(asking.current));
       }
     },
+    checking: (id) => checking.has(id),
     sync,
     startSync: async () => {
       try {

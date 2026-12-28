@@ -758,6 +758,35 @@ select {
   white-space: nowrap;
 }
 
+/* A pick being checked. After the button rules, to win over their pointer. */
+[aria-disabled='true'] {
+  cursor: progress;
+}
+.spinner {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.2em;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* Most answers come at once: words that would only flash by wait a moment. */
+.later {
+  animation: appear 0.2s 0.4s both;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Song preview */
 .iconbutton--on {
   background: var(--kid-color);

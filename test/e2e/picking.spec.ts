@@ -83,3 +83,50 @@ test("a pick that doesn't fit says so where the kid is", async () => {
     await close();
   }
 });
+
+test('a slow check shows, and more presses change nothing', async () => {
+  const { app, page, close } = await setUp();
+  try {
+    // Hold each pick until the test lets it go.
+    await app.evaluate(({ ipcMain }) => {
+      type Handler = (...args: unknown[]) => unknown;
+      const real = (
+        ipcMain as unknown as { _invokeHandlers: Map<string, Handler> }
+      )._invokeHandlers.get('card:select-item')!;
+      const g = globalThis as unknown as { calls: number; letGo: () => void };
+      g.calls = 0;
+      ipcMain.removeHandler('card:select-item');
+      ipcMain.handle('card:select-item', async (...args) => {
+        g.calls++;
+        await new Promise<void>((r) => (g.letGo = r));
+        return real(...args);
+      });
+    });
+    const calls = () => app.evaluate(() => (globalThis as unknown as { calls: number }).calls);
+    const letGo = () =>
+      app.evaluate(() => (globalThis as unknown as { letGo: () => void }).letGo());
+
+    await tab(page, 'Search').click();
+    await page.getByLabel('Search', { exact: true }).fill('album');
+    await put(page, 1).click();
+    await expect(put(page, 1)).toHaveAttribute('aria-disabled', 'true');
+    await expect(put(page, 1).locator('.spinner')).toBeVisible();
+    await expect(put(page, 1)).toBeFocused();
+    // Sent directly: a Playwright click would wait for the button to be ready.
+    await put(page, 1).dispatchEvent('click');
+    await put(page, 1).dispatchEvent('click');
+    expect(await calls()).toBe(1);
+    await letGo();
+    await expect(off(page, 1)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Load my card \(1\)/ })).toBeVisible();
+
+    await page.locator('.tile', { hasText: numbered(2) }).click();
+    await page.getByRole('button', { name: 'Put on my card' }).click();
+    await expect(page.getByText('Checking if it fits…')).toBeVisible();
+    await letGo();
+    await expect(page.getByText('Press Load my card to copy it.')).toBeVisible();
+    await expect(page.getByText('Checking if it fits…')).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});

@@ -45,3 +45,6 @@ export const PlaylistAddIcon = () => (
     <path d="M3 6h13M3 12h8M3 18h8M18 12v9M13.5 16.5h9" />
   </Icon>
 );
+
+/** In place of a button's symbol while its pick is being checked. */
+export const Spinner = () => <span className="spinner" aria-hidden />;
