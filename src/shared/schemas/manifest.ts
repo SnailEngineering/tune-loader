@@ -79,6 +79,7 @@ export const ManifestFile = z.object({
   /** Selection keys (see `selectionKey`) that need this file. Deleted when this becomes empty. */
   ownedBy: z.array(z.string().min(1)).min(1),
   size: z.number().int().nonnegative(),
+  /** `etag`: the track's `stamp`, if its source gives one. */
   origin: z.object({ container: z.string(), etag: z.string().optional() }),
   output: z.object({
     codec: z.string(),

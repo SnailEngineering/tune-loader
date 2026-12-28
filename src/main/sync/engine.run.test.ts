@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import NodeID3 from 'node-id3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
@@ -67,6 +68,27 @@ describe('a song that fails', () => {
       added: 2,
       failed: [{ title: 'Song 2', album: 'alb', code: 'not-found' }],
     });
+  });
+});
+
+describe('an audiobook that gains a chapter in the middle', () => {
+  it('has the right chapter in every file after the next load', async () => {
+    const part = (n: number, name: string, stamp: string) => ({
+      ...fakeTrack('alb', n),
+      name,
+      stamp,
+    });
+    const albums = { alb: [part(1, 'Gate', '0-10'), part(2, 'Home', '10-30')] };
+    const c = await card(fakeSource(albums));
+    const first = await runSync(c.pick, c.deps);
+    if (first.status === 'too-big') throw new Error('too big');
+    albums.alb = [part(1, 'Gate', '0-10'), part(2, 'Night', '10-20'), part(3, 'Home', '20-30')];
+    const second = await runSync(first.manifest, c.deps);
+    expect(second).toMatchObject({ status: 'done', added: 2, removed: 0, failed: [] });
+    if (second.status === 'too-big') return;
+    const files = second.manifest.files.toSorted((a, b) => a.path.localeCompare(b.path));
+    expect(files.map((f) => NodeID3.read(c.at(f.path)).title)).toEqual(['Gate', 'Night', 'Home']);
+    expect(await runSync(second.manifest, c.deps)).toMatchObject({ added: 0, removed: 0 });
   });
 });
 

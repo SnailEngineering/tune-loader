@@ -56,6 +56,7 @@ describe.skipIf(!up)('AudiobookshelfSource against the dev server (integration)'
       ['Bear Builds a Boat', 'Tom Reed'],
       ['The Moon Garden', 'Ada Finch'],
     ]);
+    for (const b of books) expect(await source.albumTracks(b.id)).toHaveLength(b.trackCount!);
     const cover = await source.fetchCover(books[0]!.id, books[0]!.imageTag, 300);
     expect(cover.headers.get('content-type')).toBe('image/jpeg');
     const [chapter] = await source.albumTracks(books[1]!.id);

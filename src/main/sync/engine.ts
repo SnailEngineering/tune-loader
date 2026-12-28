@@ -832,7 +832,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
             musicBrainz: track.musicBrainz,
             ownedBy: s.add.ownedBy,
             size: written.size,
-            origin: { container: track.file.container },
+            origin: { container: track.file.container, etag: track.stamp },
             output: {
               codec: s.add.output.codec,
               bitrate: s.add.output.bitrate,

@@ -123,6 +123,43 @@ describe('plan (PLAN §5.4)', () => {
     expect(p.adds).toMatchObject([{ path: A1, readd: true }]);
   });
 
+  it('writes again what now stands for something else, in the room it had', () => {
+    const now = (stamp?: string) => ({ ...track('a1'), stamp });
+    const on = (etag?: string) => ({ ...file('a1', A1, 100), origin: { container: 'm4b', etag } });
+    const go = (t: Track, f: ManifestFile) =>
+      plan(
+        base({
+          desired: [{ key: 'sel:A', tracks: [t] }],
+          manifestFiles: [f],
+          card: new Map([[A1, 100]]),
+        }),
+      );
+    const p = go(now('6-14'), on('6-10'));
+    expect(p.adds).toMatchObject([{ path: A1, readd: true }]);
+    expect(p).toMatchObject({ keeps: [], deletes: [], bytesFreed: 100 });
+    // The same, or nothing to go by: an older version noted none.
+    for (const [t, f] of [
+      ['6-14', '6-14'],
+      ['6-14', undefined],
+      [undefined, '6-14'],
+    ])
+      expect(go(now(t), on(f))).toMatchObject({ adds: [], bytesFreed: 0 });
+  });
+
+  it('gives it a new name, in the same folder, if it is now another kind of file', () => {
+    const old = A1.replace(/mp3$/, 'm4a');
+    const p = plan(
+      base({
+        desired: [{ key: 'sel:A', tracks: [{ ...track('a1'), stamp: '6-14' }] }],
+        manifestFiles: [{ ...file('a1', old, 100), origin: { container: 'm4b', etag: '6-10' } }],
+        card: new Map([[old, 100]]),
+      }),
+    );
+    expect(p.deletes.map((f) => f.path)).toEqual([old]);
+    expect(p.adds).toMatchObject([{ path: A1, readd: false }]);
+    expect(p.bytesFreed).toBe(100);
+  });
+
   it('deletes unwanted files only when the size still matches; otherwise forgets them', () => {
     const p = plan(
       base({

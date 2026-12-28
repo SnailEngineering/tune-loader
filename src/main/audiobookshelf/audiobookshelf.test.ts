@@ -11,7 +11,7 @@ import { SettingsStore } from '../storage/settingsStore';
 import { pathState, planAlbumPaths } from '../sync/paths';
 import { PRESETS } from '../sync/presets';
 import { decideOutput } from '../sync/transcode';
-import { bookParts, parseBookId, toTracks, type AbsFile, type AbsItem } from './book';
+import { bookParts, parseBookId, toBook, toTracks, type AbsFile, type AbsItem } from './book';
 
 const ID = 'dd8d59a2-283c-4aca-8776-45aaa2d46447';
 const y2 = PRESETS['innioasis-y2']!;
@@ -79,6 +79,29 @@ describe('book tracks', () => {
     expect(parseBookId(tracks[1]!.albumId)).toEqual({ itemId: ID, part: undefined });
     expect(parseBookId('abs-../../api/users')).toBeNull();
     expect(previewUrl(tracks[1]!)).toBe(`jfaudio://track/abs-${ID}-1#t=200,600`);
+  });
+
+  it('are counted from the list of books, or near enough to look again', () => {
+    const count = (files: AbsFile[], starts: number[]) => {
+      const item = book(files, starts);
+      const media = { ...item.media, numTracks: files.length, numChapters: starts.length };
+      return [toBook('abs-1', { ...item, media }).trackCount, bookParts(item).length];
+    };
+    expect(count([file(1, 0, 600, 'aac')], [0, 200, 400])).toEqual([3, 3]);
+    expect(count([file(1, 0, 100), file(2, 100, 100)], [])).toEqual([2, 2]);
+    expect(count([file(1, 0, 600)], [])).toEqual([1, 1]);
+    const two = [file(1, 0, 300, 'aac'), file(2, 300, 300, 'aac')];
+    expect(count(two, [0, 150, 300, 500])).toEqual([4, 4]);
+    expect(count([file(1, 0, 3 * 3600, 'aac')], [])).toEqual([1, 6]);
+  });
+
+  it('say which stretch of the book they are', () => {
+    const stamps = (starts: number[]) =>
+      toTracks('abs-1', book([file(1, 0, 600, 'aac')], starts)).map((t) => t.stamp);
+    expect(stamps([0, 200])).toEqual(['0-200', '200-600']);
+    expect(stamps([0, 100, 200])).toEqual(['0-100', '100-200', '200-600']);
+    const whole = toTracks('abs-1', book([file(1, 0, 100), file(2, 100, 50)], []));
+    expect(whole.map((t) => t.stamp)).toEqual(['0-100', '100-150']);
   });
 
   it('are converted at 128 kbps at most, but whole MP3s are copied', () => {

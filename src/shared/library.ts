@@ -39,6 +39,8 @@ export interface Track extends ItemRef {
   book?: true;
   /** The stretch of the original file this is, when it isn't all of it. */
   previewFrom?: { startS: number; endS: number };
+  /** Tells apart what the same ID can stand for at different times: a card then gets it anew. */
+  stamp?: string;
   albumId: string;
   album: string;
   name: string;

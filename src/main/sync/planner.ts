@@ -24,7 +24,7 @@ export interface PlannedAdd {
   output: OutputDecision;
   ownedBy: string[];
   estimatedBytes: number;
-  /** True when replacing our own file that went missing or changed size. */
+  /** True when replacing our own file that went missing, changed size or held something else. */
   readd: boolean;
 }
 
@@ -82,6 +82,10 @@ export function plan(input: PlanInput): SyncPlan {
   const keeps: ManifestFile[] = [];
   const readd = new Map<string, ManifestFile>();
   const kept = new Set<string>();
+  /** Room taken by our files that something else is written over. */
+  let overwritten = 0;
+  /** Replaced under another name: its folder is still its album's. */
+  const renamed: ManifestFile[] = [];
 
   const pinned = input.pinned ?? new Set<string>();
   for (const f of input.manifestFiles) {
@@ -98,7 +102,17 @@ export function plan(input: PlanInput): SyncPlan {
       else forgets.push(f);
       continue;
     }
-    if (onCard === f.size && !kept.has(f.itemId)) {
+    const stamp = w.track.stamp;
+    const other = !!stamp && !!f.origin.etag && f.origin.etag !== stamp;
+    // A player goes by the name: MP3 can't be written into a file called .m4a.
+    const { ext } = decideOutput(w.track, p, input.bitrate, input.maxTranscode);
+    if (other && onCard === f.size && !f.path.toLowerCase().endsWith(`.${ext}`)) {
+      deletes.push(f);
+      renamed.push(f);
+      continue;
+    }
+    if (other && onCard === f.size) overwritten += f.size;
+    if (onCard === f.size && !other && !kept.has(f.itemId)) {
       keeps.push({ ...f, ownedBy: [...new Set([...w.ownedBy, ...pins])] });
       kept.add(f.itemId);
     } else if (!kept.has(f.itemId) && !readd.has(f.itemId)) {
@@ -111,10 +125,13 @@ export function plan(input: PlanInput): SyncPlan {
   // Paths: kept and re-added files keep their path; new tracks get fresh ones, album by album.
   const state = pathState(
     input.musicRoot,
-    input.manifestFiles.filter((f) => kept.has(f.itemId) || readd.has(f.itemId)),
+    input.manifestFiles.filter(
+      (f) => kept.has(f.itemId) || readd.has(f.itemId) || renamed.includes(f),
+    ),
     [...input.card.keys()],
     input.booksRoot,
   );
+  for (const f of renamed) state.existing.delete(f.itemId);
   const albums = new Map<string, Track[]>();
   for (const { track } of wanted.values()) {
     if (kept.has(track.id)) continue;
@@ -152,7 +169,7 @@ export function plan(input: PlanInput): SyncPlan {
     keeps,
     adds,
     bytesToAdd: adds.reduce((n, a) => n + a.estimatedBytes, 0),
-    bytesFreed: deletes.reduce((n, f) => n + f.size, 0),
+    bytesFreed: deletes.reduce((n, f) => n + f.size, overwritten),
   };
 }
 

@@ -18,6 +18,7 @@ export interface AbsItem {
     };
     coverPath?: string | null;
     numTracks?: number;
+    numChapters?: number;
     duration?: number;
     chapters?: { start: number; end: number; title?: string }[];
     tracks?: AbsFile[];
@@ -71,6 +72,14 @@ const author = (i: AbsItem) =>
   'Unknown Author';
 const imageTag = (i: AbsItem) => (i.media.coverPath ? String(i.updatedAt ?? 0) : undefined);
 
+/**
+ * How many parts a book has, as near as the list of books can say. It is only compared with what is
+ * on a card: if it differs, the book itself is asked for. So a guess that is off (hours without
+ * chapters, cut into pieces) costs a question, not a mistake.
+ */
+const partCount = ({ media: { numTracks = 0, numChapters = 0 } }: AbsItem) =>
+  Math.max(numTracks, numChapters) || undefined;
+
 export function toBook(serverId: string, i: AbsItem): AlbumSummary {
   return {
     source: 'audiobookshelf',
@@ -82,6 +91,7 @@ export function toBook(serverId: string, i: AbsItem): AlbumSummary {
     albumArtist: author(i),
     albumArtistIds: [],
     year: year(i.media.metadata.publishedYear),
+    trackCount: partCount(i),
     durationMs: Math.round((i.media.duration ?? 0) * 1000),
     imageTag: imageTag(i),
     addedAt: i.addedAt ? new Date(i.addedAt).toISOString() : undefined,
@@ -151,6 +161,10 @@ export function toTracks(serverId: string, i: AbsItem): Track[] {
     year: year(i.media.metadata.publishedYear),
     genres: ['Audiobook'],
     durationMs: Math.round((cut ? cut.end - cut.start : file.duration) * 1000),
+    // Parts are only numbered: a new chapter in the middle moves the others along.
+    stamp: [cut?.start ?? 0, cut?.end ?? file.duration]
+      .map((s) => Math.round(file.startOffset + s))
+      .join('-'),
     previewFrom: cut && { startS: cut.start, endS: cut.end },
     file: {
       container: (file.metadata.ext ?? '').replace('.', '').toLowerCase() || 'unknown',
