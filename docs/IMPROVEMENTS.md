@@ -98,3 +98,63 @@ All decided on 2026-12-24:
 - Settings has a page of its own, with player type, sound quality, listening volume and length, and
   the largest card: done.
 - Long MP3 audiobooks without chapters stay in one piece (R37). Give them chapters in Audiobookshelf.
+
+## Second review
+
+Findings from a fresh look on 2026-12-28, worked through in this order.
+
+### Picking and space
+
+| ID  | Finding                                               | Status |
+| --- | ----------------------------------------------------- | ------ |
+| N1  | "That won't fit" could appear off screen              | to do  |
+| N2  | The space shown ignored the room the app keeps back   | to do  |
+| N3  | No sign that a pick was being checked                 | to do  |
+| N5  | Albums could be picked from their tile only in search | to do  |
+| N6  | Looking around didn't say why nothing can be picked   | to do  |
+| N16 | Free space was hidden in small windows                | to do  |
+
+### Loading
+
+| ID  | Finding                                                   | Status |
+| --- | --------------------------------------------------------- | ------ |
+| N10 | A stopped or failed load didn't say what was taken off    | to do  |
+| N11 | A card pulled during "Getting ready" gave a generic error | to do  |
+| N12 | A long load ended silently                                | to do  |
+| N13 | Some errors had no words of their own                     | to do  |
+| N14 | The progress bar had no name for screen readers           | to do  |
+
+### Grown-ups and PIN
+
+| ID  | Finding                                        | Status |
+| --- | ---------------------------------------------- | ------ |
+| N17 | Grown-ups stayed unlocked after adding a kid   | to do  |
+| N18 | When the unlock ran out, actions just failed   | to do  |
+| N19 | No documented way back from a forgotten PIN    | to do  |
+| N20 | Nothing suggested setting a PIN                | to do  |
+| N21 | Two kids could be given the same account       | to do  |
+| N22 | The update notice showed only inside Grown-ups | to do  |
+
+### Fresh music and playing
+
+| ID  | Finding                                                              | Status |
+| --- | -------------------------------------------------------------------- | ------ |
+| N4  | New music never showed up while the app was open, and no "Try again" | to do  |
+| N7  | Playlists couldn't be opened offline or retried                      | to do  |
+| N8  | A preview that failed stayed failed                                  | to do  |
+| N9  | Long times showed as "183:20"                                        | to do  |
+| N26 | A changed audiobook wasn't noticed                                   | to do  |
+
+### Crashes, data and My card
+
+| ID  | Finding                                                  | Status |
+| --- | -------------------------------------------------------- | ------ |
+| N23 | No way back from a crashed window                        | to do  |
+| N24 | Unreadable files were treated as empty, then overwritten | to do  |
+| N15 | My card didn't show what is big                          | to do  |
+| N25 | Playlist ideas could make several with the same name     | to do  |
+
+### Needs owner
+
+- **D1**: PIN checks for taking music off and claiming a card. The settings fields exist but do nothing.
+- **D3**: a kiosk mode for a Raspberry Pi used only for this.
