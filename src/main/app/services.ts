@@ -1105,6 +1105,11 @@ export class AppServices {
     return null;
   }
 
+  async sawLoad(): Promise<null> {
+    this.deps.sync?.sawLast();
+    return null;
+  }
+
   async openCard(volumeId: string): Promise<null> {
     const { watcher, provider } = this.devices();
     const volume = watcher.volume(volumeId);

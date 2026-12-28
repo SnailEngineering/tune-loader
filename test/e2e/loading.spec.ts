@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { song } from '../unit-helpers';
-import { launch } from './helpers';
+import { closeWindow, launch, openAgain } from './helpers';
 
 /** Ava's card is in. "Long" has four songs, "Short" one, and each takes a while to copy. */
 async function setUp(copyDelayMs = 700) {
@@ -131,6 +131,27 @@ test('a load that failed says what it took off', async () => {
 
 test.describe('with the window closed', () => {
   test.skip(process.platform !== 'darwin', 'Mac only: elsewhere closing the window quits');
+
+  test('a load ends with a notification, and opening the window shows how, once', async () => {
+    const { app, page, news, close } = await setUp();
+    try {
+      await press(page, 'Put Long on my card');
+      await press(page, /Load my card/);
+      await expect(page.getByText(/^[123] of 4 songs$/)).toBeVisible();
+      await closeWindow(app, page);
+      await expect.poll(news, { timeout: 15_000 }).toEqual(["All done! Ava's card is loaded."]);
+      const again = await openAgain(app);
+      await expect(heading(again, 'All done!')).toBeVisible();
+      await expect(again.getByText('4 new songs on your card')).toBeVisible();
+      await press(again, 'Pick more music');
+      await closeWindow(app, again);
+      const third = await openAgain(app);
+      await expect(third.locator('.tile', { hasText: 'Short' })).toBeVisible();
+      await expect(heading(third, 'All done!')).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  });
 
   for (const moment of ['asked to close', 'losing its page'] as const)
     test(`the app can be opened while the window is ${moment}`, async () => {

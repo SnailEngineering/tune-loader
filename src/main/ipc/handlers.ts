@@ -58,6 +58,7 @@ export interface HandlerDeps {
     | 'setOtherRemoval'
     | 'startSync'
     | 'cancelSync'
+    | 'sawLoad'
   >;
 }
 
@@ -265,6 +266,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       ),
     startSync: () => asResult(() => s.startSync()),
     cancelSync: () => asResult(() => s.cancelSync()),
+    sawLoad: () => asResult(() => s.sawLoad()),
   };
 }
 

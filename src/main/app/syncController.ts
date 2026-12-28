@@ -78,6 +78,8 @@ export interface SyncControllerDeps {
   cardGone?: (volumeId: string, mountPoint: string) => Promise<boolean>;
   /** Make the computer read this card afresh; false if it couldn't (see `SyncDeps.forget`). */
   forget?: (volumeId: string) => Promise<boolean>;
+  /** Whether there is a window to show how a load ended. */
+  windowOpen?: () => boolean;
   /** Keep the computer from sleeping; the returned function lets it again. */
   keepAwake?: () => () => void;
 }
@@ -144,6 +146,11 @@ export class SyncController {
 
   lastLoad(): LastLoad | null {
     return this.last;
+  }
+
+  /** The result of a load nobody was there for has been shown. */
+  sawLast(): void {
+    if (this.last) this.last = { ...this.last, missedOn: undefined };
   }
 
   /** How each load ended, before the screen hears of it. */
@@ -711,7 +718,13 @@ export class SyncController {
         'info',
         `sync finished: ${outcome.status} (main lag p99 ${Math.round(lag.percentile(99) / 1e6)} ms, max ${Math.round(lag.max / 1e6)} ms)`,
       );
-      this.last = { at: new Date().toISOString(), outcome };
+      // The one about a pulled card has a screen of its own, for as long as it is out.
+      const missed = outcome.status !== 'card-lost' && this.deps.windowOpen?.() === false;
+      this.last = {
+        at: new Date().toISOString(),
+        outcome,
+        missedOn: (missed && card.cardId) || undefined,
+      };
       for (const l of this.finishedListeners) {
         try {
           l(outcome, card);

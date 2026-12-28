@@ -68,6 +68,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
     outcome: null,
   });
   const volumeId = card?.volumeId ?? null;
+  const cardId = card?.cardId ?? null;
 
   const reload = useCallback(async () => {
     const r = await api.cardContents();
@@ -83,21 +84,25 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
       if (r.ok) setContents(r.value);
       setUnreadable(!r.ok);
     });
-    // A sync may already be running (resumed after the card came back).
-    void api
-      .getState()
-      .then(
-        (s) =>
-          live &&
-          s.sync.running &&
-          setSync((cur) =>
-            cur.running ? cur : { running: true, progress: s.sync.progress, outcome: null },
-          ),
-      );
+    void api.getState().then(({ sync: now, lastLoad }) => {
+      if (!live) return;
+      // A sync may already be running (resumed after the card came back).
+      if (now.running)
+        setSync((cur) =>
+          cur.running ? cur : { running: true, progress: now.progress, outcome: null },
+        );
+      // Or one ended while the window was closed: this is the first chance to say how.
+      else if (cardId && lastLoad?.missedOn === cardId) {
+        setSync((cur) =>
+          cur.running ? cur : { running: false, progress: null, outcome: lastLoad.outcome },
+        );
+        void api.sawLoad();
+      }
+    });
     return () => {
       live = false;
     };
-  }, [volumeId]);
+  }, [volumeId, cardId]);
 
   useEffect(
     () =>

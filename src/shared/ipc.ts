@@ -319,6 +319,8 @@ export interface TuneLoaderApi {
   /** Load the card. Progress and the outcome arrive through onSyncEvent. */
   startSync(): Promise<Result<null>>;
   cancelSync(): Promise<Result<null>>;
+  /** The result of a load that ended with no window open is on screen now. */
+  sawLoad(): Promise<Result<null>>;
   onSyncEvent(listener: (event: SyncEvent) => void): () => void;
 
   /** Make or change one of the kid's own playlists on the server (PLAN Phase 4). */
@@ -476,6 +478,8 @@ export type SyncOutcome =
 export interface LastLoad {
   at: string;
   outcome: SyncOutcome;
+  /** The card's ID, if the load ended with no window open to say so (closed on a Mac). */
+  missedOn?: string;
 }
 
 export type SyncEvent =
@@ -537,6 +541,7 @@ export const IpcChannels = {
   setOtherRemoval: 'card:other-removal',
   startSync: 'sync:start',
   cancelSync: 'sync:cancel',
+  sawLoad: 'sync:saw',
 } as const satisfies Record<keyof InvokeApi, string>;
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];

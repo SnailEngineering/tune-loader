@@ -55,6 +55,7 @@ function deps(overrides: Partial<HandlerDeps['services']> = {}): HandlerDeps {
     setOtherRemoval: vi.fn(async () => []),
     startSync: vi.fn(async () => null),
     cancelSync: vi.fn(async () => null),
+    sawLoad: vi.fn(async () => null),
     ...overrides,
   } as unknown as HandlerDeps['services'];
   return {

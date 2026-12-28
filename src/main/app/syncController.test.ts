@@ -519,6 +519,28 @@ it('counts what was loaded before the card came out when it is stopped after', a
   expect(await second).toMatchObject({ status: 'cancelled', added: 1 });
 });
 
+describe('a load that ends with no window open', () => {
+  async function ended(windowOpen: boolean) {
+    const { sync, card, tap } = await setUp({ windowOpen: () => windowOpen });
+    await tap('a');
+    sync.start(card, fakeSource({ a: [fakeTrack('a', 1)] }));
+    await sync.stopped();
+    return { sync, card };
+  }
+
+  it('is remembered until it has been shown', async () => {
+    const { sync, card } = await ended(false);
+    expect(sync.lastLoad()).toMatchObject({ missedOn: card.cardId, outcome: { status: 'done' } });
+    sync.sawLast();
+    expect(sync.lastLoad()!.missedOn).toBeUndefined();
+    expect(sync.lastLoad()!.outcome.status).toBe('done');
+  });
+
+  it('is nothing to remember when there was one', async () => {
+    expect((await ended(true)).sync.lastLoad()!.missedOn).toBeUndefined();
+  });
+});
+
 it('ends a load properly even if someone told of it fails', async () => {
   const push = vi.fn();
   const { sync, card, tap } = await setUp({ push });
