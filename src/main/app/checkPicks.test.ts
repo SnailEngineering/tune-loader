@@ -313,12 +313,15 @@ describe('editing a kid', () => {
     const m = await make();
     const [kid] = m.services.state().profiles;
     await m.services.setActiveProfile(kid!.id);
+    expect((await m.services.refreshLibrary()).albums).toHaveLength(1);
     const session = m.services.session(kid!.id);
     await m.services.editKid(kid!.id, { ...changes, folders: [] });
     expect(m.services.session(kid!.id)).toBe(session);
     const edited = await m.services.editKid(kid!.id, { ...changes, folders: ['Other'] });
     expect(edited.folders).toEqual(['Other']);
     expect(m.services.session(kid!.id)).not.toBe(session);
+    // Nor from what was saved, now or with the drive away.
+    expect((await m.services.library()).albums).toEqual([]);
     await expect(
       m.services.editKid(kid!.id, { ...changes, folders: ['Nope'] }),
     ).rejects.toMatchObject({ appError: { code: 'invalid-input' } });

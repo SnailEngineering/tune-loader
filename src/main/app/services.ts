@@ -179,6 +179,12 @@ const sourceView = (s: MusicSource): SourceView => ({
   version: s.kind === 'folder' ? undefined : s.version,
 });
 
+/** Other folders are another library: what was saved for the old ones is not shown again. */
+const folderViewer = (profileId: string, folders: string[]) =>
+  folders.length
+    ? `${profileId}-${createHash('sha256').update(JSON.stringify(folders.toSorted())).digest('hex').slice(0, 12)}`
+    : profileId;
+
 export class AppServices {
   private sessions = new Map<string, Session>();
   private activeProfileId: string | null = null;
@@ -1239,7 +1245,8 @@ export class AppServices {
     const source = this.openSource(profile);
     // What a folder kid sees depends on their chosen folders, so their cache is their own.
     const { account } = profile;
-    const viewer = account?.kind === 'folder' ? profile.id : account!.userId;
+    const viewer =
+      account?.kind === 'folder' ? folderViewer(profile.id, account.folders) : account!.userId;
     const session: Session = {
       source,
       cache: new LibraryCache(this.deps.cacheRoot, source, viewer),
