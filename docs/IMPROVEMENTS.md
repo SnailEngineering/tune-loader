@@ -130,6 +130,8 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N13 | Some errors had no words of their own                     | done   |
 | N14 | The progress bar had no name for screen readers           | done   |
 | N27 | Opening the window just as it closed could fail           | done   |
+| N29 | A file that couldn't be checked counted as taken off      | to do  |
+| N30 | Songs loaded before a pull could go uncounted             | to do  |
 
 ### Grown-ups and PIN
 
