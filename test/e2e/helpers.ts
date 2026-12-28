@@ -20,6 +20,14 @@ export interface Launched {
 /** Keeps the app off the screen while testing; TUNE_LOADER_TEST_HIDDEN=0 shows it. */
 export const HIDDEN = process.env['TUNE_LOADER_TEST_HIDDEN'] ?? '1';
 
+/**
+ * TUNE_LOADER_TEST_SCROLLBARS=1 shows scrollbars all the time on a Mac, as Windows, the Pi and
+ * GitHub's Macs do. They take room from the page.
+ */
+const SCROLLBARS = process.env['TUNE_LOADER_TEST_SCROLLBARS']
+  ? ['-AppleShowScrollBars', 'Always']
+  : [];
+
 /** Launch the built app with a throwaway userData dir and optional fake card dirs. */
 export async function launch(
   opts: {
@@ -52,7 +60,9 @@ export async function launch(
   }
   Object.assign(env, opts.env);
   const app = await electron.launch({
-    ...(opts.executablePath ? { executablePath: opts.executablePath } : { args: ['.'] }),
+    ...(opts.executablePath
+      ? { executablePath: opts.executablePath }
+      : { args: ['.', ...SCROLLBARS] }),
     env,
     colorScheme: null, // Playwright forces light otherwise
   });

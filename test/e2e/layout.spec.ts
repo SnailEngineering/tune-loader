@@ -86,6 +86,21 @@ test('the header, the menus and the last rows stay on a small screen', async () 
       await inWindow(control);
     await expect(page.locator('.cardinfo__free')).toHaveText(/left$/);
     expect(await sideways(page)).toBe(0);
+    // Room to spare beside the tabs: a scrollbar takes 15 to 17 pixels, and other fonts are wider.
+    const tabsEnd = async () => {
+      const box = (await page.locator('.tab').last().boundingBox())!;
+      return box.x + box.width;
+    };
+    expect(await tabsEnd()).toBeLessThan(WIDTH - 50);
+    // One more, for audiobooks.
+    await page.evaluate(`{
+      const more = document.querySelector('.tab').cloneNode();
+      more.id = 'more';
+      more.textContent = '📚 Audiobooks';
+      document.querySelector('.tabs').append(more);
+    }`);
+    expect(await tabsEnd()).toBeLessThan(WIDTH - 25);
+    await page.evaluate(`document.querySelector('#more').remove()`);
 
     // The menu for the last song of a long album.
     const last = page.getByRole('button', { name: /^Add Song number 12 .* to a playlist$/ });

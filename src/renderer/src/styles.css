@@ -1034,9 +1034,22 @@ html:has(.miniplayer) {
   .tab {
     padding-inline: 0.6rem;
   }
-  .cardinfo,
-  .tabs {
+  .cardinfo {
     gap: 0.4rem;
+  }
+  /* All in one row with room to spare: fonts differ, and a scrollbar here would be a third line. */
+  .tabs {
+    gap: 0.25rem;
+    scrollbar-width: thin;
+  }
+  .tab {
+    font-size: 0.9rem;
+    padding-inline: 0.45rem;
+  }
+  /* With audiobooks there is one more. */
+  .tabs:has(> :nth-child(7)) .tab {
+    font-size: 0.82rem;
+    padding-inline: 0.25rem;
   }
   /* The artist goes under the name. */
   .track {

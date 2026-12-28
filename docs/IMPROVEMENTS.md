@@ -190,6 +190,7 @@ the next load.
 | N42 | A broken settings file replaced its good backup                   | done   |
 | N43 | Removing a kid could leave a sign-in behind that couldn't be read | done   |
 | N44 | Files the disk failed to read just once could still be lost       | done   |
+| N45 | On Windows and the Pi the tabs got a scrollbar in small windows   | done   |
 
 ### Needs owner
 
