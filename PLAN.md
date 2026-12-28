@@ -344,7 +344,7 @@ Write-confinement rules:
    - A virtualized grid of large covers. Albums already on the card show a green "On card" check. Albums in the basket show a "+ Going on" badge.
    - Artist tile → that artist's album grid. Album tile → album page with a big cover, a track list (optionally pick single tracks, but whole albums are the default), and one giant **Add to my card** / **Take off my card** toggle.
 4. **My card panel** (always visible on the right, or a bottom sheet on small screens):
-   - **Space meter:** a horizontal "fuel bar" with segments for already-on-card (solid), adding (striped green), removing (striped red-out) and other stuff (grey). The label is friendly: "Lots of room!", "Almost full", "Full!". A parent-only tooltip shows the GB.
+   - **Space meter:** a horizontal "fuel bar" with segments for already-on-card (solid), adding (striped green), removing (striped red-out) and other stuff (grey). The label is friendly: "Lots of room!", "Almost full", "Full!". A parent-only tooltip shows the GB. The space shown leaves out the safety margin and counts what is waiting to load.
    - Lists of "Adding" and "Taking off", each with an undo (x) button.
    - Giant primary button: **Put it on my card!** It is disabled with an explanation when the card is full or the server is offline and there is something to add.
    - If an item would exceed capacity, the add button shakes and shows "Card is full, take something off first!" and nothing is added.

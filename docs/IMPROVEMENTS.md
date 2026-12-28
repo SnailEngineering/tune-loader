@@ -107,12 +107,12 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 
 | ID  | Finding                                               | Status |
 | --- | ----------------------------------------------------- | ------ |
-| N1  | "That won't fit" could appear off screen              | to do  |
-| N2  | The space shown ignored the room the app keeps back   | to do  |
-| N3  | No sign that a pick was being checked                 | to do  |
-| N5  | Albums could be picked from their tile only in search | to do  |
-| N6  | Looking around didn't say why nothing can be picked   | to do  |
-| N16 | Free space was hidden in small windows                | to do  |
+| N1  | "That won't fit" could appear off screen              | done   |
+| N2  | The space shown ignored the room the app keeps back   | done   |
+| N3  | No sign that a pick was being checked                 | done   |
+| N5  | Albums could be picked from their tile only in search | done   |
+| N6  | Looking around didn't say why nothing can be picked   | done   |
+| N16 | Free space was hidden in small windows                | done   |
 
 ### Loading
 
