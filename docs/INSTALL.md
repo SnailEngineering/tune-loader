@@ -93,6 +93,10 @@ says "Windows protected your PC", click **More info** → **Run anyway**.
 3. Grown-ups → **Settings** → **Set a PIN** so kids can't change these settings.
 4. Put a card in, pick whose it is, and start choosing music.
 
+While a card loads you can use other apps: Tune Loader's icon shows how far it is, and a notification
+says when it is done. On a Mac you can even close the window. The Mac app isn't signed, so macOS may
+not show the notification; the Dock icon bounces instead.
+
 ## Where things are
 
 |                   | Mac                                         | Linux / Pi              | Windows                 |

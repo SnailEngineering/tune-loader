@@ -90,6 +90,11 @@ Findings from a full review of the app, and where each one stands.
   with plex.tv: a kid with a Home PIN and one without, and once after the grown-up's own Plex
   sign-in has run out.
 
+- **N12: notifications have only been tried in tests, which never show one.** Load a card with another
+  app in front, on a Mac (installed app), Windows and the Pi: is there a notification, and does the
+  icon show progress? The Mac app isn't signed, so there it may only bounce in the Dock.
+- **N11: pull a real card while it says "Getting ready…"**, and put it back: loading should carry on.
+
 ## Needs the owner
 
 All decided on 2026-12-24:
@@ -113,18 +118,18 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N5  | Albums could be picked from their tile only in search | done   |
 | N6  | Looking around didn't say why nothing can be picked   | done   |
 | N16 | Free space was hidden in small windows                | done   |
-| N28 | "That won't fit" went away when another pick went on  | to do  |
+| N28 | "That won't fit" went away when another pick went on  | done   |
 
 ### Loading
 
 | ID  | Finding                                                   | Status |
 | --- | --------------------------------------------------------- | ------ |
-| N10 | A stopped or failed load didn't say what was taken off    | to do  |
-| N11 | A card pulled during "Getting ready" gave a generic error | to do  |
-| N12 | A long load ended silently                                | to do  |
-| N13 | Some errors had no words of their own                     | to do  |
-| N14 | The progress bar had no name for screen readers           | to do  |
-| N27 | Opening the window just as it closed could fail           | to do  |
+| N10 | A stopped or failed load didn't say what was taken off    | done   |
+| N11 | A card pulled during "Getting ready" gave a generic error | done   |
+| N12 | A long load ended silently                                | done   |
+| N13 | Some errors had no words of their own                     | done   |
+| N14 | The progress bar had no name for screen readers           | done   |
+| N27 | Opening the window just as it closed could fail           | done   |
 
 ### Grown-ups and PIN
 
