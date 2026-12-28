@@ -58,6 +58,9 @@ test('Grown-ups shows a newer release with the right download', async () => {
     }[process.platform as 'darwin' | 'linux' | 'win32'];
     // Not clicked: that would open the real browser.
     await expect(page.getByRole('button', { name: `Download ${file}` })).toBeVisible();
+    const banner = (await page.locator('.banner').boundingBox())!;
+    const below = (await page.getByRole('button', { name: 'Add a kid' }).boundingBox())!;
+    expect(below.y - (banner.y + banner.height)).toBeGreaterThanOrEqual(8);
     // A grown-up knows now.
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByRole('button', { name: 'Grown-ups' })).toBeVisible();

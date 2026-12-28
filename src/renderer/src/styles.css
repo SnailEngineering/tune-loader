@@ -365,6 +365,9 @@ select {
   background: var(--notice);
   font-weight: 600;
 }
+.banner + .row {
+  margin-top: 1rem;
+}
 .banner--error {
   background: var(--error-bg);
 }
