@@ -99,6 +99,10 @@ Findings from a full review of the app, and where each one stands.
 - **N19: follow the forgotten-PIN steps once on Windows and on the Pi** (docs/INSTALL.md).
 - **N4: on the Pi with a big folder on a network drive, leave the app open for half an hour.** Does
   browsing stay smooth while it looks for new music? Then pull the network cable, and put it back.
+- **N24: on a Pi or Linux with a desktop keyring, sign a kid in, start once with the keyring locked or
+  missing, then again with it.** The kid should be signed in again without typing anything.
+- **N15: on the Pi with a few thousand songs on a card, does My card open and answer as quickly as
+  before?**
 
 ## Needs the owner
 
@@ -176,12 +180,15 @@ the next load.
 
 ### Crashes, data and My card
 
-| ID  | Finding                                                  | Status |
-| --- | -------------------------------------------------------- | ------ |
-| N23 | No way back from a crashed window                        | to do  |
-| N24 | Unreadable files were treated as empty, then overwritten | to do  |
-| N15 | My card didn't show what is big                          | to do  |
-| N25 | Playlist ideas could make several with the same name     | to do  |
+| ID  | Finding                                                           | Status |
+| --- | ----------------------------------------------------------------- | ------ |
+| N23 | No way back from a crashed window                                 | done   |
+| N24 | Unreadable files were treated as empty, then overwritten          | done   |
+| N15 | My card didn't show what is big                                   | done   |
+| N25 | Playlist ideas could make several with the same name              | done   |
+| N41 | How a load ended could be lost if the window wasn't working       | done   |
+| N42 | A broken settings file replaced its good backup                   | done   |
+| N43 | Removing a kid could leave a sign-in behind that couldn't be read | done   |
 
 ### Needs owner
 
