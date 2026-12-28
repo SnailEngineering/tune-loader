@@ -119,6 +119,24 @@ describe('an audiobook that gains a chapter in the middle', () => {
     expect(c.titles(third.manifest)).toEqual(['Gate', 'Night', 'Home']);
     expect(await c.load(third.manifest)).toMatchObject({ added: 0, removed: 0 });
   });
+
+  it('leaves no half chapter behind if the book is taken off after a pull', async () => {
+    const c = await changed(['0-10', '10-30']);
+    let dead = false;
+    c.onSave(async (m) => {
+      if (dead || !m.inProgress?.created) return;
+      dead = true;
+      throw new Error('the app died');
+    });
+    await expect(c.load(c.manifest)).rejects.toThrow('the app died');
+    const { manifest } = (await c.store.read(c.mount))!;
+    const half = manifest.inProgress!.pending[0]!;
+    await c.put(half, 'half a chapter');
+    const selections = manifest.selections.map((s) => ({ ...s, remove: true as const }));
+    const off = await c.load({ ...manifest, selections });
+    expect(off.manifest.files).toEqual([]);
+    expect(existsSync(c.at(half))).toBe(false);
+  });
 });
 
 describe("files that aren't ours", () => {

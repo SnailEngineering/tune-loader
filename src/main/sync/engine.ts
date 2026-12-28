@@ -160,7 +160,9 @@ export async function recover(
   );
   const { pending, created } = manifest.inProgress;
   const partial = pending[0];
-  if (partial && !ours.has(partial)) {
+  let { files } = manifest;
+  // One of ours that was being written over is neither the old song nor the new one.
+  if (partial && (created || !ours.has(partial))) {
     try {
       const abs = cardPath(deps.mount, partial);
       await assertInside(roots, abs);
@@ -168,6 +170,7 @@ export async function recover(
       // versions didn't say, so what they half wrote stays.
       if (created || (await lstat(abs)).size === 0) {
         await unlink(abs);
+        files = files.filter((f) => f.path !== partial);
         deps.log?.('info', `recovered: removed partial ${partial}`);
       } else deps.log?.('warn', `recover: left ${partial} alone, it may not be ours`);
     } catch (err) {
@@ -175,7 +178,7 @@ export async function recover(
         deps.log?.('warn', `recover: could not remove ${partial}: ${String(err)}`);
     }
   }
-  return deps.cards.save(deps.mount, { ...manifest, inProgress: null });
+  return deps.cards.save(deps.mount, { ...manifest, files, inProgress: null });
 }
 
 interface Expanded {
