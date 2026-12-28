@@ -76,10 +76,7 @@ export function GrownUps({
         <button className="button button--ghost" onClick={() => setSettings(true)}>
           Settings
         </button>
-        <button
-          className="button button--ghost"
-          onClick={() => void api.lockParent().then(onDone, onDone)}
-        >
+        <button className="button button--ghost" onClick={onDone}>
           Done
         </button>
       </div>

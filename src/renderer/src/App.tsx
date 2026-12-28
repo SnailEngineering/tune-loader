@@ -104,6 +104,16 @@ export function App() {
     };
   }, [autoCard, state?.sources.length, state?.activeCardVolumeId, screen, attempt]);
 
+  // Lock on the way to any kid's screen, whichever way that was, and when the window opens again.
+  const grownUps =
+    ['source', 'add-kid', 'grown-ups'].includes(screen) ||
+    !state?.sources.length ||
+    !state.profiles.length;
+  const kidsTurn = !!state && !grownUps;
+  useEffect(() => {
+    if (kidsTurn) void api.lockParent();
+  }, [kidsTurn]);
+
   if (!state || !cards || !choice) return <p className="muted panel">Starting…</p>;
 
   if (failing) return <SyncResult outcome={failing} onDone={() => setFailing(null)} />;
@@ -126,7 +136,8 @@ export function App() {
         <AddKid
           sources={state.sources}
           kids={state.profiles}
-          onDone={() => reload()}
+          // Back where they came from; after the very first kid, on to the cards.
+          onDone={() => reload(state.profiles.length ? 'grown-ups' : 'auto')}
           onCancel={state.profiles.length ? () => setScreen('grown-ups') : undefined}
         />
       </GrownUpsGate>

@@ -213,6 +213,7 @@ test('the exits stay on screen with three kids, and when a card may be a known o
       await press(page, 'Add a kid');
       await page.getByLabel("Kid's name").fill(name);
       await press(page, 'Add kid');
+      await press(page, 'Done');
       await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
     }
     mkdirSync(card);

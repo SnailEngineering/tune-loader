@@ -119,6 +119,8 @@ export async function setUpKids(page: Page, creds: DevCreds): Promise<void> {
     await page.getByLabel('Their Jellyfin username').fill(creds.kids[i]!.name);
     await page.getByLabel('Their Jellyfin password').fill(creds.kids[i]!.password);
     await page.getByRole('button', { name: 'Add kid' }).click();
+    // The first kid leads on to the cards, a later one back to where they were added.
+    if (i > 0) await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
   }
 }

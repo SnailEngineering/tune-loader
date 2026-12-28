@@ -33,14 +33,15 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
     await page.getByLabel('Only some folders').check();
     await page.getByLabel(folder, { exact: true }).check();
     await press('Add kid');
-    await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
-    await press('Grown-ups');
   };
   try {
     await press(/Folder/);
     await page.getByLabel('Folder', { exact: true }).fill(music);
     await press('Use this folder');
     await addKid('Ava', 'Little');
+    // The first kid leads on to the cards; a later one back to Grown-ups.
+    await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
+    await press('Grown-ups');
     await press('Add a kid');
     // The new kid starts with a picture of their own.
     await expect(page.getByRole('button', { name: 'fox' })).toHaveAttribute(
