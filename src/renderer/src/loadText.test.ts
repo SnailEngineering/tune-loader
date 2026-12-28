@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 
 vi.stubGlobal('window', { api: {} });
-const { couldNotCopy, failedReason, lastLoadSummary, loadingNow, progressLines } =
+const { couldNotCopy, failedReason, gotDone, lastLoadSummary, loadingNow, progressLines } =
   await import('./loadText');
 
 const failed = (n: number) =>
@@ -18,6 +18,18 @@ describe('couldNotCopy', () => {
     [8, 'One, Two, Three, Four, Five and 3 more'],
   ])('names up to five of %i songs', (n, list) => {
     expect(couldNotCopy(failed(n))).toBe(`Couldn't copy: ${list}. You can try again from My card.`);
+  });
+});
+
+describe('gotDone', () => {
+  it('says what was added and taken off, and nothing when nothing was', () => {
+    expect(gotDone({ added: 0, removed: 0 })).toEqual([]);
+    expect(gotDone({ added: 2, removed: 4, what: 'music' })).toEqual([
+      '2 songs made it onto your card.',
+      '4 taken off.',
+    ]);
+    expect(gotDone({ added: 0, removed: 4 })).toEqual(['4 taken off.']);
+    expect(gotDone({ removed: 1 })).toEqual(['1 taken off.']);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { ErrorCode, FailedSong, SyncOutcome, SyncProgressView } from '@shared/ipc';
+import type { ErrorCode, FailedSong, LoadKind, SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { parentMessage } from './api';
 import { size, tracks } from './words';
 
@@ -11,6 +11,16 @@ export function couldNotCopy(failed: FailedSong[]): string {
   const last = more ? `${more} more` : names.pop()!;
   const list = names.length ? `${names.join(', ')} and ${last}` : last;
   return `Couldn't copy: ${list}. You can try again from My card.`;
+}
+
+export const takenOff = (n: number) => `${n} taken off.`;
+
+/** What a load that was cut short did get done; empty if it changed nothing. */
+export function gotDone(o: { added?: number; removed: number; what?: LoadKind }): string[] {
+  return [
+    ...(o.added ? [`${tracks(o.added, o.what)} made it onto your card.`] : []),
+    ...(o.removed ? [takenOff(o.removed)] : []),
+  ];
 }
 
 const REASONS: Partial<Record<ErrorCode, string>> = {

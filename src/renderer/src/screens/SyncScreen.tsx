@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { kidMessage } from '../api';
 import { BookIcon, CardIcon, NoteIcon } from '../components/icons';
-import { couldNotCopy, loadingNow, progressLines } from '../loadText';
+import { couldNotCopy, gotDone, loadingNow, progressLines, takenOff } from '../loadText';
 import { size, tracks } from '../words';
 
 export function SyncProgress({
@@ -25,7 +25,9 @@ export function SyncProgress({
       <div
         className="progress"
         role="progressbar"
-        aria-valuenow={pct}
+        aria-label="Loading"
+        // Left out until it is known: "busy", not "0 percent".
+        aria-valuenow={progress?.fraction === undefined ? undefined : pct}
         aria-valuemin={0}
         aria-valuemax={100}
       >
@@ -57,8 +59,6 @@ export function SyncProgress({
     </main>
   );
 }
-
-const takenOff = (n: number) => `${n} taken off.`;
 
 /** After these the card is fine and may well be wanted out. */
 const MAY_TAKE_OUT: SyncOutcome['status'][] = ['cancelled', 'card-full', 'card-bad', 'server-lost'];
@@ -103,6 +103,7 @@ export function SyncResult({
       title = 'Your card got full';
       lines = [
         `${tracks(outcome.added, outcome.what)} fit${outcome.added === 1 ? 's' : ''}. Take something off to make room.`,
+        ...(outcome.removed ? [takenOff(outcome.removed)] : []),
       ];
       break;
     case 'too-big':
@@ -116,11 +117,8 @@ export function SyncResult({
     case 'cancelled':
       icon = '✋';
       title = 'Stopped';
-      lines = [
-        outcome.added
-          ? `${tracks(outcome.added, outcome.what)} made it onto your card.`
-          : 'Nothing changed.',
-      ];
+      lines = gotDone(outcome);
+      if (!lines.length) lines = ['Nothing changed.'];
       break;
     case 'server-lost': {
       const signIn = outcome.error.code === 'unauthorized';
@@ -128,9 +126,7 @@ export function SyncResult({
       title = signIn
         ? 'Ask a grown-up to sign you in again'
         : `The ${books ? 'audiobook' : 'music'} computer stopped answering`;
-      if (outcome.added)
-        lines.push(`${tracks(outcome.added, outcome.what)} made it onto your card.`);
-      if (outcome.removed) lines.push(takenOff(outcome.removed));
+      lines = gotDone(outcome);
       if (!signIn) lines.push(kidMessage(outcome.error), "Load again when it's back.");
       break;
     }
@@ -150,7 +146,7 @@ export function SyncResult({
     case 'error':
       icon = '😕';
       title = 'Something went wrong';
-      lines = [kidMessage(outcome.error)];
+      lines = [kidMessage(outcome.error), ...gotDone(outcome)];
       break;
   }
   if ('failed' in outcome && outcome.failed.length && outcome.status !== 'card-bad')

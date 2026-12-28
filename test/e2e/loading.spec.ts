@@ -40,6 +40,50 @@ const press = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name }).first().click();
 const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 
+test('a stopped load says what it took off as well as what it added', async () => {
+  const { page, close } = await setUp();
+  try {
+    await press(page, 'Put Short on my card');
+    await press(page, /Load my card/);
+    await expect(heading(page, 'All done!')).toBeVisible();
+    await press(page, 'Pick more music');
+    await press(page, 'Take Short off my card');
+    await press(page, 'Put Long on my card');
+    await press(page, /Load my card/);
+    await expect(page.getByRole('progressbar', { name: 'Loading' })).toBeVisible();
+    // The one taken off counts too.
+    await expect(page.getByText(/^[234] of 5 songs$|^[123] of 4 songs$/)).toBeVisible();
+    await press(page, 'Stop');
+    await expect(heading(page, 'Stopped')).toBeVisible();
+    await expect(page.getByText(/^\d songs? made it onto your card\.$/)).toBeVisible();
+    await expect(page.getByText('1 taken off.')).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test('a load that failed says what it took off', async () => {
+  const { app, page, close } = await setUp();
+  try {
+    await expect(page.locator('.tile', { hasText: 'Short' })).toBeVisible();
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.webContents.send('sync:event', {
+        type: 'finished',
+        outcome: {
+          status: 'error',
+          removed: 3,
+          error: { code: 'folder-missing', message: '' },
+        },
+      }),
+    );
+    await expect(heading(page, 'Something went wrong')).toBeVisible();
+    await expect(page.getByText(/^Can't find the music folder\./)).toBeVisible();
+    await expect(page.getByText('3 taken off.')).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
 test.describe('with the window closed', () => {
   test.skip(process.platform !== 'darwin', 'Mac only: elsewhere closing the window quits');
 
