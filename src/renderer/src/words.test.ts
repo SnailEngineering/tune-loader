@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { about, count, fullness, size } from './words';
+import { about, count, fullness, room, size } from './words';
 
 describe('count', () => {
   it.each([
@@ -36,8 +36,17 @@ describe('fullness', () => {
     [0, 'Lots of room'],
     [74.9, 'Lots of room'],
     [75, 'Almost full'],
-    [94.9, 'Almost full'],
-    [95, 'Full'],
+    [95, 'Almost full'],
+    [98.9, 'Almost full'],
+    [99, 'Full'],
     [100, 'Full'],
   ])('%d%%', (percent, text) => expect(fullness(percent)).toBe(text));
+});
+
+describe('room', () => {
+  it.each([
+    [0, 'No room left'],
+    [999_999, 'No room left'],
+    [1_200_000_000, '1.2 GB left'],
+  ])('%i', (bytes, text) => expect(room(bytes)).toBe(text));
 });

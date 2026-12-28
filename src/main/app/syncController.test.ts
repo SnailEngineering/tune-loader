@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,12 @@ import { selectionKey } from '@shared/schemas/manifest';
 import { fakeSource, fakeTrack } from '../../../test/unit-helpers';
 import { CardStore, CardSwappedError } from '../cards/cardStore';
 import type { VolumeInfo } from '../devices/types';
-import { SyncBusyError, SyncController, type SyncControllerDeps } from './syncController';
+import {
+  CardFullError,
+  SyncBusyError,
+  SyncController,
+  type SyncControllerDeps,
+} from './syncController';
 
 let base: string;
 let mount: string;
@@ -106,6 +111,48 @@ it('quick taps all count', async () => {
   await Promise.all([tap('a'), tap('b'), tap('c'), tap('b', false), tap('d')]);
   const { selections } = await sync.contents(card);
   expect(selections.map((s) => s.id)).toEqual(['a', 'c', 'd']);
+});
+
+describe('the room left', () => {
+  async function smallCard() {
+    const s = await setUp();
+    // Free space is capped at the card's size, so this is the same on any computer: 250 kB
+    // beyond the margin, which is one song's worth of picking.
+    const card = { ...s.card, sizeBytes: 64 * 1024 * 1024 + 250_000 };
+    const source = fakeSource({ a: [fakeTrack('a', 1)], b: [fakeTrack('b', 1)] });
+    const pick = (id: string, on = true) =>
+      s.sync.setSelection(
+        card,
+        { source: 'folder', serverId: 's' },
+        { type: 'MusicAlbum', id, name: id, on },
+        source,
+      );
+    return { ...s, card, pick };
+  }
+
+  it('is what is free less what is waiting, and a pick past it is refused', async () => {
+    const { sync, card, pick } = await smallCard();
+    expect((await sync.contents(card)).roomBytes).toBe(250_000);
+    const one = await pick('a');
+    expect(one.pendingAddBytes).toBeGreaterThan(125_000);
+    expect(one.roomBytes).toBe(250_000 - one.pendingAddBytes);
+    await expect(pick('b')).rejects.toThrow(CardFullError);
+    expect((await sync.contents(card)).selections.map((s) => s.id)).toEqual(['a']);
+    await pick('a', false);
+    expect((await pick('b')).selections.map((s) => s.id)).toEqual(['b']);
+  });
+
+  it('counts other stuff that is coming off', async () => {
+    mkdirSync(join(mount, 'Theirs'));
+    writeFileSync(join(mount, 'Theirs/x.bin'), Buffer.alloc(200_000));
+    const { sync, card, pick } = await smallCard();
+    const before = (await pick('a')).roomBytes;
+    await expect(pick('b')).rejects.toThrow(CardFullError);
+    const [item] = await sync.otherStuff(card);
+    await sync.setOtherRemoval(card, item!.id, true);
+    expect((await sync.contents(card)).roomBytes).toBe(before + item!.bytes);
+    expect((await pick('b')).selections.map((s) => s.id)).toEqual(['a', 'b']);
+  });
 });
 
 describe('a card that errors during a load', () => {

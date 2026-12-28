@@ -30,5 +30,10 @@ export function about(bytes: number): string {
 /** How full a card is, from the share of it used, in percent. */
 export function fullness(percent: number): string {
   if (percent < 75) return 'Lots of room';
-  return percent < 95 ? 'Almost full' : 'Full';
+  return percent < 99 ? 'Almost full' : 'Full';
+}
+
+/** The room left for more music: "1.2 GB left". */
+export function room(bytes: number): string {
+  return bytes < 1e6 ? 'No room left' : `${size(bytes)} left`;
 }

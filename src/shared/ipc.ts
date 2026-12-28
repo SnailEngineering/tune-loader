@@ -362,7 +362,8 @@ export interface CardContentsView {
   selections: CardSelectionView[];
   /** Bytes of Tune Loader files on the card. */
   ourBytes: number;
-  freeBytes: number;
+  /** Room for more picks, with everything waiting loaded and the safety margin kept back. */
+  roomBytes: number;
   sizeBytes: number;
   pendingChanges: number;
   /**
@@ -371,9 +372,8 @@ export interface CardContentsView {
    */
   worthLoading: 'additions' | 'removals' | 'both' | null;
   lastSyncAt: string | null;
-  /** Estimated bytes the next load adds, and bytes it frees by taking things off. */
+  /** Estimated bytes the next load adds. */
   pendingAddBytes: number;
-  pendingFreeBytes: number;
   /** The last load stopped part-way (app closed or card pulled): offer to finish it. */
   interrupted: boolean;
 }

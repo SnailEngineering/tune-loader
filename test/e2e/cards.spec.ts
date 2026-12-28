@@ -22,7 +22,7 @@ test('insert a new card, claim it for a kid, browse as them, eject, re-insert', 
     await page.getByRole('button', { name: /Ben/ }).click();
 
     await expect(page.getByRole('button', { name: /Ben's card/ })).toBeVisible();
-    await expect(page.getByTestId('card-info')).toContainText('GB free');
+    await expect(page.getByTestId('card-info')).toContainText('GB left');
     await expect(page.getByRole('button', { name: /Late Night/ })).toBeVisible();
 
     const manifest = JSON.parse(

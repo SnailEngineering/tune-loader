@@ -99,3 +99,16 @@ export function overBy(
   });
   return Math.max(0, pending.adding - avail);
 }
+
+/** Room for more picks, once everything waiting is loaded. */
+export function roomLeft(
+  pending: { adding: number; freeing: number },
+  card: { freeBytes: number; sizeBytes: number },
+): number {
+  const avail = availableBytes({
+    freeBytes: card.freeBytes,
+    cardBytes: card.sizeBytes,
+    freedByDeletes: pending.freeing,
+  });
+  return Math.max(0, avail - pending.adding);
+}

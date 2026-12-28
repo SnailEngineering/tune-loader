@@ -24,7 +24,8 @@ import { usePlaces } from '../place';
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
 import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
-import { about, count, fullness, size } from '../words';
+import { about, count, fullness, room } from '../words';
+import { meter } from '../space';
 import { Cover } from '../components/Cover';
 import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { CardProvider, useCard } from '../cardContext';
@@ -236,9 +237,11 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
           </button>
           {card && (
             <span className="cardinfo" data-testid="card-info">
-              <span className="cardinfo__free">
-                <CardIcon /> {size(contents?.freeBytes ?? card.freeBytes)} free
-              </span>
+              {contents && (
+                <span className="cardinfo__free">
+                  <CardIcon /> {room(contents.roomBytes)}
+                </span>
+              )}
               {contents && loadLabel(contents) && (
                 <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
                   {loadLabel(contents)}
@@ -1004,12 +1007,8 @@ function MyCard({ library }: { library: LibraryView }) {
     ...library.albums.map((a) => [a.id, a.imageTag] as const),
     ...library.playlists.map((p) => [p.id, p.imageTag] as const),
   ]);
-  const used = contents.sizeBytes - contents.freeBytes;
-  const share = (n: number) =>
-    contents.sizeBytes ? Math.max(0, Math.min(100, (n / contents.sizeBytes) * 100)) : 0;
-  const staying = share(used - contents.pendingFreeBytes);
-  const coming = Math.min(100 - staying, share(contents.pendingAddBytes));
-  const pct = Math.round(staying + coming);
+  const { full, staying, coming } = meter(contents);
+  const pct = Math.round(full);
   const toggle = (s: CardSelectionView, on: boolean) =>
     void card.toggle({
       type: s.type,
@@ -1026,14 +1025,15 @@ function MyCard({ library }: { library: LibraryView }) {
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuetext={`${pct}% full. ${fullness(staying + coming)}`}
+        aria-valuetext={`${pct}% full. ${fullness(full)}`}
       >
         <div className="meter__bar" style={{ width: `${staying}%` }} />
         <div className="meter__bar meter__bar--coming" style={{ width: `${coming}%` }} />
       </div>
       <p className="muted">
-        {fullness(staying + coming)} · {size(contents.freeBytes)} free
-        {contents.pendingAddBytes > 0 && ` · ${about(contents.pendingAddBytes)} coming`}
+        {fullness(full)}
+        {contents.pendingAddBytes > 0 && ` · ${about(contents.pendingAddBytes)} coming`} ·{' '}
+        {room(contents.roomBytes)}
       </p>
       {loadLabel(contents) && (
         <button className="button button--go" onClick={() => void card.startSync()}>

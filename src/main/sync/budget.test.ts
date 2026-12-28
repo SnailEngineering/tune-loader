@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '@shared/library';
 import type { CardManifest } from '@shared/schemas/manifest';
-import { neededBytes, overBy, pendingBytes, selectionBytes } from './budget';
+import { neededBytes, overBy, pendingBytes, roomLeft, selectionBytes } from './budget';
 import { PRESETS } from './presets';
 
 const MB = 1024 * 1024;
@@ -122,5 +122,25 @@ describe('overBy', () => {
     expect(overBy({ adding: 936 * MB, freeing: 0 }, card)).toBe(0);
     expect(overBy({ adding: 940 * MB, freeing: 0 }, card)).toBe(4 * MB);
     expect(overBy({ adding: 940 * MB, freeing: 10 * MB }, card)).toBe(0);
+  });
+});
+
+describe('roomLeft', () => {
+  const card = { freeBytes: 1000 * MB, sizeBytes: 1000 * MB };
+  const room = (adding: number, freeing = 0) => roomLeft({ adding, freeing }, card);
+
+  it('is what can still be picked, with the margin kept back', () => {
+    expect(room(0)).toBe(936 * MB);
+    expect(room(900 * MB)).toBe(36 * MB);
+    expect(room(900 * MB, 10 * MB)).toBe(46 * MB);
+    expect(room(2000 * MB)).toBe(0);
+  });
+
+  it('is smaller than any pick that is refused', () => {
+    for (const adding of [0, 500 * MB, 936 * MB]) {
+      const pick = room(adding) + 1;
+      expect(overBy({ adding: adding + pick, freeing: 0 }, card)).toBeGreaterThan(0);
+      expect(overBy({ adding: adding + pick - 1, freeing: 0 }, card)).toBe(0);
+    }
   });
 });

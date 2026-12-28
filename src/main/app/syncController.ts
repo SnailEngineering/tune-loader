@@ -20,7 +20,7 @@ import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/other
 import { onward } from './progress';
 import { unlessAborted } from '../net/idle';
 import type { ContentSource } from '../sources/contentSource';
-import { neededBytes, overBy, pendingBytes, selectionBytes } from '../sync/budget';
+import { neededBytes, overBy, pendingBytes, roomLeft, selectionBytes } from '../sync/budget';
 import { CardLostError, runSync, type SyncResult } from '../sync/engine';
 import { checkedPick, contentOf, pickState } from '../sync/picks';
 import { pickTracks } from '../sync/pickTracks';
@@ -183,6 +183,14 @@ export class SyncController {
       : { freeBytes: card.freeBytes, cluster: 32768 };
   }
 
+  /** Bytes the next load frees by taking "other stuff" off, as far as the latest scan knows. */
+  private otherFreeing(manifest: CardManifest): number {
+    const removing = new Set(manifest.removeOther ?? []);
+    return (this.otherScans.get(manifest.cardId)?.items ?? [])
+      .filter((i) => removing.has(i.path))
+      .reduce((n, i) => n + i.bytes, 0);
+  }
+
   /** What a new pick holds and adds; refuses with CardFullError if it won't fit. */
   private async budget(
     card: CardView,
@@ -201,7 +209,10 @@ export class SyncController {
     });
     const { freeing } = pendingBytes(manifest, this.inUse);
     const over = overBy(
-      { adding: neededBytes(manifest, { ...input, bytes }, this.inUse), freeing },
+      {
+        adding: neededBytes(manifest, { ...input, bytes }, this.inUse),
+        freeing: freeing + this.otherFreeing(manifest),
+      },
       { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
     );
     if (over > 0) throw new CardFullError(over);
@@ -238,10 +249,6 @@ export class SyncController {
     const space = await this.space(card);
     const pending = pendingBytes(manifest, this.inUse);
     const removeOther = manifest.removeOther ?? [];
-    const otherScan = this.otherScans.get(manifest.cardId);
-    const otherFreeing = (otherScan?.items ?? [])
-      .filter((i) => removeOther.includes(i.path))
-      .reduce((n, i) => n + i.bytes, 0);
     const lastWrite = manifest.files.reduce<string | null>(
       (a, f) => (!a || f.writtenAt > a ? f.writtenAt : a),
       null,
@@ -251,10 +258,14 @@ export class SyncController {
       volumeId: card.volumeId,
       selections,
       ourBytes: manifest.files.reduce((n, f) => n + f.size, 0),
-      freeBytes: space.freeBytes,
+      roomBytes: Math.floor(
+        roomLeft(
+          { adding: pending.adding, freeing: pending.freeing + this.otherFreeing(manifest) },
+          { freeBytes: space.freeBytes, sizeBytes: card.sizeBytes },
+        ),
+      ),
       sizeBytes: card.sizeBytes,
       pendingAddBytes: pending.adding,
-      pendingFreeBytes: pending.freeing + otherFreeing,
       pendingChanges: selections.filter((s) => s.pending).length + removeOther.length,
       worthLoading: worthLoading(selections, removeOther.length),
       lastSyncAt: lastWrite,
