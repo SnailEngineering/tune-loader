@@ -246,6 +246,7 @@ export function App() {
       <>
         {notice}
         <Browse
+          key={activeProfile.id}
           profile={activeProfile}
           card={activeCard}
           options={state.options}

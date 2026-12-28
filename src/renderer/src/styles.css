@@ -368,6 +368,15 @@ select {
 .banner + .row {
   margin-top: 1rem;
 }
+.banner--ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 1rem;
+}
+.banner--ask p {
+  margin: 0;
+}
 .banner--error {
   background: var(--error-bg);
 }

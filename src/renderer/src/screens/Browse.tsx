@@ -21,12 +21,14 @@ import { Grid, TileBox } from '../components/Grid';
 import { JumpToLetter } from '../components/JumpToLetter';
 import { Modal } from '../components/Modal';
 import { usePlaces } from '../place';
+import { useLibrary } from '../useLibrary';
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
 import { about, count, duration, fullness, room } from '../words';
 import { meter } from '../space';
 import { Cover } from '../components/Cover';
+import { TryAgain } from '../components/TryAgain';
 import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon, Spinner } from '../components/icons';
 import { CardProvider, useCard } from '../cardContext';
 import { MiniPlayer, PlayerProvider, PlayButton, usePlayer } from '../player';
@@ -138,14 +140,14 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
     if (syncing) player?.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a sync starts
   }, [syncing]);
-  const [library, setLibrary] = useState<LibraryView | null>(null);
-  // Counts refreshes that reached the source: each is a chance that picks have changed there.
-  const [refreshed, setRefreshed] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const { library, error, refreshed, ask } = useLibrary(syncing);
   const [chosen, setView] = useState<View | null>(null);
   const hasBooks = !!library?.albums.some(isBook);
   const onlyBooks = hasBooks && library!.albums.every(isBook);
-  const view = chosen ?? { kind: 'tab' as const, tab: onlyBooks ? 'books' : 'albums' };
+  // Where to start is settled by the first music seen: more may turn up while a kid is looking.
+  const [start, setStart] = useState<Tab | null>(null);
+  if (!start && library?.albums.length) setStart(onlyBooks ? 'books' : 'albums');
+  const view = chosen ?? { kind: 'tab' as const, tab: start ?? 'albums' };
   const places = usePlaces(chosen);
   /** Open a page by its tile, to come back to it. */
   const open = (key: string, next: View & { from: View }) => {
@@ -167,31 +169,6 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [from, busy]);
-
-  useEffect(() => {
-    let live = true;
-    const show = (r: Awaited<ReturnType<typeof api.library>>) => {
-      if (!live) return;
-      if (r.ok) {
-        setLibrary(r.value);
-        setError(null);
-      } else {
-        setError(kidMessage(r.error));
-      }
-    };
-    // Cached library first (instant), then a refresh from the server.
-    void api
-      .library()
-      .then(show)
-      .then(() => api.refreshLibrary())
-      .then((r) => {
-        show(r);
-        if (live && r.ok && !r.value.offline && !r.value.signedOut) setRefreshed((n) => n + 1);
-      });
-    return () => {
-      live = false;
-    };
-  }, [profile.id]);
 
   useEffect(() => {
     if (refreshed) void cardCtx?.check();
@@ -291,21 +268,26 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
         )}
       </header>
       {library?.offline && (
-        <p className="banner" role="status">
-          Can't reach the music computer. You can still look around.
-        </p>
+        <div className="banner banner--ask">
+          <p role="status">Can't reach the music computer. You can still look around.</p>
+          <TryAgain onTry={ask} />
+        </div>
       )}
       {library?.signedOut && (
         <p className="banner" role="status">
           Ask a grown-up to sign you in again. You can still look around.
         </p>
       )}
-      {library?.booksProblem && (
+      {library?.booksProblem === 'signed-out' && (
         <p className="banner" role="status">
-          {library.booksProblem === 'signed-out'
-            ? 'Ask a grown-up to sign in to your audiobooks again.'
-            : "Can't reach the audiobooks right now. Your music still works."}
+          Ask a grown-up to sign in to your audiobooks again.
         </p>
+      )}
+      {library?.booksProblem === 'offline' && !library.offline && (
+        <div className="banner banner--ask">
+          <p role="status">Can't reach the audiobooks right now. Your music still works.</p>
+          <TryAgain onTry={ask} />
+        </div>
       )}
       {contents?.interrupted && (
         <p className="banner" role="status">
@@ -313,9 +295,10 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
         </p>
       )}
       {error && !library && (
-        <p className="banner banner--error" role="alert">
-          {error}
-        </p>
+        <div className="banner banner--error banner--ask">
+          <p role="alert">{error}</p>
+          <TryAgain onTry={ask} />
+        </div>
       )}
       <section className="content">
         {!library && !error && (
@@ -328,13 +311,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
             setView={setView}
             open={open}
             forget={places.forget}
-            onLibraryChanged={() =>
-              void api.refreshLibrary().then((r) => {
-                if (!r.ok) return;
-                setLibrary(r.value);
-                if (!r.value.offline && !r.value.signedOut) setRefreshed((n) => n + 1);
-              })
-            }
+            onLibraryChanged={() => void ask()}
           />
         )}
       </section>
