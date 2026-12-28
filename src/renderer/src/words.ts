@@ -14,6 +14,15 @@ export function tracks(n: number, what: LoadKind | undefined, adjective = ''): s
   return count(n, adjective + (what === 'books' ? 'chapter' : 'song'));
 }
 
+/** How long something plays: "3:05", or from an hour "3:03:20". Nothing if that isn't known. */
+export function duration(ms: number | undefined): string {
+  const s = Math.round((ms ?? 0) / 1000);
+  if (!s) return '';
+  const two = (n: number) => String(n).padStart(2, '0');
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
 /** A number of bytes, in the units card makers print (1 GB = 1000 MB). */
 export function size(bytes: number): string {
   const mb = Math.round(bytes / 1e6);

@@ -23,8 +23,8 @@ import { Modal } from '../components/Modal';
 import { usePlaces } from '../place';
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
-import { AVATARS, api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
-import { about, count, fullness, room } from '../words';
+import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
+import { about, count, duration, fullness, room } from '../words';
 import { meter } from '../space';
 import { Cover } from '../components/Cover';
 import { CardIcon, NoteIcon, PlaylistAddIcon, PlusIcon, Spinner } from '../components/icons';
@@ -603,7 +603,7 @@ function TrackList({ tracks, extra }: { tracks: Track[]; extra?: (t: Track) => R
           </span>
           <span className="track__title">{t.name}</span>
           <span className="track__artist muted">{t.artists.join(', ')}</span>
-          <span className="track__time muted">{formatDuration(t.durationMs)}</span>
+          <span className="track__time muted">{duration(t.durationMs)}</span>
           <span className="track__tools">
             <PlayButton track={t} />
             {extra?.(t)}

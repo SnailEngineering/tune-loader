@@ -4,10 +4,10 @@ import type { PlaylistEntry } from '@shared/library';
 import { Confirm } from '../components/Confirm';
 import { PlaylistAddIcon, PlusIcon } from '../components/icons';
 import { Modal } from '../components/Modal';
-import { api, formatDuration, isAppError, kidMessage, unwrap } from '../api';
+import { api, isAppError, kidMessage, unwrap } from '../api';
 import { useCard } from '../cardContext';
 import { PlayButton } from '../player';
-import { count } from '../words';
+import { count, duration } from '../words';
 
 /**
  * The kid-friendly playlist maker (PLAN §4.2 step 5b): make a playlist, add songs from albums
@@ -283,7 +283,7 @@ export function PlaylistEditor({
     );
   };
 
-  const total = entries.reduce((n, e) => n + e.track.durationMs, 0);
+  const total = duration(entries.reduce((n, e) => n + e.track.durationMs, 0));
 
   return (
     <div className="playlisteditor">
@@ -360,7 +360,8 @@ export function PlaylistEditor({
           </button>
         )}
         <span className="muted">
-          {count(entries.length, 'song')} · {formatDuration(total)}
+          {count(entries.length, 'song')}
+          {total && ` · ${total}`}
         </span>
         {!readOnly && (
           <Confirm
@@ -391,7 +392,7 @@ export function PlaylistEditor({
               <span className="track__no">{i + 1}</span>
               <span className="track__title">{e.track.name}</span>
               <span className="track__artist muted">{e.track.artists.join(', ')}</span>
-              <span className="track__time muted">{formatDuration(e.track.durationMs)}</span>
+              <span className="track__time muted">{duration(e.track.durationMs)}</span>
               <span className="track__tools">
                 <PlayButton track={e.track} />
                 {!readOnly && (

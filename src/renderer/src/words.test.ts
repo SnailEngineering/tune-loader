@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { about, count, fullness, room, size } from './words';
+import { about, count, duration, fullness, room, size } from './words';
 
 describe('count', () => {
   it.each([
@@ -7,6 +7,20 @@ describe('count', () => {
     [1, '1 song'],
     [2, '2 songs'],
   ])('%i', (n, text) => expect(count(n, 'song')).toBe(text));
+});
+
+describe('duration', () => {
+  it.each([
+    [undefined, ''],
+    [0, ''],
+    [400, ''],
+    [9_000, '0:09'],
+    [185_000, '3:05'],
+    [3_599_400, '59:59'],
+    [3_599_600, '1:00:00'],
+    [11_000_000, '3:03:20'],
+    [90_000_000, '25:00:00'],
+  ])('%s', (ms, text) => expect(duration(ms)).toBe(text));
 });
 
 describe('size', () => {
