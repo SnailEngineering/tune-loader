@@ -81,7 +81,10 @@ export function App() {
     () =>
       api.onSyncEvent((e) => {
         if (e.type !== 'finished') return;
-        if (e.outcome.status === 'card-failing') setFailing(e.outcome);
+        if (e.outcome.status === 'card-failing') {
+          setFailing(e.outcome);
+          void api.sawLoad();
+        }
         void api.getState().then(setState);
       }),
     [],

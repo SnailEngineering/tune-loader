@@ -327,7 +327,7 @@ export interface TuneLoaderApi {
   /** Load the card. Progress and the outcome arrive through onSyncEvent. */
   startSync(): Promise<Result<null>>;
   cancelSync(): Promise<Result<null>>;
-  /** The result of a load that ended with no window open is on screen now. */
+  /** How the last load ended is on screen now. */
   sawLoad(): Promise<Result<null>>;
   onSyncEvent(listener: (event: SyncEvent) => void): () => void;
 
@@ -489,7 +489,7 @@ export type SyncOutcome =
 export interface LastLoad {
   at: string;
   outcome: SyncOutcome;
-  /** The card's ID, if the load ended with no window open to say so (closed on a Mac). */
+  /** The card's ID, until a window has shown it: there may be none, or one that has crashed. */
   missedOn?: string;
 }
 

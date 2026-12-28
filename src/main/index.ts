@@ -339,7 +339,6 @@ async function start(): Promise<void> {
       send(PushChannels.sync, event);
       if (event.type === 'progress') news.progress(event.progress);
     },
-    windowOpen: () => !!currentWindow(),
     log: (level, message) => log[level](message),
     player: () => settings.get().player,
     toError: toAppError,

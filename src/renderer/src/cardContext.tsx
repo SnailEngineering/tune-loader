@@ -91,7 +91,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
         setSync((cur) =>
           cur.running ? cur : { running: true, progress: now.progress, outcome: null },
         );
-      // Or one ended while the window was closed: this is the first chance to say how.
+      // Or one ended while nothing here could say how: the window was closed, or had crashed.
       else if (cardId && lastLoad?.missedOn === cardId) {
         setSync((cur) =>
           cur.running ? cur : { running: false, progress: null, outcome: lastLoad.outcome },
@@ -110,6 +110,7 @@ export function CardProvider({ card, children }: { card: CardView | null; childr
         if (e.type === 'progress') setSync({ running: true, progress: e.progress, outcome: null });
         else {
           setSync({ running: false, progress: null, outcome: e.outcome });
+          void api.sawLoad();
           void reload();
         }
       }),

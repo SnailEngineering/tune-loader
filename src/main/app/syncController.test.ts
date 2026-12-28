@@ -566,25 +566,28 @@ it('counts songs even when the error does not say that the card went', async () 
   expect(await second).toMatchObject({ status: 'cancelled', added: 1 });
 });
 
-describe('a load that ends with no window open', () => {
-  async function ended(windowOpen: boolean) {
-    const { sync, card, tap } = await setUp({ windowOpen: () => windowOpen });
+describe('how a load ended', () => {
+  async function ended(stop = false) {
+    const { sync, card, tap } = await setUp();
     await tap('a');
     sync.start(card, fakeSource({ a: [fakeTrack('a', 1)] }));
+    if (stop) sync.cancel();
     await sync.stopped();
     return { sync, card };
   }
 
-  it('is remembered until it has been shown', async () => {
-    const { sync, card } = await ended(false);
+  it('is remembered until a window has shown it', async () => {
+    const { sync, card } = await ended();
     expect(sync.lastLoad()).toMatchObject({ missedOn: card.cardId, outcome: { status: 'done' } });
     sync.sawLast();
     expect(sync.lastLoad()!.missedOn).toBeUndefined();
     expect(sync.lastLoad()!.outcome.status).toBe('done');
   });
 
-  it('is nothing to remember when there was one', async () => {
-    expect((await ended(true)).sync.lastLoad()!.missedOn).toBeUndefined();
+  it('is no news to whoever stopped it', async () => {
+    const last = (await ended(true)).sync.lastLoad()!;
+    expect(last).toMatchObject({ outcome: { status: 'cancelled' } });
+    expect(last.missedOn).toBeUndefined();
   });
 });
 
