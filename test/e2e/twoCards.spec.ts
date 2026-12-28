@@ -37,13 +37,13 @@ test('two new cards: picking one leads on to its owner, never back to the same q
       .nth(1)
       .click();
     await page.getByRole('button', { name: /Ava/ }).click();
-    await expect(page.getByRole('button', { name: /Sunshine/ })).toBeVisible();
+    await expect(page.locator('.tile', { hasText: 'Sunshine' })).toBeVisible();
     expect([manifest(0), manifest(1)].filter(Boolean)).toHaveLength(1);
 
     await page.getByRole('button', { name: /Ava's card/ }).click();
     await expect(which).toBeVisible();
     await page.getByRole('button', { name: /Ava's card/ }).click();
-    await expect(page.getByRole('button', { name: /Sunshine/ })).toBeVisible();
+    await expect(page.locator('.tile', { hasText: 'Sunshine' })).toBeVisible();
   } finally {
     await close();
   }

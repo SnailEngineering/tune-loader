@@ -8,10 +8,10 @@ import { launch } from './helpers';
 /** Putting albums on a card, with folder music: no server needed. */
 const numbered = (n: number) => `Album ${String(n).padStart(3, '0')}`;
 
-async function setUp(env: Record<string, string> = {}) {
+async function setUp(env: Record<string, string> = {}, albums = 40) {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const music = join(userData, 'music');
-  for (let n = 1; n <= 40; n++)
+  for (let n = 1; n <= albums; n++)
     song(music, `Band/${numbered(n)}/1.mp3`, {
       title: `${numbered(n)} song`,
       album: numbered(n),
@@ -31,7 +31,7 @@ async function setUp(env: Record<string, string> = {}) {
   await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
   mkdirSync(card);
   await page.getByRole('button', { name: /Ava/ }).click();
-  await expect(page.locator('.tile')).toHaveCount(40);
+  await expect(page.locator('.tile')).toHaveCount(albums);
   return { ...launched, userData };
 }
 
@@ -126,6 +126,41 @@ test('a slow check shows, and more presses change nothing', async () => {
     await letGo();
     await expect(page.getByText('Press Load my card to copy it.')).toBeVisible();
     await expect(page.getByText('Checking if it fits…')).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
+test('albums go on the card from every list', async () => {
+  // Few enough that all of them are on New! too.
+  const { page, close } = await setUp({}, 4);
+  try {
+    const tile = (n: number) => page.locator('.tile', { hasText: numbered(n) });
+    await put(page, 1).click();
+    await expect(off(page, 1)).toHaveClass(/iconbutton--waiting/);
+    await expect(tile(1).getByLabel('Going on my card', { exact: true })).toHaveCount(1);
+    // Still on Albums.
+    await expect(tab(page, 'Albums')).toHaveAttribute('aria-current', 'true');
+
+    await tab(page, 'New!').click();
+    await expect(off(page, 1)).toBeVisible();
+    await tab(page, 'Artists').click();
+    await page.locator('.tile', { hasText: 'Band' }).click();
+    await expect(off(page, 1)).toBeVisible();
+    await put(page, 2).click();
+    await expect(off(page, 2)).toBeVisible();
+
+    await page.getByRole('button', { name: /Load my card \(2\)/ }).click();
+    await page.getByRole('button', { name: /^Pick more/ }).click();
+    await tab(page, 'Albums').click();
+    await expect(off(page, 1)).toHaveClass(/iconbutton--on/);
+
+    // Its button is the next stop for Tab after a tile, and the arrows work from it.
+    await tile(1).focus();
+    await page.keyboard.press('Tab');
+    await expect(off(page, 1)).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(tile(2)).toBeFocused();
   } finally {
     await close();
   }

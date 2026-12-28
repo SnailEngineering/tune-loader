@@ -27,7 +27,7 @@ test('a kid makes a playlist, reorders it, undoes a removal and loads it', async
     try {
       // Add a whole album, then one song again (skipped as a duplicate).
       await page.getByRole('button', { name: /Albums/ }).click();
-      await page.getByRole('button', { name: /Happy Songs/ }).click();
+      await page.locator('.tile', { hasText: 'Happy Songs' }).click();
       await page.getByRole('button', { name: 'Add to a playlist' }).click();
       await page
         .getByRole('dialog')

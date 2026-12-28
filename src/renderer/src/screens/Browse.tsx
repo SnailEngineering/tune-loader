@@ -497,35 +497,25 @@ function PlaylistsTab({
 function AlbumGrid({
   albums,
   onOpen,
-  quickPick,
 }: {
   albums: AlbumSummary[];
   onOpen: (a: AlbumSummary) => void;
-  /** Put them on the card from here, without opening them. */
-  quickPick?: boolean;
 }) {
-  const card = useCard();
   if (!albums.length) return <p className="muted">Nothing here yet.</p>;
-  const picking = quickPick && !!card?.contents;
   return (
     <Grid>
-      {albums.map((a) => {
-        const tile = (
-          <button key={a.id} data-key={`album:${a.id}`} className="tile" onClick={() => onOpen(a)}>
-            {!picking && <OnCardBadge id={a.id} />}
+      {albums.map((a) => (
+        // Boxed also without a card: tiles rebuilt when it is read would lose focus and covers.
+        <TileBox key={a.id}>
+          <button data-key={`album:${a.id}`} className="tile" onClick={() => onOpen(a)}>
+            <OnCardBadge id={a.id} quiet />
             <Cover id={a.id} tag={a.imageTag} label={a.name} />
             <span className="tile__title">{a.name}</span>
             <span className="tile__sub">{a.albumArtist}</span>
           </button>
-        );
-        if (!picking) return tile;
-        return (
-          <TileBox key={a.id}>
-            {tile}
-            <QuickPick album={a} />
-          </TileBox>
-        );
-      })}
+          <QuickPick album={a} />
+        </TileBox>
+      ))}
     </Grid>
   );
 }
@@ -806,13 +796,13 @@ function SearchView({
       {music.length > 0 && (
         <>
           <h3>Albums</h3>
-          <AlbumGrid albums={music} onOpen={onOpen} quickPick />
+          <AlbumGrid albums={music} onOpen={onOpen} />
         </>
       )}
       {books.length > 0 && (
         <>
           <h3>Audiobooks</h3>
-          <AlbumGrid albums={books} onOpen={onOpen} quickPick />
+          <AlbumGrid albums={books} onOpen={onOpen} />
         </>
       )}
       {here.artists.length > 0 && (
@@ -831,7 +821,7 @@ function SearchView({
       {moreAlbums.length > 0 && (
         <>
           <h3>More albums</h3>
-          <AlbumGrid albums={moreAlbums} onOpen={onOpen} quickPick />
+          <AlbumGrid albums={moreAlbums} onOpen={onOpen} />
         </>
       )}
       {moreArtists.length > 0 && (
@@ -874,12 +864,17 @@ const BADGES = {
   unfinished: ['…', 'Not finished yet'],
 } as const;
 
-function OnCardBadge({ id }: { id: string }) {
+/** `quiet`: for a screen reader only, where the tile's button already shows it. */
+function OnCardBadge({ id, quiet }: { id: string; quiet?: boolean }) {
   const status = useCard()?.status(id);
   if (!status || status === 'removing') return null;
   const [mark, label] = BADGES[status];
   return (
-    <span className={`badge ${status === 'on' ? '' : 'badge--new'}`} aria-label={label}>
+    <span
+      className={quiet ? 'visually-hidden' : `badge ${status === 'on' ? '' : 'badge--new'}`}
+      role="img"
+      aria-label={label}
+    >
       {mark}
     </span>
   );
@@ -940,16 +935,18 @@ function PutOnCard({
   );
 }
 
-/** The button on an album or book in the search results. */
+/** The button on an album's or book's tile. */
 function QuickPick({ album }: { album: AlbumSummary }) {
   const card = useCard();
   if (!card?.contents) return null;
   const { id, name } = album;
   const status = card.status(id);
   const on = !!status && status !== 'removing';
+  // Filled only once it is all on the card.
+  const look = !on ? '' : status === 'on' ? 'iconbutton--on' : 'iconbutton--waiting';
   return (
     <button
-      className={`iconbutton tilebox__pick ${on ? 'iconbutton--on' : ''}`}
+      className={`iconbutton tilebox__pick ${look}`}
       aria-label={on ? `Take ${name} off my card` : `Put ${name} on my card`}
       aria-disabled={card.checking(id) || undefined}
       onClick={() => void card.toggle({ type: 'MusicAlbum', id, name, on: !on })}

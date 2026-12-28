@@ -131,7 +131,7 @@ test('the keyboard walks the tiles, and Escape does one thing at a time', async 
     const focused = () =>
       page.evaluate('[...document.querySelectorAll(".tile")].indexOf(document.activeElement)');
     const columns = (await page.evaluate(
-      '[...document.querySelectorAll(".tile")].filter((t, _, a) => t.offsetTop === a[0].offsetTop).length',
+      '[...document.querySelectorAll(".tile")].filter((t, _, a) => t.getBoundingClientRect().top === a[0].getBoundingClientRect().top).length',
     )) as number;
     expect(columns).toBeGreaterThan(1);
     // One stop for the whole grid.

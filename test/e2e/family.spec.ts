@@ -59,7 +59,7 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
 
     mkdirSync(card);
     await press(/Bea/);
-    await press(/Lullabies/);
+    await page.locator('.tile', { hasText: 'Lullabies' }).click();
     await press('Put on my card');
     await press('← Back');
     await press(/Load my card \(1\)/);
@@ -80,7 +80,7 @@ test('a kid is renamed, and a card claimed for the wrong kid is handed over', as
     await press('Done');
 
     await expect(page.getByRole('button', { name: /Ben's card/ })).toBeVisible();
-    await press(/Rockets/);
+    await page.locator('.tile', { hasText: 'Rockets' }).click();
     await press('Put on my card');
     await press('← Back');
     await press(/Load my card \(1\)/);

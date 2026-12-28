@@ -39,7 +39,7 @@ function expectCleanCard(card: string): void {
 async function startLoading(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Ava/ }).click();
   await expect(page.getByRole('button', { name: /Ava's card/ })).toBeVisible();
-  await page.getByRole('button', { name: /Happy Songs/ }).click();
+  await page.locator('.tile', { hasText: 'Happy Songs' }).click();
   await page.getByRole('button', { name: 'Put on my card' }).click();
   await page.getByRole('button', { name: '← Back' }).click();
   await page.getByRole('button', { name: /Load my card \(1\)/ }).click();

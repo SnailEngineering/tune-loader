@@ -18,11 +18,11 @@ test('kid puts an album on the card, loads it, then takes it off again', async (
     await page.getByRole('button', { name: /Ava/ }).click();
     await expect(page.getByRole('button', { name: /Ava's card/ })).toBeVisible();
 
-    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.locator('.tile', { hasText: 'Happy Songs' }).click();
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await expect(page.getByText('Press Load my card to copy it.')).toBeVisible();
     await page.getByRole('button', { name: '← Back' }).click();
-    await expect(page.getByLabel('Going on my card')).toBeVisible();
+    await expect(page.getByLabel('Going on my card', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
     await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible({ timeout: 60_000 });
@@ -33,7 +33,7 @@ test('kid puts an album on the card, loads it, then takes it off again', async (
     const songs = readdirSync(albumDir).filter((f) => f.endsWith('.mp3'));
     expect(songs.length).toBeGreaterThan(0);
     expect(songs[0]).toMatch(/^01 - /);
-    await expect(page.getByLabel('On my card')).toBeVisible();
+    await expect(page.getByLabel('On my card', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: /My card/ }).click();
     await expect(page.getByText(`· ${songs.length} songs`)).toBeVisible();
@@ -64,7 +64,7 @@ test("a kid can't pick more than fits on the card", async () => {
     await setUpKids(page, creds!);
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
-    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.locator('.tile', { hasText: 'Happy Songs' }).click();
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await expect(page.getByRole('alert')).toHaveText(/won't fit on your card/);
     await expect(page.getByRole('button', { name: 'Put on my card' })).toBeVisible();
@@ -84,7 +84,7 @@ test('songs come off while the music computer is away', async () => {
     await setUpKids(page, { ...creds!, server: server.url });
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
-    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.locator('.tile', { hasText: 'Happy Songs' }).click();
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();

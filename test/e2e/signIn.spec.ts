@@ -18,7 +18,7 @@ test('a sign-in that ran out is explained, and a grown-up can renew it', async (
     await setUpKids(page, { ...creds!, server: server.url });
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
-    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.locator('.tile', { hasText: 'Happy Songs' }).click();
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
 
@@ -36,7 +36,7 @@ test('a sign-in that ran out is explained, and a grown-up can renew it', async (
     await expect(
       page.getByText('Ask a grown-up to sign you in again. You can still look around.'),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: /Happy Songs/ })).toBeVisible();
+    await expect(page.locator('.tile', { hasText: 'Happy Songs' })).toBeVisible();
 
     renameSync(card, out);
     await page.getByRole('button', { name: 'Grown-ups' }).click();

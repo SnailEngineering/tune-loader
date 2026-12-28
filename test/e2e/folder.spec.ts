@@ -46,7 +46,7 @@ test('a folder: set up, limit what a kid sees, load a card', async () => {
     await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
-    const album = page.getByRole('button', { name: /Sunshine/ });
+    const album = page.locator('.tile', { hasText: 'Sunshine' });
     await expect(album).toBeVisible();
     await expect(page.getByText('Late')).toHaveCount(0);
     await expect

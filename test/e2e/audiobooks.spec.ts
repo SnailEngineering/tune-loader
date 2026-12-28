@@ -51,11 +51,11 @@ test('a kid with folder music gets audiobooks too, and loads both', async () => 
 
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
-    await page.getByRole('button', { name: /Sunshine/ }).click();
+    await page.locator('.tile', { hasText: 'Sunshine' }).click();
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: /Audiobooks/ }).click();
     await expect(page.getByText('Midnight Case')).toHaveCount(0); // not this kid's library
-    await page.getByRole('button', { name: /The Moon Garden/ }).click();
+    await page.locator('.tile', { hasText: 'The Moon Garden' }).click();
     await expect(page.getByText('Night Flowers')).toBeVisible();
 
     // The preview starts at the chapter, not at the start of the book.

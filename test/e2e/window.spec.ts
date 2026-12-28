@@ -50,7 +50,7 @@ test('closing the window leaves a load running, and opening it shows how it goes
     await setUpKids(page, creds!);
     mkdirSync(card);
     await page.getByRole('button', { name: /Ava/ }).click();
-    await page.getByRole('button', { name: /Happy Songs/ }).click();
+    await page.locator('.tile', { hasText: 'Happy Songs' }).click();
     await page.getByRole('button', { name: 'Put on my card' }).click();
     await page.getByRole('button', { name: '← Back' }).click();
     await page.getByRole('button', { name: /Load my card \(1\)/ }).click();
@@ -81,7 +81,7 @@ for (const answer of ['stay', 'quit'] as const) {
       await setUpKids(page, creds!);
       mkdirSync(card);
       await page.getByRole('button', { name: /Ava/ }).click();
-      await page.getByRole('button', { name: /Happy Songs/ }).click();
+      await page.locator('.tile', { hasText: 'Happy Songs' }).click();
       await page.getByRole('button', { name: 'Put on my card' }).click();
       await page.getByRole('button', { name: '← Back' }).click();
       await page.getByRole('button', { name: /Load my card \(1\)/ }).click();

@@ -23,7 +23,7 @@ test('insert a new card, claim it for a kid, browse as them, eject, re-insert', 
 
     await expect(page.getByRole('button', { name: /Ben's card/ })).toBeVisible();
     await expect(page.getByTestId('card-info')).toContainText('GB left');
-    await expect(page.getByRole('button', { name: /Late Night/ })).toBeVisible();
+    await expect(page.locator('.tile', { hasText: 'Late Night' })).toBeVisible();
 
     const manifest = JSON.parse(
       readFileSync(join(card, '.offline-syncer', 'manifest.json'), 'utf8'),
