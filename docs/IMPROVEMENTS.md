@@ -123,6 +123,7 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N12 | A long load ended silently                                | to do  |
 | N13 | Some errors had no words of their own                     | to do  |
 | N14 | The progress bar had no name for screen readers           | to do  |
+| N27 | Opening the window just as it closed could fail           | to do  |
 
 ### Grown-ups and PIN
 
