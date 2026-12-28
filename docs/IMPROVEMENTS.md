@@ -138,15 +138,18 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 
 ### Grown-ups and PIN
 
-| ID  | Finding                                        | Status |
-| --- | ---------------------------------------------- | ------ |
-| N17 | Grown-ups stayed unlocked after adding a kid   | done   |
-| N18 | When the unlock ran out, actions just failed   | done   |
-| N19 | No documented way back from a forgotten PIN    | done   |
-| N20 | Nothing suggested setting a PIN                | done   |
-| N21 | Two kids could be given the same account       | done   |
-| N22 | The update notice showed only inside Grown-ups | done   |
-| N31 | The first kid's account warning could vanish   | done   |
+| ID  | Finding                                                              | Status |
+| --- | -------------------------------------------------------------------- | ------ |
+| N17 | Grown-ups stayed unlocked after adding a kid                         | done   |
+| N18 | When the unlock ran out, actions just failed                         | done   |
+| N19 | No documented way back from a forgotten PIN                          | done   |
+| N20 | Nothing suggested setting a PIN                                      | done   |
+| N21 | Two kids could be given the same account                             | done   |
+| N22 | The update notice showed only inside Grown-ups                       | done   |
+| N31 | The first kid's account warning could vanish                         | done   |
+| N32 | A wrong first music source couldn't be put right before adding a kid | to do  |
+| N33 | A slow answer could bring Grown-ups up over a kid's music            | to do  |
+| N34 | The update notice touched the buttons below it                       | to do  |
 
 ### Fresh music and playing
 
