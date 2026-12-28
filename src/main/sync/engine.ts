@@ -17,7 +17,7 @@ import type { FailedSong, LoadKind } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import { selectionKey, type CardManifest, type ManifestFile } from '@shared/schemas/manifest';
 import { CardListError, CardSwappedError, type CardStore } from '../cards/cardStore';
-import { assertInside, cardPath } from '../devices/confine';
+import { assertInside, cardPath, lookAt } from '../devices/confine';
 import { NetError } from '../net/errors';
 import { unlessAborted } from '../net/idle';
 import { sourceOf, type ContentSource } from '../sources/contentSource';
@@ -486,7 +486,7 @@ async function takeOff(
     deps.signal?.throwIfAborted();
     const abs = cardPath(mount, f.path);
     await assertInside(roots, abs);
-    const st = await stat(abs).catch(() => null);
+    const st = await lookAt(mount, abs);
     if (st && st.size === f.size) {
       await unlink(abs);
       await unlink(appleDouble(abs)).catch(() => undefined);
@@ -692,7 +692,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       signal?.throwIfAborted();
       const abs = cardPath(mount, f.path);
       await assertInside(roots, abs);
-      const st = await stat(abs).catch(() => null);
+      const st = await lookAt(mount, abs);
       if (st && st.size === f.size) {
         await unlink(abs);
         await unlink(appleDouble(abs)).catch(() => undefined);

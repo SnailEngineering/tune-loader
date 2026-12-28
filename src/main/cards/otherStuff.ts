@@ -3,7 +3,7 @@ import { lstat, open, readdir, rmdir, unlink } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import NodeID3 from 'node-id3';
 import type { CardManifest } from '@shared/schemas/manifest';
-import { assertInside } from '../devices/confine';
+import { assertInside, lookAt } from '../devices/confine';
 import { PROTECTED } from '../sync/cardScan';
 
 /**
@@ -169,7 +169,7 @@ export async function removeOtherStuff(
       refuse('outside the card');
       continue;
     }
-    const st = await lstat(abs).catch(() => null);
+    const st = await lookAt(mount, abs);
     if (!st) continue; // already gone
     if (!st.isFile()) {
       refuse('not a plain file');

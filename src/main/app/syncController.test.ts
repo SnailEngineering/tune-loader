@@ -465,6 +465,28 @@ describe('a card in trouble before its first song', () => {
     expect(existsSync(join(mount, 'Theirs'))).toBe(false);
   });
 
+  it('keeps what is still to come off when it is only out for a moment', async () => {
+    const c: Awaited<ReturnType<typeof waiting>> = await waiting({
+      log: (_level, message) => {
+        if (message.includes('other stuff: removed')) c.pull();
+      },
+    });
+    writeFileSync(join(mount, 'Theirs/y.bin'), 'y');
+    const [item] = await c.sync.otherStuff(c.card);
+    await c.sync.setOtherRemoval(c.card, item!.id, true);
+    const save = c.cards.save.bind(c.cards);
+    const saved = vi.spyOn(c.cards, 'save').mockImplementation(async (at, m) => {
+      if (!existsSync(mount)) c.putBack();
+      return save(at, m);
+    });
+    expect(await c.load()).toEqual({ status: 'card-lost' });
+    expect(saved).not.toHaveBeenCalled();
+    c.putBack();
+    const { removeOther } = (await c.cards.read(mount))!.manifest;
+    expect(removeOther).toEqual(['Theirs']);
+    expect(existsSync(join(mount, 'Theirs/y.bin'))).toBe(true);
+  });
+
   it('does not load another card that is in its place', async () => {
     const c = await waiting();
     const { manifest } = (await c.cards.read(mount))!;

@@ -1,4 +1,5 @@
-import { realpath } from 'node:fs/promises';
+import { existsSync, type Stats } from 'node:fs';
+import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /**
@@ -34,6 +35,20 @@ export function cardPath(mount: string, relPosix: string): string {
     throw new ConfinementError(`unsafe path segment in: ${relPosix}`);
   }
   return join(mount, ...parts);
+}
+
+/**
+ * What is at `abs`, or null if there is surely nothing. A card that is out or failing throws:
+ * a file that can't be looked at is still there.
+ */
+export async function lookAt(mount: string, abs: string): Promise<Stats | null> {
+  try {
+    return await lstat(abs);
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    if ((code === 'ENOENT' || code === 'ENOTDIR') && existsSync(mount)) return null;
+    throw err;
+  }
 }
 
 async function deepestExisting(p: string): Promise<string> {

@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assertInside, cardPath, ConfinementError } from './confine';
+import { assertInside, cardPath, ConfinementError, lookAt } from './confine';
 
 let base: string;
 let card: string;
@@ -67,4 +67,25 @@ describe('assertInside', () => {
       /symlink/,
     );
   });
+});
+
+describe('lookAt', () => {
+  it('is null only for what is surely not there', async () => {
+    expect((await lookAt(card, join(card, 'Music')))?.isDirectory()).toBe(true);
+    expect(await lookAt(card, join(card, 'Music/none.mp3'))).toBeNull();
+    const away = join(base, 'away');
+    await expect(lookAt(away, join(away, 'Music/a.mp3'))).rejects.toThrow('ENOENT');
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'does not take a file it may not look at for a missing one',
+    async () => {
+      await chmod(join(card, 'Music'), 0);
+      try {
+        await expect(lookAt(card, join(card, 'Music/a.mp3'))).rejects.toThrow('EACCES');
+      } finally {
+        await chmod(join(card, 'Music'), 0o755);
+      }
+    },
+  );
 });
