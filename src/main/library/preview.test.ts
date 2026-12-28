@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { previewUrl } from '@shared/ipc';
 import { parsePreviewUrl, servePreview } from './preview';
 
 describe('parsePreviewUrl', () => {
   it('accepts track ids only', () => {
     expect(parsePreviewUrl('jfaudio://track/abc-123')).toEqual({ trackId: 'abc-123' });
+    const again = previewUrl({ id: 'abc-123', previewFrom: { startS: 2, endS: 5 } }, 1);
+    expect(again).toBe('jfaudio://track/abc-123?try=1#t=2,5');
+    expect(parsePreviewUrl(again)).toEqual({ trackId: 'abc-123' });
     expect(parsePreviewUrl('jfaudio://track/..%2F..%2Fetc')).toBeNull();
     expect(parsePreviewUrl('jfaudio://other/abc')).toBeNull();
     expect(parsePreviewUrl('jfimg://track/abc')).toBeNull();

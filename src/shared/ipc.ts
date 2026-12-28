@@ -553,12 +553,16 @@ export const IpcChannels = {
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels];
 
-/** Custom protocol for song previews streamed by main (PLAN Q22; token stays in main). */
-export function previewUrl(track: Pick<Track, 'id' | 'previewFrom'>): string {
+/**
+ * Custom protocol for song previews streamed by main (PLAN Q22; token stays in main). The browser
+ * remembers an address that failed and won't ask again: a new `attempt` makes it another one.
+ */
+export function previewUrl(track: Pick<Track, 'id' | 'previewFrom'>, attempt = 0): string {
   const { previewFrom: p } = track;
   // A media fragment: the browser starts and stops there by itself.
   const stretch = p ? `#t=${p.startS},${p.endS}` : '';
-  return `jfaudio://track/${encodeURIComponent(track.id)}${stretch}`;
+  const again = attempt ? `?try=${attempt}` : '';
+  return `jfaudio://track/${encodeURIComponent(track.id)}${again}${stretch}`;
 }
 
 /** Custom protocol for cover art served by main (token never reaches the renderer). */

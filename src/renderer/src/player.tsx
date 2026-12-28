@@ -42,10 +42,15 @@ export function PlayerProvider({
   const [track, setTrack] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** How many times a song has been asked for again. */
+  const retries = useRef(0);
 
   useEffect(() => {
     const a = new Audio();
-    a.addEventListener('playing', () => setPlaying(true));
+    a.addEventListener('playing', () => {
+      setPlaying(true);
+      setFailed(false);
+    });
     a.addEventListener('pause', () => setPlaying(false));
     a.addEventListener('ended', () => setPlaying(false));
     a.addEventListener('error', () => {
@@ -78,29 +83,27 @@ export function PlayerProvider({
     return () => a.removeEventListener('timeupdate', check);
   }, [previewSeconds, from]);
 
+  const play = (t: Track) => {
+    const a = audio.current;
+    if (!a) return;
+    const another = track?.id !== t.id;
+    if (!another && !failed && !a.paused) return a.pause();
+    if (failed) retries.current++;
+    if (another || failed) a.src = previewUrl(t, retries.current);
+    setTrack(t);
+    setFailed(false);
+    a.play().catch((err: unknown) => {
+      // Paused, stopped or on to another song before it began: nothing is wrong.
+      if (!(err instanceof DOMException && err.name === 'AbortError')) setFailed(true);
+    });
+  };
+
   const value: PlayerCtx = {
     track,
     playing,
     failed,
-    play: (t) => {
-      const a = audio.current;
-      if (!a) return;
-      if (track?.id === t.id) {
-        if (a.paused) void a.play().catch(() => setFailed(true));
-        else a.pause();
-        return;
-      }
-      setTrack(t);
-      setFailed(false);
-      a.src = previewUrl(t);
-      void a.play().catch(() => setFailed(true));
-    },
-    toggle: () => {
-      const a = audio.current;
-      if (!a || !track) return;
-      if (a.paused) void a.play().catch(() => setFailed(true));
-      else a.pause();
-    },
+    play,
+    toggle: () => track && play(track),
     stop: () => {
       const a = audio.current;
       if (a) {
@@ -110,6 +113,7 @@ export function PlayerProvider({
       }
       setTrack(null);
       setPlaying(false);
+      // `failed` stays, for the next song asked for to get an address of its own.
     },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -151,7 +155,11 @@ export function MiniPlayer({ style }: { style?: CSSProperties }) {
         <NoteIcon /> <strong>{track.name}</strong>{' '}
         <span className="muted">{track.artists.join(', ') || track.albumArtist}</span>
       </span>
-      {player.failed && <span className="muted">Can't play this one here.</span>}
+      {player.failed && (
+        <span className="muted" role="status">
+          Can't play this one here.
+        </span>
+      )}
       <button className="iconbutton" aria-label="Stop" onClick={player.stop}>
         ✕
       </button>
