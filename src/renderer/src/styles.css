@@ -913,7 +913,14 @@ html:has(.miniplayer) {
     padding-inline: 0.5rem;
   }
   .cardinfo__free {
-    display: none;
+    font-size: 0.85rem;
+  }
+  /* A long name gives way, not the numbers. */
+  .kidchip {
+    min-width: 0;
+  }
+  .cardinfo {
+    flex: none;
   }
   /* Still the button's name, for a screen reader. */
   .cardinfo__words {

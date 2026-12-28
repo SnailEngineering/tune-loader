@@ -79,10 +79,12 @@ test('the header, the menus and the last rows stay on a small screen', async () 
     for (const control of [
       header.getByTitle(new RegExp(NAME)),
       load,
+      page.locator('.cardinfo__free'),
       page.getByRole('button', { name: 'Take my card out' }),
       ...(await page.locator('.tab').all()),
     ])
       await inWindow(control);
+    await expect(page.locator('.cardinfo__free')).toHaveText(/left$/);
     expect(await sideways(page)).toBe(0);
 
     // The menu for the last song of a long album.
