@@ -8,7 +8,8 @@ import { launch } from './helpers';
 /** Putting albums on a card, with folder music: no server needed. */
 const numbered = (n: number) => `Album ${String(n).padStart(3, '0')}`;
 
-async function setUp(env: Record<string, string> = {}, albums = 40) {
+/** `look`: stop at "Just look around", with no card in yet. */
+async function setUp(env: Record<string, string> = {}, albums = 40, look = false) {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   const music = join(userData, 'music');
   for (let n = 1; n <= albums; n++)
@@ -29,10 +30,11 @@ async function setUp(env: Record<string, string> = {}, albums = 40) {
   await page.getByLabel("Kid's name").fill('Ava');
   await page.getByRole('button', { name: 'Add kid' }).click();
   await expect(page.getByRole('heading', { name: 'Put your music card in!' })).toBeVisible();
-  mkdirSync(card);
+  if (look) await page.getByRole('button', { name: 'Just look around' }).click();
+  else mkdirSync(card);
   await page.getByRole('button', { name: /Ava/ }).click();
   await expect(page.locator('.tile')).toHaveCount(albums);
-  return { ...launched, userData };
+  return { ...launched, userData, card };
 }
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -161,6 +163,34 @@ test('albums go on the card from every list', async () => {
     await expect(off(page, 1)).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(tile(2)).toBeFocused();
+  } finally {
+    await close();
+  }
+});
+
+test('looking around says how to pick', async () => {
+  const { page, card, close } = await setUp({}, 4, true);
+  try {
+    const hint = page.getByText('Put your card in to pick this.');
+    const add = page.getByRole('button', { name: 'Put on my card' });
+    const album = page.locator('.tile', { hasText: numbered(1) });
+    await album.click();
+    await expect(hint).toBeVisible();
+    await expect(add).toHaveCount(0);
+    await tab(page, 'Playlists').click();
+    await page.getByRole('button', { name: 'New playlist' }).click();
+    await page.getByRole('button', { name: /Bedtime/ }).click();
+    await expect(page.getByRole('heading', { name: /Bedtime/ })).toBeVisible();
+    await expect(hint).toBeVisible();
+    await expect(add).toHaveCount(0);
+
+    mkdirSync(card);
+    await expect(page.getByRole('heading', { name: /Whose card/ })).toBeVisible();
+    await page.getByRole('button', { name: /Ava/ }).click();
+    await tab(page, 'Albums').click();
+    await album.click();
+    await expect(add).toBeVisible();
+    await expect(hint).toHaveCount(0);
   } finally {
     await close();
   }

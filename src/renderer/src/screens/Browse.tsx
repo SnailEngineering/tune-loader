@@ -890,7 +890,8 @@ function PutOnCard({
   name: string;
 }) {
   const card = useCard();
-  if (!card?.contents) return null;
+  if (!card) return <p className="muted">Put your card in to pick this.</p>;
+  if (!card.contents) return null;
   const status = card.status(id);
   const on = status === 'on' || status === 'adding' || status === 'unfinished';
   const pending = card.pick(id)?.pending;
