@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -115,5 +115,48 @@ describe('LibraryCache', () => {
     expect(offline.fromCache).toBe(true);
     expect(offline.tracks.map((t) => t.id)).toEqual(['t1', 't2']);
     await expect(cache.albumTracks('never-seen')).rejects.toMatchObject({ code: 'unreachable' });
+  });
+
+  it('serves a playlist from cache when offline, as last opened or changed here', async () => {
+    const src = fakeSource();
+    const cache = new LibraryCache(dir, src, 'u1');
+    const names = async () => {
+      const { entries, fromCache } = await cache.playlistEntries('p1');
+      return [entries.map((e) => e.track.id), fromCache];
+    };
+    const entry = (id: string) => ({ entryId: id, track: track(id) });
+    const list = vi.spyOn(src, 'playlistEntries').mockResolvedValue([entry('t1')]);
+    expect(await names()).toEqual([['t1'], false]);
+    list.mockRejectedValue(new NetError('unreachable', 'offline'));
+    expect(await names()).toEqual([['t1'], true]);
+
+    // Asked for before the edit, answered after it.
+    let answer = (_: ReturnType<typeof entry>[]) => {};
+    list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const slow = cache.playlistEntries('p1');
+    await cache.savePlaylist('p1', [entry('t1'), entry('t2')]);
+    answer([entry('t1')]);
+    await slow;
+    expect(await names()).toEqual([['t1', 't2'], true]);
+  });
+
+  it('does not bring back what is gone or no longer allowed', async () => {
+    const src = fakeSource();
+    const cache = new LibraryCache(dir, src, 'u1');
+    await cache.playlistEntries('p1');
+    await cache.albumTracks('a1');
+    for (const code of ['not-found', 'forbidden'] as const) {
+      const gone = () => Promise.reject(new NetError(code, 'gone'));
+      vi.spyOn(src, 'playlistEntries').mockImplementation(gone);
+      vi.spyOn(src, 'albumTracks').mockImplementation(gone);
+      await expect(cache.playlistEntries('p1')).rejects.toMatchObject({ code });
+      await expect(cache.albumTracks('a1')).rejects.toMatchObject({ code });
+    }
+  });
+
+  it('shows the answer even if no copy can be kept', async () => {
+    const cache = new LibraryCache(join(dir, 'a-file', 'x'), fakeSource(), 'u1');
+    writeFileSync(join(dir, 'a-file'), '');
+    expect((await cache.albumTracks('a1')).tracks).toHaveLength(2);
   });
 });

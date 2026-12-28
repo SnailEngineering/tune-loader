@@ -336,8 +336,11 @@ export interface TuneLoaderApi {
 
   library(): Promise<Result<LibraryView>>;
   refreshLibrary(): Promise<Result<LibraryView>>;
+  /** `fromCache`: as it was when last opened, because the source couldn't be reached. */
   albumTracks(albumId: string): Promise<Result<{ tracks: Track[]; fromCache: boolean }>>;
-  playlistEntries(playlistId: string): Promise<Result<PlaylistEntry[]>>;
+  playlistEntries(
+    playlistId: string,
+  ): Promise<Result<{ entries: PlaylistEntry[]; fromCache: boolean }>>;
   search(term: string): Promise<Result<SearchResults>>;
 }
 

@@ -11,6 +11,7 @@ import { FfmpegConverter } from '../convert/ffmpeg';
 import { FakeDeviceProvider } from '../devices/adapters/fake';
 import { MusicDrives, musicDriveSettings } from '../devices/musicDrives';
 import { DeviceWatcher } from '../devices/watcher';
+import { NetError } from '../net/errors';
 import { SecretStore, plaintextCipher } from '../storage/secretStore';
 import { SettingsStore } from '../storage/settingsStore';
 import { ParentLockedError } from './parentLock';
@@ -33,6 +34,7 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 3 });
 });
 
+const list = () => join(card, '.offline-syncer/manifest.json');
 const addSong = (n: number) =>
   song(base, `music/Band/Alb/0${n}.mp3`, {
     title: `Song ${n}`,
@@ -167,6 +169,33 @@ describe('checking picks against their source', () => {
     expect(await m.picks()).toEqual([['Road', 'update', 2]]);
     await m.load();
     expect(await m.picks()).toEqual([['Road', null, 2]]);
+  });
+
+  it('never goes by a saved copy of a playlist, in checks or loads', async () => {
+    const m = await make();
+    const { tracks } = await m.services.albumTracks(m.album.id);
+    const made = await m.services.editPlaylist({
+      op: 'create',
+      name: 'Mix',
+      trackIds: tracks.map((t) => t.id),
+    });
+    const id = made.playlistId;
+    await m.services.setSelection({ type: 'Playlist', id, name: 'Mix', on: true });
+    await m.load();
+    const before = readFileSync(list(), 'utf8');
+    // An old copy with a song less, and the source away.
+    const { cache, source } = m.services.activeSession();
+    await cache.savePlaylist(id, made.entries!.slice(1));
+    const gone = () => Promise.reject(new NetError('unreachable', 'away'));
+    vi.spyOn(source, 'playlistEntries').mockImplementation(gone);
+    vi.spyOn(source, 'albumTracks').mockImplementation(gone);
+    expect(await m.services.playlistEntries(id)).toMatchObject({ fromCache: true });
+    expect((await m.services.playlistEntries(id)).entries).toHaveLength(1);
+    await m.services.checkPicks();
+    expect(await m.picks()).toEqual([['Mix', null, 2]]);
+    await m.load();
+    const now = JSON.parse(readFileSync(list(), 'utf8')) as CardManifest;
+    expect(now.files).toEqual((JSON.parse(before) as CardManifest).files);
   });
 
   it('works out a card an older version rewrote, without loading anything again', async () => {

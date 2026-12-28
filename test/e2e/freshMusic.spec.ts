@@ -62,16 +62,13 @@ test('new music turns up without moving anything', async () => {
     expect(await page.evaluate('document.activeElement.mark')).toBe('same tile');
     await expect(picked).toBeVisible();
 
-    // An open page stays open.
+    // An open page stays open, and gets its new song.
     await tile(page, 'Album 40').click();
-    const title = page.getByRole('heading', { name: 'Album 40' });
-    await expect(title).toBeFocused();
-    add('Another');
+    await expect(page.locator('.track')).toHaveCount(1);
+    add('Album 40', 2);
     await comeBack();
-    await expect
-      .poll(() => page.evaluate('window.api.library().then((r) => r.value.albums.length)'))
-      .toBe(65);
-    await expect(title).toBeFocused();
+    await expect(page.locator('.track')).toHaveCount(2);
+    await expect(page.getByRole('heading', { name: 'Album 40' })).toBeFocused();
   } finally {
     await close();
   }
@@ -117,5 +114,61 @@ test('the music computer goes away and comes back', async () => {
   } finally {
     await close();
     rmSync(music, { recursive: true, force: true });
+  }
+});
+
+test('a playlist opens with the music computer away, and says it may be old', async () => {
+  const { page, close, music, comeBack } = await start(2);
+  const old = page.getByText('This is how it was last time. It may have changed.');
+  const press = (name: string | RegExp) => page.getByRole('button', { name }).click();
+  const tab = (name: string) => page.locator('.tab', { hasText: name }).click();
+  try {
+    for (const idea of [/Bedtime/, /Road Trip/]) {
+      await tab('Playlists');
+      await press('New playlist');
+      await press(idea);
+      await expect(page.getByText(/No songs yet/)).toBeVisible();
+    }
+    await tab('Albums');
+    await tile(page, 'Album 01').click();
+    await press('Add to a playlist');
+    await press(/Bedtime/);
+    await expect(page.getByText(/to 🌙 Bedtime/)).toBeVisible();
+
+    // Gone just now: only the page has noticed. Nothing is kept of an album never opened.
+    await press('← Back');
+    renameSync(music, `${music}-away`);
+    await tile(page, 'Album 02').click();
+    const alert = page.getByRole('alert').filter({ hasText: "Can't reach the music computer" });
+    await expect(alert).toBeVisible();
+    renameSync(`${music}-away`, music);
+    await press('Try again');
+    await expect(page.locator('.track')).toHaveCount(1);
+    await expect(alert).toHaveCount(0);
+
+    renameSync(music, `${music}-away`);
+    await comeBack();
+    await expect(away(page)).toBeVisible();
+    // What was open keeps its songs without a word.
+    await expect(page.locator('.track')).toHaveCount(1);
+    await expect(old).toHaveCount(0);
+
+    await tab('Playlists');
+    await tile(page, '🌙 Bedtime').click();
+    await expect(old).toBeVisible();
+    await expect(page.locator('.track__title')).toHaveText(['Album 01 1']);
+    const change = page.getByRole('button', { name: /Rename|Delete playlist/ });
+    await expect(change).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Put on my card' })).toBeVisible();
+
+    // One button for all of it.
+    renameSync(`${music}-away`, music);
+    await press('Try again');
+    await expect(away(page)).toHaveCount(0);
+    await expect(old).toHaveCount(0);
+    await expect(change).toHaveCount(2);
+    await expect(page.getByRole('heading', { name: /Bedtime/ })).toBeFocused();
+  } finally {
+    await close();
   }
 });

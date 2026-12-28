@@ -11,7 +11,6 @@ import type {
 import type {
   AlbumSummary,
   ArtistSummary,
-  PlaylistEntry,
   PlaylistSummary,
   SearchResults,
   Track,
@@ -21,10 +20,11 @@ import { Grid, TileBox } from '../components/Grid';
 import { JumpToLetter } from '../components/JumpToLetter';
 import { Modal } from '../components/Modal';
 import { usePlaces } from '../place';
+import { useAsked, type Asked } from '../useAsked';
 import { useLibrary } from '../useLibrary';
 import { kidStyle } from '../colors';
 import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
-import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
+import { AVATARS, api, kidMessage } from '../api';
 import { about, count, duration, fullness, room } from '../words';
 import { meter } from '../space';
 import { Cover } from '../components/Cover';
@@ -308,6 +308,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
           <ViewBody
             view={view}
             library={library}
+            refreshed={refreshed}
             setView={setView}
             open={open}
             forget={places.forget}
@@ -322,6 +323,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
 function ViewBody({
   view,
   library,
+  refreshed,
   setView,
   open,
   forget,
@@ -329,6 +331,8 @@ function ViewBody({
 }: {
   view: View;
   library: LibraryView;
+  /** Goes up with each answer from the source, for the open page to ask again too. */
+  refreshed: number;
   setView: (v: View) => void;
   open: (key: string, next: View & { from: View }) => void;
   forget: (from: View) => void;
@@ -348,13 +352,15 @@ function ViewBody({
     });
   // Kept here so Back from a page returns to the same search, with what the server found.
   const [term, setTerm] = useState('');
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [asked, setAsked] = useState<Answered | null>(null);
   switch (view.kind) {
     case 'album':
       return (
         <AlbumPage
+          key={view.album.id}
           album={view.album}
           library={library}
+          refreshed={refreshed}
           onLibraryChanged={onLibraryChanged}
           onBack={() => setView(view.from)}
         />
@@ -362,9 +368,12 @@ function ViewBody({
     case 'playlist':
       return (
         <PlaylistPage
+          key={view.playlistId}
           playlistId={view.playlistId}
           name={view.name}
           readOnly={view.readOnly}
+          refreshed={refreshed}
+          offline={library.offline}
           onBack={() => setView(view.from)}
           onDeleted={() => {
             forget(view.from);
@@ -591,28 +600,55 @@ function TrackList({ tracks, extra }: { tracks: Track[]; extra?: (t: Track) => R
   );
 }
 
+/** What there is to say about a page's songs besides the songs. */
+function PageNote({
+  page: { view, error, again },
+  what,
+  offline,
+}: {
+  page: Pick<Asked<{ fromCache: boolean }>, 'view' | 'error' | 'again'>;
+  what: string;
+  /** Then the banner has the button, which brings the page back too. */
+  offline: boolean;
+}) {
+  if (!view && !error)
+    return (
+      <p className="muted" role="status">
+        Loading {what}…
+      </p>
+    );
+  if (view && !view.fromCache) return null;
+  return (
+    <div className="pagenote">
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : (
+        <p className="muted" role="status">
+          This is how it was last time. It may have changed.
+        </p>
+      )}
+      {!offline && <TryAgain onTry={again} />}
+    </div>
+  );
+}
+
 function AlbumPage({
   album,
   library,
+  refreshed,
   onLibraryChanged,
   onBack,
 }: {
   album: AlbumSummary;
   library: LibraryView;
+  refreshed: number;
   onLibraryChanged: () => void;
   onBack: () => void;
 }) {
-  const [tracks, setTracks] = useState<Track[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    unwrap(api.albumTracks(album.id))
-      .then((r) => live && setTracks(r.tracks))
-      .catch((err) => live && setError(isAppError(err) ? kidMessage(err) : String(err)));
-    return () => {
-      live = false;
-    };
-  }, [album.id]);
+  const page = useAsked((from) => from.albumTracks(album.id), refreshed);
+  const tracks = page.view?.tracks;
   return (
     <div className="albumpage">
       <BackButton onBack={onBack} />
@@ -632,16 +668,18 @@ function AlbumPage({
           )}
         </div>
       </div>
-      {error && <p className="error">{error}</p>}
-      {tracks ? (
+      <PageNote
+        page={page}
+        what={isBook(album) ? 'chapters' : 'songs'}
+        offline={library.offline || (isBook(album) && library.booksProblem === 'offline')}
+      />
+      {tracks && (
         <TrackList
           tracks={tracks}
           extra={(t) =>
             !t.book && <SongTools song={t} library={library} onLibraryChanged={onLibraryChanged} />
           }
         />
-      ) : (
-        !error && <p className="muted">Loading {isBook(album) ? 'chapters' : 'songs'}…</p>
       )}
     </div>
   );
@@ -651,6 +689,8 @@ function PlaylistPage({
   playlistId,
   name: initialName,
   readOnly,
+  refreshed,
+  offline,
   onBack,
   onDeleted,
   onLibraryChanged,
@@ -658,31 +698,28 @@ function PlaylistPage({
   playlistId: string;
   name: string;
   readOnly?: boolean;
+  refreshed: number;
+  offline: boolean;
   onBack: () => void;
   onDeleted: () => void;
   onLibraryChanged: () => void;
 }) {
-  const [entries, setEntries] = useState<PlaylistEntry[] | null>(null);
+  const page = useAsked((from) => from.playlistEntries(playlistId), refreshed);
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    unwrap(api.playlistEntries(playlistId))
-      .then(setEntries)
-      .catch((err) => setError(isAppError(err) ? kidMessage(err) : String(err)));
-  }, [playlistId]);
   return (
     <div>
       <BackButton onBack={onBack} />
       <PageTitle>📜 {name}</PageTitle>
       <PutOnCard type="Playlist" id={playlistId} name={name} />
-      {error && <p className="error">{error}</p>}
-      {entries && (
+      <PageNote page={page} what="songs" offline={offline} />
+      {page.view && (
         <PlaylistEditor
           playlistId={playlistId}
           name={name}
-          entries={entries}
-          readOnly={readOnly}
-          setEntries={setEntries}
+          entries={page.view.entries}
+          // Changes would be made to a list that may have moved on.
+          readOnly={readOnly || page.view.fromCache}
+          setEntries={(entries) => page.set({ entries, fromCache: false })}
           onRenamed={(n) => {
             setName(n);
             onLibraryChanged();
@@ -698,7 +735,7 @@ function PlaylistPage({
 }
 
 /** What the server said about a search, or that it couldn't be asked. */
-type Asked = { q: string; results: SearchResults | null };
+type Answered = { q: string; results: SearchResults | null };
 
 function SearchView({
   term,
@@ -713,8 +750,8 @@ function SearchView({
 }: {
   term: string;
   setTerm: (term: string) => void;
-  asked: Asked | null;
-  setAsked: (a: Asked) => void;
+  asked: Answered | null;
+  setAsked: (a: Answered) => void;
   onOpen: (a: AlbumSummary) => void;
   onOpenArtist: (a: ArtistSummary) => void;
   onOpenPlaylist: (p: PlaylistSummary) => void;

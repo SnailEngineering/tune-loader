@@ -1416,8 +1416,8 @@ export class AppServices {
     return this.part(albumId).cache.albumTracks(albumId);
   }
 
-  playlistEntries(playlistId: string): Promise<PlaylistEntry[]> {
-    return this.activeSession().source.playlistEntries(playlistId);
+  playlistEntries(playlistId: string): Promise<{ entries: PlaylistEntry[]; fromCache: boolean }> {
+    return this.activeSession().cache.playlistEntries(playlistId);
   }
 
   /**
@@ -1492,7 +1492,9 @@ export class AppServices {
 
   /** Edit one of the active kid's playlists, with their own token (PLAN Phase 4). */
   async editPlaylist(e: PlaylistEdit): Promise<PlaylistEditResult> {
+    const { cache } = this.activeSession();
     const result = await this.editAtSource(e);
+    if (result.entries) await cache.savePlaylist(result.playlistId, result.entries);
     await this.notePlaylist(e, result);
     return result;
   }

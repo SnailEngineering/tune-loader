@@ -1,15 +1,23 @@
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import type { AlbumSummary, ArtistSummary, PlaylistSummary, Track } from '@shared/library';
+import type {
+  AlbumSummary,
+  ArtistSummary,
+  PlaylistEntry,
+  PlaylistSummary,
+  Track,
+} from '@shared/library';
+import { toNetError } from '../net/errors';
 import type { ContentSource } from '../sources/contentSource';
 import { atomicWriteJson, readJsonWithFallback } from '../storage/atomicJson';
 
 /**
- * Per-account library cache (PLAN §3.3, Q2): `<root>/<source>-<serverId>/<userId>/library.json`
- * plus `albums/<albumId>.json` for track lists. Browsing renders from here instantly and
- * keeps working when the server is offline; `refresh()` replaces it from the source.
+ * Per-account library cache (PLAN §3.3, Q2): `<root>/<source>-<serverId>/<userId>/library.json`,
+ * plus `albums/<albumId>.json` and `playlists/<playlistId>.json` for what is in them. Browsing
+ * renders from here instantly and keeps working when the server is offline; `refresh()` replaces
+ * it from the source.
  */
 
 const LibrarySnapshotFile = z.object({
@@ -27,12 +35,6 @@ export interface LibrarySnapshot {
   playlists: PlaylistSummary[];
 }
 
-const AlbumTracksFile = z.object({
-  schema: z.literal(1),
-  fetchedAt: z.string(),
-  tracks: z.array(z.any()),
-});
-
 const safeSegment = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, '_');
 
 export class LibraryCache {
@@ -43,6 +45,7 @@ export class LibraryCache {
   /** Questions are numbered, so an old one answered late never replaces a newer answer. */
   private asked = 0;
   private answered = 0;
+  private readonly pages = new Map<string, number>();
 
   constructor(
     cacheRoot: string,
@@ -62,6 +65,10 @@ export class LibraryCache {
 
   private albumFile(albumId: string) {
     return join(this.dir, 'albums', `${safeSegment(albumId)}.json`);
+  }
+
+  private playlistFile(playlistId: string) {
+    return join(this.dir, 'playlists', `${safeSegment(playlistId)}.json`);
   }
 
   /** The cached snapshot, or null if nothing has been fetched yet. */
@@ -98,24 +105,65 @@ export class LibraryCache {
 
   /**
    * Tracks for an album: fresh from the source when reachable (and cached), otherwise the
-   * cached copy. Throws only if neither is available.
+   * cached copy. Throws only if neither is available, or if the album is gone. For looking at only:
+   * a load asks the source itself, so a card never changes because of an old copy.
    */
   async albumTracks(albumId: string): Promise<{ tracks: Track[]; fromCache: boolean }> {
+    const { value, fromCache } = await this.keep(this.albumFile(albumId), 'tracks', () =>
+      this.source.albumTracks(albumId),
+    );
+    return { tracks: value, fromCache };
+  }
+
+  /** The songs in a playlist, in the same way. */
+  async playlistEntries(
+    playlistId: string,
+  ): Promise<{ entries: PlaylistEntry[]; fromCache: boolean }> {
+    const { value, fromCache } = await this.keep(this.playlistFile(playlistId), 'entries', () =>
+      this.source.playlistEntries(playlistId),
+    );
+    return { entries: value, fromCache };
+  }
+
+  /** A playlist as it is after an edit made here. */
+  async savePlaylist(playlistId: string, entries: PlaylistEntry[]): Promise<void> {
+    await this.save(this.playlistFile(playlistId), 'entries', entries, ++this.asked);
+  }
+
+  private async keep<T>(
+    file: string,
+    name: 'tracks' | 'entries',
+    ask: () => Promise<T[]>,
+  ): Promise<{ value: T[]; fromCache: boolean }> {
+    const turn = ++this.asked;
+    let value: T[];
     try {
-      const tracks = await this.source.albumTracks(albumId);
-      await mkdir(join(this.dir, 'albums'), { recursive: true });
-      await atomicWriteJson(
-        this.albumFile(albumId),
-        { schema: 1, fetchedAt: new Date().toISOString(), tracks },
-        { backup: false },
-      );
-      return { tracks, fromCache: false };
+      value = await ask();
     } catch (err) {
-      const read = await readJsonWithFallback(this.albumFile(albumId), (raw) =>
-        AlbumTracksFile.parse(raw),
+      // Gone, or no longer for this kid: the copy would only promise what can't be had.
+      if (['not-found', 'forbidden'].includes(toNetError(err).code)) throw err;
+      const read = await readJsonWithFallback(file, (raw) =>
+        z.object({ schema: z.literal(1), [name]: z.array(z.any()) }).parse(raw),
       );
-      if (read) return { tracks: read.value.tracks as Track[], fromCache: true };
-      throw err;
+      if (!read) throw err;
+      return { value: read.value[name] as T[], fromCache: true };
+    }
+    await this.save(file, name, value, turn);
+    return { value, fromCache: false };
+  }
+
+  /** Not being able to keep a copy is no reason not to show the answer. */
+  private async save(file: string, name: string, value: unknown[], turn: number): Promise<void> {
+    if (turn < (this.pages.get(file) ?? 0)) return;
+    this.pages.set(file, turn);
+    try {
+      await mkdir(dirname(file), { recursive: true });
+      // A newer one may have come while the folder was made. Writes then go in the order asked.
+      if (turn < this.pages.get(file)!) return;
+      const data = { schema: 1, fetchedAt: new Date().toISOString(), [name]: value };
+      await atomicWriteJson(file, data, { backup: false });
+    } catch {
+      // It is there next time, or not.
     }
   }
 }
