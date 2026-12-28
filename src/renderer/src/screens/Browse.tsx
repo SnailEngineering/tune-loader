@@ -883,7 +883,11 @@ function PutOnCard({
         </button>
       )}
       {status === 'adding' && <span className="muted">Press Load my card to copy it.</span>}
-      {pending === 'finish' && <span className="muted">{finishHint(card.contents)}</span>}
+      {pending === 'finish' && (
+        <span className="muted">
+          {finishHint(card.contents, card.pick(id)?.key.startsWith('audiobookshelf:'))}
+        </span>
+      )}
       {pending === 'update' && (
         <span className="muted">This changed. Load your card to update it.</span>
       )}

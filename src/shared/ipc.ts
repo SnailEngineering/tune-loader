@@ -424,11 +424,17 @@ export interface SelectionInput {
   on: boolean;
 }
 
+/** What a load is of. */
+export type LoadKind = 'music' | 'books' | 'both';
+
 export interface SyncProgressView {
   phase: 'preparing' | 'removing' | 'downloading' | 'copying' | 'checking' | 'finishing';
   filesDone: number;
   filesTotal: number;
-  current?: { title: string; album: string };
+  /** `book`: a chapter of an audiobook, not a song. */
+  current?: { title: string; album: string; book?: boolean };
+  /** Unset until there is a plan. */
+  what?: LoadKind;
   /** How far along the whole load is, 0 to 1, once it knows what there is to do. */
   fraction?: number;
   /** While fetching: how much of this album has arrived. */
@@ -451,8 +457,16 @@ export type SyncOutcome =
       failed: FailedSong[];
       /** The new songs couldn't be read back from the card this time. */
       notChecked?: boolean;
+      what?: LoadKind;
     }
-  | { status: 'server-lost'; added: number; removed: number; failed: never[]; error: AppError }
+  | {
+      status: 'server-lost';
+      added: number;
+      removed: number;
+      failed: never[];
+      error: AppError;
+      what?: LoadKind;
+    }
   | { status: 'too-big'; shortByBytes: number; removed: number }
   | { status: 'card-lost' }
   | { status: 'card-failing' }

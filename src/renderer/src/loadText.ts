@@ -1,6 +1,6 @@
 import type { ErrorCode, FailedSong, SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { parentMessage } from './api';
-import { count, size } from './words';
+import { size, tracks } from './words';
 
 const MOST_NAMED = 5;
 
@@ -28,9 +28,9 @@ export function failedReason(code: ErrorCode | undefined): string {
 
 function problem(outcome: SyncOutcome): string {
   if (outcome.status === 'card-bad')
-    return `the card lost ${count(outcome.failed.length, 'song')} right after copying. Use another card.`;
+    return `the card lost ${tracks(outcome.failed.length, outcome.what)} right after copying. Use another card.`;
   if ('failed' in outcome && outcome.failed.length)
-    return `${count(outcome.failed.length, 'song')} couldn't be copied.`;
+    return `${tracks(outcome.failed.length, outcome.what)} couldn't be copied.`;
   switch (outcome.status) {
     case 'done':
       return 'all fine.';
@@ -60,15 +60,46 @@ export function lastLoadSummary(outcome: SyncOutcome | null): string {
     : 'Nothing has been loaded since Tune Loader started.';
 }
 
-/** Under the bar while loading: how many songs, and what is being fetched just now. */
+const PHASE: Record<SyncProgressView['phase'], string> = {
+  preparing: 'Getting ready…',
+  removing: 'Making room…',
+  downloading: 'Fetching music…',
+  copying: 'Putting music on your card…',
+  checking: 'Checking your card…',
+  finishing: 'Almost done…',
+};
+
+/** The big words and picture while loading. With both, they follow what is being loaded now. */
+export function loadingNow(p: SyncProgressView | null): {
+  title: string;
+  picture: string;
+  book: boolean;
+} {
+  const phase = p?.phase ?? 'preparing';
+  const book = p?.current?.book ?? p?.what === 'books';
+  const title =
+    book && phase === 'downloading'
+      ? 'Fetching your audiobook…'
+      : book && phase === 'copying'
+        ? 'Putting your audiobook on your card…'
+        : PHASE[phase];
+  return { title, picture: book ? '📚' : '🚀', book };
+}
+
+/** Under the bar while loading: how many songs or chapters, and what is being fetched just now. */
 export function progressLines(p: SyncProgressView): string[] {
   if (!p.filesTotal) return [];
-  const lines = [`${p.filesDone} of ${count(p.filesTotal, 'song')}`];
+  const lines = [`${p.filesDone} of ${tracks(p.filesTotal, p.what)}`];
   if (p.phase === 'downloading' && p.filesDone < p.filesTotal) {
     // Only worth saying where the wait is long.
     const bytes = p.fetchedBytes ?? 0;
     const soFar = bytes > 20e6 ? ` · ${size(bytes)} so far` : '';
-    lines.push(`Getting song ${p.filesDone + 1} ready${soFar}`);
+    // The count is of both, so "chapter 44" would not be the 44th chapter.
+    const next =
+      p.what === 'both'
+        ? 'the next one'
+        : `${p.what === 'books' ? 'chapter' : 'song'} ${p.filesDone + 1}`;
+    lines.push(`Getting ${next} ready${soFar}`);
   }
   return lines;
 }

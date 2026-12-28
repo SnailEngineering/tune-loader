@@ -561,6 +561,7 @@ export class SyncController {
                   filesDone: p.filesDone,
                   filesTotal: p.filesTotal,
                   current: p.current,
+                  what: p.what,
                   fraction: p.fraction,
                   fetchedBytes: p.fetchedBytes,
                 });
@@ -601,6 +602,7 @@ export class SyncController {
                   removed: takenOff + otherRemoved,
                   failed: [],
                   error: this.deps.toError(result.error),
+                  what: this.progress?.what,
                 }
               : {
                   status: result.status,
@@ -608,6 +610,7 @@ export class SyncController {
                   removed: takenOff + otherRemoved,
                   failed: result.failed.map(({ title, album, code }) => ({ title, album, code })),
                   notChecked: result.notChecked || undefined,
+                  what: this.progress?.what,
                 };
         if (result.status === 'server-lost')
           log('warn', `sync: server lost: ${result.error.code} ${result.error.message}`);

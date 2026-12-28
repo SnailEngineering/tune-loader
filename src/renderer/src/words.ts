@@ -1,8 +1,17 @@
+import type { LoadKind } from '@shared/ipc';
+
 /** Numbers in words a kid can read. */
 
 /** "1 song", "2 songs". */
 export function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+/** "2 songs", "2 chapters" or "2 songs and chapters", whichever a load was of. */
+export function tracks(n: number, what: LoadKind | undefined, adjective = ''): string {
+  if (what === 'both')
+    return `${n} ${adjective}${n === 1 ? 'song or chapter' : 'songs and chapters'}`;
+  return count(n, adjective + (what === 'books' ? 'chapter' : 'song'));
 }
 
 /** A number of bytes, in the units card makers print (1 GB = 1000 MB). */

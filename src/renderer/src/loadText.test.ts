@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 
 vi.stubGlobal('window', { api: {} });
-const { couldNotCopy, failedReason, lastLoadSummary, progressLines } = await import('./loadText');
+const { couldNotCopy, failedReason, lastLoadSummary, loadingNow, progressLines } =
+  await import('./loadText');
 
 const failed = (n: number) =>
   ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight']
@@ -67,5 +68,42 @@ describe('progressLines', () => {
       'Getting song 4 ready · 120 MB so far',
     );
     expect(at({ ...fetching, filesDone: 12 })).toEqual(['12 of 12 songs']);
+  });
+
+  it('counts chapters for books, and both when there are both', () => {
+    const fetching = { phase: 'downloading' } as const;
+    expect(at({ ...fetching, what: 'books' })).toEqual([
+      '3 of 12 chapters',
+      'Getting chapter 4 ready',
+    ]);
+    expect(at({ ...fetching, what: 'both' })).toEqual([
+      '3 of 12 songs and chapters',
+      'Getting the next one ready',
+    ]);
+  });
+});
+
+describe('loadingNow', () => {
+  const now = (over: Partial<SyncProgressView>) =>
+    loadingNow({ phase: 'downloading', filesDone: 0, filesTotal: 2, ...over });
+  const current = { title: 'T', album: 'A' };
+
+  it('is about music, or books', () => {
+    expect(loadingNow(null)).toEqual({ title: 'Getting ready…', picture: '🚀', book: false });
+    expect(now({ what: 'music' })).toMatchObject({ title: 'Fetching music…', picture: '🚀' });
+    expect(now({ what: 'books' })).toMatchObject({
+      title: 'Fetching your audiobook…',
+      picture: '📚',
+    });
+    expect(now({ what: 'books', phase: 'checking' })).toMatchObject({
+      title: 'Checking your card…',
+      picture: '📚',
+    });
+  });
+
+  it('follows what is loading now when there are both', () => {
+    expect(now({ what: 'both', current: { ...current, book: true } }).picture).toBe('📚');
+    expect(now({ what: 'both', current: { ...current, book: false } }).picture).toBe('🚀');
+    expect(now({ what: 'both' }).picture).toBe('🚀');
   });
 });

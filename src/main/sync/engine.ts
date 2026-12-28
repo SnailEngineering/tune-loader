@@ -13,7 +13,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { FailedSong } from '@shared/ipc';
+import type { FailedSong, LoadKind } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import { selectionKey, type CardManifest, type ManifestFile } from '@shared/schemas/manifest';
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
@@ -58,7 +58,10 @@ export interface SyncProgress {
   fetchedBytes?: number;
   bytesDone: number;
   bytesTotal: number;
-  current?: { title: string; album: string };
+  /** `book`: a chapter of an audiobook, not a song. */
+  current?: { title: string; album: string; book?: boolean };
+  /** What is being loaded, or taken off if nothing is. Unset until there is a plan. */
+  what?: LoadKind;
 }
 
 export type SyncResult =
@@ -503,6 +506,17 @@ async function takeOff(
   return deps.cards.save(mount, { ...left, selections: left.selections.filter((s) => !s.remove) });
 }
 
+const isBook = (x: { source: Track['source'] }) => x.source === 'audiobookshelf';
+
+/** What to call a track on screen. */
+const named = (t: Track) => ({ title: t.name, album: t.album, book: isBook(t) });
+
+function kindOf(files: { source: Track['source'] }[]): LoadKind | undefined {
+  if (!files.length) return undefined;
+  if (files.every(isBook)) return 'books';
+  return files.some(isBook) ? 'both' : 'music';
+}
+
 /** Whether every song on the card's list is there. */
 async function allThere(mount: string, files: ManifestFile[]): Promise<boolean> {
   for (const f of files) {
@@ -549,7 +563,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
   };
   const failed: FailedTrack[] = [];
   const unchecked = deps.unchecked ?? new Map<string, string>();
-  const names = new Map<string, { title: string; album: string }>();
+  const names = new Map<string, ReturnType<typeof named>>();
   let added = 0;
   let removed = 0;
 
@@ -669,6 +683,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       filesTotal: planned.deletes.length + planned.adds.length,
       filesDone: 0,
       bytesTotal: planned.bytesToAdd,
+      what: kindOf(planned.adds.length ? planned.adds.map((a) => a.track) : planned.deletes),
     });
     for (const f of planned.deletes) {
       signal?.throwIfAborted();
@@ -715,7 +730,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       let told = 0;
       emit({
         phase: 'downloading',
-        current: { title: album[0]!.track.name, album: album[0]!.track.album },
+        current: named(album[0]!.track),
         fetchedBytes: undefined,
       });
       const { staged, ...stagedAlbum } = await stageAlbum(
@@ -758,7 +773,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           }
           emit({
             phase: 'copying',
-            current: { title: track.name, album: track.album },
+            current: named(track),
             fetchedBytes: undefined,
           });
           const dest = cardPath(mount, s.add.path);
@@ -840,7 +855,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
                 : null,
           });
           unchecked.set(entry.path, written.hash);
-          names.set(entry.path, { title: track.name, album: track.album });
+          names.set(entry.path, named(track));
           added++;
           have.add(track.id);
           songDone({ bytesDone: progress.bytesDone + s.add.estimatedBytes });
@@ -879,7 +894,8 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
             have.delete(f.itemId);
             if (name) added--;
             failed.push({
-              ...(name ?? { title: f.path.split('/').at(-1)!, album: '' }),
+              title: name?.title ?? f.path.split('/').at(-1)!,
+              album: name?.album ?? '',
               reason: 'the card did not keep it',
               code: 'damaged',
             });

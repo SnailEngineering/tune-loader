@@ -13,9 +13,9 @@ export function loadLabel(c: CardContentsView): string | null {
 }
 
 /** What to say on the page of a pick that is only partly there. */
-export function finishHint(c: CardContentsView): string {
+export function finishHint(c: CardContentsView, book = false): string {
   const button = loadLabel(c) === '🚀 Finish loading' ? 'Finish loading' : 'Load my card';
-  return `Some songs aren't on your card yet. Press ${button}.`;
+  return `Some ${book ? 'chapters' : 'songs'} aren't on your card yet. Press ${button}.`;
 }
 
 /** The line under a pick's name on "My card". */

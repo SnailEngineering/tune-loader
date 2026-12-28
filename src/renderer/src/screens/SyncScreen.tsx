@@ -1,18 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import type { SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { kidMessage } from '../api';
-import { CardIcon, NoteIcon } from '../components/icons';
-import { couldNotCopy, progressLines } from '../loadText';
-import { count, size } from '../words';
-
-const PHASE: Record<SyncProgressView['phase'], string> = {
-  preparing: 'Getting ready…',
-  removing: 'Making room…',
-  downloading: 'Fetching music…',
-  copying: 'Putting music on your card…',
-  checking: 'Checking your card…',
-  finishing: 'Almost done…',
-};
+import { BookIcon, CardIcon, NoteIcon } from '../components/icons';
+import { couldNotCopy, loadingNow, progressLines } from '../loadText';
+import { size, tracks } from '../words';
 
 export function SyncProgress({
   progress,
@@ -22,14 +13,15 @@ export function SyncProgress({
   onCancel: () => void;
 }) {
   const pct = Math.round((progress?.fraction ?? 0) * 100);
+  const { title, picture, book } = loadingNow(progress);
   const [stopping, setStopping] = useState(false);
   return (
     <main className="panel panel--center syncscreen">
-      <div className="hero" aria-hidden>
-        🚀
+      <div key={picture} className="hero hero--pop" aria-hidden>
+        {picture}
       </div>
       {/* Only this is read out as it changes: not every song. */}
-      <h1 aria-live="polite">{PHASE[progress?.phase ?? 'preparing']}</h1>
+      <h1 aria-live="polite">{title}</h1>
       <div
         className="progress"
         role="progressbar"
@@ -47,7 +39,7 @@ export function SyncProgress({
         ))}
       {progress?.current && (
         <p>
-          <NoteIcon /> <strong>{progress.current.title}</strong>{' '}
+          {book ? <BookIcon /> : <NoteIcon />} <strong>{progress.current.title}</strong>{' '}
           <span className="muted">from {progress.current.album}</span>
         </p>
       )}
@@ -66,7 +58,7 @@ export function SyncProgress({
   );
 }
 
-const takenOff = (n: number) => `${count(n, 'song')} taken off.`;
+const takenOff = (n: number) => `${n} taken off.`;
 
 /** After these the card is fine and may well be wanted out. */
 const MAY_TAKE_OUT: SyncOutcome['status'][] = ['cancelled', 'card-full', 'card-bad', 'server-lost'];
@@ -81,13 +73,14 @@ export function SyncResult({
   /** Unset where there is no card to take out. */
   onTakeOut?: () => void;
 }) {
+  const books = 'what' in outcome && outcome.what === 'books';
   let icon: ReactNode = '🎉';
   let title = 'All done!';
   let lines: string[] = [];
   switch (outcome.status) {
     case 'done': {
       const parts = [];
-      if (outcome.added) parts.push(`${count(outcome.added, 'new song')} on your card`);
+      if (outcome.added) parts.push(`${tracks(outcome.added, outcome.what, 'new ')} on your card`);
       if (outcome.removed) parts.push(`${outcome.removed} taken off`);
       lines = parts.length ? parts : ['Your card already had everything.'];
       if (outcome.failed.length) {
@@ -99,9 +92,9 @@ export function SyncResult({
     }
     case 'card-bad':
       icon = '🩹';
-      title = "This card isn't keeping your music";
+      title = `This card isn't keeping your ${books ? 'books' : 'music'}`;
       lines = [
-        `Tune Loader checked, and ${count(outcome.failed.length, 'song')} didn't stay on the card.`,
+        `Tune Loader checked, and ${tracks(outcome.failed.length, outcome.what)} didn't stay on the card.`,
         'Ask a grown-up for a new card. This one is probably worn out.',
       ];
       break;
@@ -109,7 +102,7 @@ export function SyncResult({
       icon = '📦';
       title = 'Your card got full';
       lines = [
-        `${count(outcome.added, 'song')} fit${outcome.added === 1 ? 's' : ''}. Take something off to make room.`,
+        `${tracks(outcome.added, outcome.what)} fit${outcome.added === 1 ? 's' : ''}. Take something off to make room.`,
       ];
       break;
     case 'too-big':
@@ -125,7 +118,7 @@ export function SyncResult({
       title = 'Stopped';
       lines = [
         outcome.added
-          ? `${count(outcome.added, 'song')} made it onto your card.`
+          ? `${tracks(outcome.added, outcome.what)} made it onto your card.`
           : 'Nothing changed.',
       ];
       break;
@@ -134,8 +127,9 @@ export function SyncResult({
       icon = '📡';
       title = signIn
         ? 'Ask a grown-up to sign you in again'
-        : 'The music computer stopped answering';
-      if (outcome.added) lines.push(`${count(outcome.added, 'song')} made it onto your card.`);
+        : `The ${books ? 'audiobook' : 'music'} computer stopped answering`;
+      if (outcome.added)
+        lines.push(`${tracks(outcome.added, outcome.what)} made it onto your card.`);
       if (outcome.removed) lines.push(takenOff(outcome.removed));
       if (!signIn) lines.push(kidMessage(outcome.error), "Load again when it's back.");
       break;
@@ -178,7 +172,7 @@ export function SyncResult({
               ⏏ Take my card out
             </button>
             <button className="button button--ghost" onClick={onDone}>
-              Pick more music
+              Pick more {books ? 'books' : 'music'}
             </button>
           </>
         ) : (

@@ -31,4 +31,11 @@ describe('onward', () => {
     const next = onward(got, got, at(0, 3, 0));
     expect(next).toMatchObject({ filesDone: 2, filesTotal: 4, fraction: 0.6 });
   });
+
+  it('still counts both when only the chapters are left', () => {
+    const got: SyncProgressView = { ...at(1, 4, 0.5), what: 'music' };
+    const next: SyncProgressView = { ...at(0, 3, 0), what: 'books' };
+    expect(onward(got, got, next).what).toBe('both');
+    expect(onward(got, got, at(0, 0)).what).toBe('music');
+  });
 });

@@ -20,6 +20,12 @@ export const NoteIcon = () => (
   </Icon>
 );
 
+export const BookIcon = () => (
+  <Icon name="book">
+    <path d="M12 6.5C9.5 4.5 6 4 2.5 4.5v14c3.5-.5 7 0 9.5 2 2.5-2 6-2.5 9.5-2v-14C18 4 14.5 4.5 12 6.5zM12 6.5v14" />
+  </Icon>
+);
+
 export const PlusIcon = () => (
   <Icon name="plus">
     <path d="M12 4v16M4 12h16" strokeWidth="3.5" />

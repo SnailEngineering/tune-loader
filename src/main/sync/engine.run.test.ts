@@ -8,7 +8,7 @@ import { COVER, claimedCard, fakePick, fakeSource, fakeTrack } from '../../../te
 import { NetError } from '../net/errors';
 import type { ContentSource } from '../sources/contentSource';
 import { contentOf, pickState } from './picks';
-import { CardLostError, recover, runSync } from './engine';
+import { CardLostError, recover, runSync, type SyncProgress } from './engine';
 
 /** A card with no room left: creating this song fails. */
 const full = vi.hoisted(() => ({ at: '' }));
@@ -396,10 +396,19 @@ describe('a book', () => {
     const books = { ...fakeSource({ tale: parts }), kind: 'audiobookshelf', serverId: 'shelf' };
     const c = await card();
     const pick = { ...fakePick('MusicAlbum', 'tale'), source: books.kind, serverId: 'shelf' };
+    const seen: SyncProgress[] = [];
     const result = await runSync(
       c.picking(fakePick('MusicAlbum', 'alb'), pick as CardManifest['selections'][number]),
-      { ...c.deps, books: books as typeof c.deps.source },
+      {
+        ...c.deps,
+        books: books as typeof c.deps.source,
+        onProgress: (p) => seen.push({ ...p }),
+      },
     );
+    // The screen says "song" or "chapter" by these.
+    const copied = seen.filter((p) => p.phase === 'copying');
+    expect(new Set(copied.map((p) => p.what))).toEqual(new Set(['both']));
+    expect(new Set(copied.map((p) => p.current?.book))).toEqual(new Set([true, false]));
     expect(result).toMatchObject({ status: 'done', added: 5, failed: [] });
     if (result.status !== 'done') return;
     expect(result.manifest.files.some((f) => f.path.startsWith('Audiobooks/'))).toBe(true);
