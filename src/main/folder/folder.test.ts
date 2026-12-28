@@ -69,6 +69,25 @@ function library() {
   song(root, 'Grown/The Ñandús/Café (2001)/03. Olé.mp3');
 }
 
+describe('PlaylistStore', () => {
+  it('keeps a file it cannot read before starting a new one', async () => {
+    const path = join(base, 'playlists.json');
+    writeFileSync(path, 'precious');
+    const log = vi.fn();
+    const store = new PlaylistStore(path, log);
+    expect(await store.list()).toEqual([]);
+    expect(await store.list()).toEqual([]);
+    expect(log).toHaveBeenCalledTimes(1);
+    // An edit to one that can't be found leaves everything as it was.
+    await expect(store.remove('pl-1')).rejects.toThrow('No such playlist');
+    expect(readFileSync(path, 'utf8')).toBe('precious');
+    await store.create('Mine', ['a']);
+    expect((await store.list()).map((p) => p.name)).toEqual(['Mine']);
+    const kept = readdirSync(base).find((n) => n.startsWith('playlists.unreadable-'))!;
+    expect(readFileSync(join(base, kept), 'utf8')).toBe('precious');
+  });
+});
+
 describe('fromPath', () => {
   it.each([
     ['A/B (1999)/03 - Song.mp3', { artist: 'A', album: 'B', year: 1999, trackNumber: 3 }],

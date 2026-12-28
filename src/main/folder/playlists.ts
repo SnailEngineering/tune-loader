@@ -3,7 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';
 import { z } from 'zod';
 import { NetError } from '../net/errors';
-import { atomicWriteJson, readJsonWithFallback } from '../storage/atomicJson';
+import { atomicWriteJson, readJson } from '../storage/atomicJson';
 
 /** Playlists a kid makes on a folder source. They live in app data, never in the music folder. */
 
@@ -16,11 +16,22 @@ export type StoredPlaylist = z.infer<typeof File>['playlists'][number];
 export class PlaylistStore {
   private writing: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly path: string) {}
+  private warned = false;
 
+  constructor(
+    private readonly path: string,
+    private readonly log?: (level: 'warn', message: string) => void,
+  ) {}
+
+  /** An unreadable file counts as empty here. It is put by before anything is written over it. */
   async list(): Promise<StoredPlaylist[]> {
-    const read = await readJsonWithFallback(this.path, (raw) => File.parse(raw));
-    return read?.value.playlists ?? [];
+    const read = await readJson(this.path, (raw) => File.parse(raw));
+    if (read.state === 'ok') return read.value.playlists;
+    if (read.state === 'unreadable' && !this.warned) {
+      this.warned = true;
+      this.log?.('warn', `playlists could not be read: ${this.path}`);
+    }
+    return [];
   }
 
   async create(name: string, trackIds: string[]): Promise<string> {
@@ -51,7 +62,8 @@ export class PlaylistStore {
       const playlists = await this.list();
       fn(playlists);
       await mkdir(dirname(this.path), { recursive: true });
-      await atomicWriteJson(this.path, { schema: 1, playlists });
+      const keepUnreadable = (raw: unknown) => File.parse(raw);
+      await atomicWriteJson(this.path, { schema: 1, playlists }, { keepUnreadable });
     });
     this.writing = run.catch(() => undefined);
     return run;

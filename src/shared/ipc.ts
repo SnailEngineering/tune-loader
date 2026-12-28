@@ -137,6 +137,8 @@ export interface AppState {
   theme: Theme;
   options: Options;
   lastLoad: LastLoad | null;
+  /** The old settings couldn't be read, so everything has to be set up again. */
+  settingsLost?: boolean;
 }
 
 /** What a grown-up can set for this computer, besides the theme and the PIN. */

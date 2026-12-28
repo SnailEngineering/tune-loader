@@ -18,12 +18,15 @@ const why = (err: unknown, kind: Kind) =>
 /** Add a music source, or change where an existing one is (docs/SOURCES.md). */
 export function SourceSetup({
   first,
+  lost,
   source,
   onDone,
   onCancel,
 }: {
   /** Nothing is set up yet. */
   first: boolean;
+  /** There was something, but it couldn't be read. */
+  lost?: boolean;
   /** The source to change; absent to add one. */
   source?: SourceView;
   onDone: () => void;
@@ -39,6 +42,13 @@ export function SourceSetup({
   return (
     <main className="panel">
       <h1>{first ? 'Set up Tune Loader' : 'Add music or audiobooks'}</h1>
+      {first && lost && (
+        <p className="warning" role="alert">
+          Tune Loader couldn't read its old settings, so it has to be set up again. Your cards and
+          music are fine. To get the old settings back, see “If your settings are gone” in the
+          install guide first.
+        </p>
+      )}
       <p className="muted">For grown-ups: where is your music?</p>
       <div className="sources">
         {KINDS.map((k) => (

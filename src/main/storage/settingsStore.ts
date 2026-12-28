@@ -1,25 +1,34 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { defaultSettings, migrateSettings, Settings } from '@shared/schemas/settings';
-import { atomicWriteJson, readJsonWithFallback } from './atomicJson';
+import { atomicWriteJson, readJson, type ReadSource } from './atomicJson';
 
 /**
  * userData/settings.json (PLAN §3.3). Reads fall back to .bak/.tmp; an unreadable file yields
- * defaults (the first-run wizard then runs again) rather than a crash.
+ * defaults (the first-run wizard then runs again, and says why) rather than a crash. It is kept
+ * under another name once new settings are saved.
  */
 export class SettingsStore {
   private current: Settings = defaultSettings();
   private writing: Promise<void> = Promise.resolve();
+  private unreadable = false;
 
   constructor(private readonly path: string) {}
 
   async load(): Promise<{
     settings: Settings;
-    recoveredFrom: 'primary' | 'backup' | 'tmp' | 'defaults';
+    recoveredFrom: ReadSource | 'missing' | 'unreadable';
   }> {
-    const read = await readJsonWithFallback(this.path, migrateSettings);
-    this.current = read?.value ?? defaultSettings();
-    return { settings: this.get(), recoveredFrom: read?.from ?? 'defaults' };
+    const read = await readJson(this.path, migrateSettings);
+    const ok = read.state === 'ok';
+    this.current = ok ? read.value : defaultSettings();
+    this.unreadable = read.state === 'unreadable';
+    return { settings: this.get(), recoveredFrom: ok ? read.from : read.state };
+  }
+
+  /** There were settings, but they couldn't be read, and nothing has been saved since. */
+  get lost(): boolean {
+    return this.unreadable;
   }
 
   get(): Settings {
@@ -34,7 +43,8 @@ export class SettingsStore {
     this.current = next;
     const write = this.writing.then(async () => {
       await mkdir(dirname(this.path), { recursive: true });
-      await atomicWriteJson(this.path, next);
+      await atomicWriteJson(this.path, next, { keepUnreadable: migrateSettings });
+      this.unreadable = false;
     });
     this.writing = write.catch(() => undefined);
     await write;

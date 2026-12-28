@@ -279,6 +279,7 @@ export class AppServices {
         maxCardBytes: s.drives.maxEligibleBytes,
       },
       lastLoad: this.deps.sync?.lastLoad() ?? null,
+      settingsLost: this.deps.settings.lost || undefined,
     };
   }
 
@@ -1298,7 +1299,10 @@ export class AppServices {
         sourceId: config.id,
         index: this.folderIndex(config),
         folders: account.folders,
-        playlists: new PlaylistStore(join(this.deps.playlistRoot, config.id, file)),
+        playlists: new PlaylistStore(
+          join(this.deps.playlistRoot, config.id, file),
+          (level, message) => this.deps.log?.(level, message),
+        ),
         converter: this.deps.converter,
         encodeImage: this.deps.encodeImage,
         covers: this.deps.covers,

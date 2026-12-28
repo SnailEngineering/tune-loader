@@ -254,8 +254,10 @@ async function start(): Promise<void> {
   const userData = app.getPath('userData');
   const settings = new SettingsStore(join(userData, 'settings.json'));
   const loaded = await settings.load();
-  if (loaded.recoveredFrom !== 'primary') log.warn(`settings loaded from ${loaded.recoveredFrom}`);
-  if (loaded.recoveredFrom === 'defaults') await settings.update(() => undefined); // persist deviceId
+  if (loaded.recoveredFrom === 'missing')
+    await settings.update(() => undefined); // persist deviceId
+  // Unreadable settings are left as they are until a grown-up starts over: it may be the disk.
+  else if (loaded.recoveredFrom !== 'primary') log.warn(`settings: ${loaded.recoveredFrom}`);
 
   // Drives the page's prefers-color-scheme and the title bar.
   nativeTheme.themeSource = settings.get().ui.theme;

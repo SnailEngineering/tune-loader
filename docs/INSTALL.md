@@ -133,9 +133,25 @@ The PIN can't be looked up, only taken out. Kids, music sources, sign-ins and ca
 
 5. **Start Tune Loader.** Grown-ups opens without a PIN, and offers to set a new one.
 
-If it still asks for the old PIN, or kids or music are missing, there was a slip in the edit and Tune
-Loader went on without that file. Quit it, put your copy from step 3 back in the folder, and do step 4
-again.
+If it still asks for the old PIN, or Tune Loader says it couldn't read its old settings, there was a slip
+in the edit and it went on without that file. Quit it, put your copy from step 3 back in the folder, and
+do step 4 again.
+
+## If your settings are gone
+
+If Tune Loader says it **couldn't read its old settings**, `settings.json` and its backup are damaged, or
+the disk couldn't be read just then. Cards and music are fine.
+
+1. **Quit Tune Loader, restart the computer, and open it again.** Until you set something up, the old
+   file is left as it is.
+2. Still gone, and you have a backup of the computer? Quit Tune Loader and put `settings.json` from the
+   backup in the settings folder (step 2 above says where that is).
+3. Otherwise set it up again, with the **same music and the same names** for the kids. Tune Loader then
+   knows their cards again, and playlists they made here are back.
+
+What it couldn't read is kept beside it as `settings.unreadable-<date>.json`. A kid's playlists for a
+music folder are kept the same way, inside its `playlists` folder. Sign-ins never are: if those can't be
+read, sign the kids in again under Grown-ups.
 
 ## Where things are
 

@@ -132,6 +132,7 @@ export function App() {
       <GrownUpsGate onCancel={() => setScreen('auto')}>
         <SourceSetup
           first={!state.sources.length}
+          lost={state.settingsLost}
           source={editing ?? undefined}
           onDone={() => moveOn(state.profiles.length ? 'grown-ups' : 'auto')}
           onCancel={state.sources.length ? () => setScreen('grown-ups') : undefined}

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -18,7 +18,8 @@ describe('SettingsStore', () => {
   it('starts from defaults and persists updates', async () => {
     const path = join(dir, 'settings.json');
     const a = new SettingsStore(path);
-    expect((await a.load()).recoveredFrom).toBe('defaults');
+    expect((await a.load()).recoveredFrom).toBe('missing');
+    expect(a.lost).toBe(false);
     await a.update((s) => {
       s.profiles.push({ id: 'p1', name: 'Kid A', avatar: 'fox', color: '#FF7A00' });
     });
@@ -70,12 +71,32 @@ describe('SettingsStore', () => {
     // The comma went too: the app goes on with the copy it made itself, PIN and all.
     await writeFile(path, edited.replace('"pin": null,', '"pin": null'));
     expect(await read()).toMatchObject({ pin, profiles: [{ name: 'Kid A' }] });
+    // Saving something then keeps the edit under another name, and that copy as it is.
+    const backup = await readFile(`${path}.bak`, 'utf8');
+    const c = new SettingsStore(path);
+    await c.load();
+    await c.update((s) => {
+      s.ui.theme = 'light';
+    });
+    expect(await readFile(`${path}.bak`, 'utf8')).toBe(backup);
+    const kept = (await readdir(dir)).filter((n) => n.startsWith('settings.unreadable-'));
+    expect(kept).toHaveLength(1);
   });
 
-  it('falls back to defaults on garbage', async () => {
+  it('falls back to defaults on garbage, says so, and keeps the garbage', async () => {
     const path = join(dir, 'settings.json');
     await writeFile(path, 'not json');
-    expect((await new SettingsStore(path).load()).recoveredFrom).toBe('defaults');
+    const s = new SettingsStore(path);
+    expect((await s.load()).recoveredFrom).toBe('unreadable');
+    expect(s.lost).toBe(true);
+    // Nothing is touched until there is something to save.
+    expect(await readdir(dir)).toEqual(['settings.json']);
+    await s.update((d) => {
+      d.ui.theme = 'dark';
+    });
+    expect(s.lost).toBe(false);
+    const kept = (await readdir(dir)).find((n) => n.startsWith('settings.unreadable-'))!;
+    expect(await readFile(join(dir, kept), 'utf8')).toBe('not json');
   });
 
   it('serializes concurrent writes', async () => {
