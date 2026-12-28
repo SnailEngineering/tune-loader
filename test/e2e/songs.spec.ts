@@ -73,6 +73,54 @@ test('a kid puts one song on the card, from its album or a search, and takes it 
   }
 });
 
+test('an album goes on the card and off again right from the search results', async () => {
+  const { page, card, press, close } = await setUp();
+  try {
+    await press('Just look around');
+    await press(/Ava/);
+    await press(/Search/);
+    const box = page.getByRole('searchbox');
+    const put = page.getByRole('button', { name: 'Put Rockets on my card' });
+    const off = page.getByRole('button', { name: 'Take Rockets off my card' });
+    const tile = page.locator('.tile', { hasText: 'Rockets' });
+    await box.fill('rockets');
+    await expect(tile).toBeVisible();
+    // Only with a card to put it on.
+    await expect(put).toHaveCount(0);
+
+    mkdirSync(card);
+    await expect(page.getByRole('heading', { name: /Whose card is this/ })).toBeVisible();
+    await press(/Ava/);
+    await press(/Search/);
+    await box.fill('rockets');
+    // From the tile, Tab goes to its button, and the arrows still know where they are.
+    await tile.focus();
+    await page.keyboard.press('Tab');
+    await expect(put).toBeFocused();
+    const size = (await put.boundingBox())!;
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(64);
+    await page.keyboard.press('Home');
+    await expect(tile).toBeFocused();
+
+    await put.click();
+    await expect(off).toBeVisible();
+    // Still at the results, and ready to load.
+    await expect(box).toHaveValue('rockets');
+    await expect(page.getByRole('button', { name: /Load my card \(1\)/ })).toBeVisible();
+    await off.click();
+    await expect(put).toBeVisible();
+    await expect(page.getByRole('button', { name: /Load my card/ })).toHaveCount(0);
+
+    await put.click();
+    if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] });
+    await press(/Load my card/);
+    await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible();
+    expect(readdirSync(join(card, 'Music'), { recursive: true }).join()).toContain('.mp3');
+  } finally {
+    await close();
+  }
+});
+
 test('a grown-up changes the settings, and the app uses them', async () => {
   const { page, userData, press, close } = await setUp();
   const saved = () =>
