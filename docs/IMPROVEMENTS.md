@@ -113,6 +113,7 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N5  | Albums could be picked from their tile only in search | done   |
 | N6  | Looking around didn't say why nothing can be picked   | done   |
 | N16 | Free space was hidden in small windows                | done   |
+| N28 | "That won't fit" went away when another pick went on  | to do  |
 
 ### Loading
 
