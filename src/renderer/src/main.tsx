@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { Crashed } from './components/Crashed';
 import './styles.css';
 
 window.addEventListener(
@@ -16,6 +17,8 @@ const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <Crashed>
+      <App />
+    </Crashed>
   </StrictMode>,
 );

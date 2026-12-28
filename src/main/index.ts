@@ -25,6 +25,7 @@ import { ParentLock } from './app/parentLock';
 import { runSmokeTest } from './app/smokeTest';
 import { checkForUpdate, UpdateWatcher } from './app/updates';
 import { SyncController } from './app/syncController';
+import { windowRescue } from './app/windowRescue';
 import { CardStore } from './cards/cardStore';
 import { FfmpegConverter, ffmpegCandidates } from './convert/ffmpeg';
 import { FakeDeviceProvider } from './devices/adapters/fake';
@@ -177,6 +178,19 @@ async function askToStop(): Promise<boolean> {
   const win = currentWindow();
   const { response } = await (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
   return response === 1;
+}
+
+/** The window keeps crashing: true to open it once more, false to quit. */
+async function askToReopen(): Promise<boolean> {
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    message: 'Tune Loader keeps having trouble',
+    detail: 'Try once more, or quit and ask a grown-up to look at it.',
+    buttons: ['Try again', 'Quit'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  return response === 0;
 }
 
 /** Bring the window forward, making one if there is none (on a Mac it can be closed). */
@@ -461,6 +475,20 @@ async function start(): Promise<void> {
   });
   onNewWindow = (win) => {
     win.on('focus', () => news.seen());
+    // A page starts at the kids' screens, whatever was open in the one before it.
+    win.webContents.on('did-navigate', () => void services.lockParent());
+    const rescue = windowRescue({
+      reload: () => {
+        if (!win.isDestroyed()) win.webContents.reload();
+      },
+      ask: askToReopen,
+      quit: () => app.quit(),
+      log: (message) => log.error(message),
+    });
+    win.webContents.on('render-process-gone', (_e, details) => {
+      // Not from in here: the page is still being taken down.
+      if (!smokeTest) setImmediate(() => void rescue(details));
+    });
     // Tests quit without being asked, unless one is about the question.
     if (!hidden || testAnswer) {
       // Closing the window quits, except on a Mac, where the load goes on without it.
@@ -492,7 +520,7 @@ async function start(): Promise<void> {
   });
 }
 
-/** True once the page has loaded and React has put something in #root. */
+/** True once the page has loaded and React has put the app in #root, not a crash screen. */
 async function rendererDrew(win: BrowserWindow): Promise<boolean> {
   const wc = win.webContents;
   if (wc.isLoading()) {
@@ -504,7 +532,7 @@ async function rendererDrew(win: BrowserWindow): Promise<boolean> {
   }
   for (let i = 0; i < 50; i++) {
     const children = (await wc
-      .executeJavaScript('document.getElementById("root")?.childElementCount ?? 0')
+      .executeJavaScript('document.querySelectorAll("#root > :not([data-crashed])").length')
       .catch(() => 0)) as number;
     if (children > 0) return true;
     await new Promise((r) => setTimeout(r, 200));
