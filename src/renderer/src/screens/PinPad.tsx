@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ParentStatusView } from '@shared/ipc';
 import { Confirm } from '../components/Confirm';
@@ -39,7 +39,8 @@ export function PinPad({
       }
     } else setPin((p) => (p.length < 8 ? p + k : p));
   };
-  useEffect(() => {
+  // Listening as soon as the pad shows: a digit typed right away counts.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Another pad is over this one.
       if (pad.current?.closest('[inert]')) return;
@@ -209,7 +210,8 @@ function UnlockPad({
  */
 function Cover({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Before it is painted, or what is typed could still reach a field behind.
+  useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const behind = ([...document.body.children] as HTMLElement[]).filter(
       (el) => el !== ref.current && !el.inert,
