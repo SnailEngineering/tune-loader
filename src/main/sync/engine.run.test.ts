@@ -72,23 +72,52 @@ describe('a song that fails', () => {
 });
 
 describe('an audiobook that gains a chapter in the middle', () => {
+  const part = (n: number, name: string, stamp?: string) => ({
+    ...fakeTrack('alb', n),
+    name,
+    stamp,
+  });
+  const NOW = [part(1, 'Gate', '0-10'), part(2, 'Night', '10-20'), part(3, 'Home', '20-30')];
+  /** A card with the book as it was, and a source that has it as it is now. */
+  const changed = async (stamps: (string | undefined)[]) => {
+    const albums = { alb: [part(1, 'Gate', stamps[0]), part(2, 'Home', stamps[1])] };
+    const source = fakeSource(albums);
+    const c = await card(source);
+    const load = async (from: CardManifest) => {
+      const r = await runSync(from, c.deps);
+      if (r.status === 'too-big') throw new Error('too big');
+      return r;
+    };
+    const { manifest } = await load(c.pick);
+    albums.alb = NOW;
+    const titles = (m: CardManifest) =>
+      m.files
+        .toSorted((a, b) => a.path.localeCompare(b.path))
+        .map((f) => NodeID3.read(c.at(f.path)).title);
+    return { ...c, source, load, manifest, titles };
+  };
+
   it('has the right chapter in every file after the next load', async () => {
-    const part = (n: number, name: string, stamp: string) => ({
-      ...fakeTrack('alb', n),
-      name,
-      stamp,
-    });
-    const albums = { alb: [part(1, 'Gate', '0-10'), part(2, 'Home', '10-30')] };
-    const c = await card(fakeSource(albums));
-    const first = await runSync(c.pick, c.deps);
-    if (first.status === 'too-big') throw new Error('too big');
-    albums.alb = [part(1, 'Gate', '0-10'), part(2, 'Night', '10-20'), part(3, 'Home', '20-30')];
-    const second = await runSync(first.manifest, c.deps);
+    const c = await changed(['0-10', '10-30']);
+    const second = await c.load(c.manifest);
     expect(second).toMatchObject({ status: 'done', added: 2, removed: 0, failed: [] });
-    if (second.status === 'too-big') return;
-    const files = second.manifest.files.toSorted((a, b) => a.path.localeCompare(b.path));
-    expect(files.map((f) => NodeID3.read(c.at(f.path)).title)).toEqual(['Gate', 'Night', 'Home']);
-    expect(await runSync(second.manifest, c.deps)).toMatchObject({ added: 0, removed: 0 });
+    expect(c.titles(second.manifest)).toEqual(['Gate', 'Night', 'Home']);
+    expect(await c.load(second.manifest)).toMatchObject({ added: 0, removed: 0 });
+  });
+
+  it('has them on a card from an older version too, also after a chapter failed', async () => {
+    const c = await changed([undefined, undefined]);
+    const fetch = c.source.fetchAudio.bind(c.source);
+    c.source.fetchAudio = async (id, ...rest) => {
+      if (id === NOW[1]!.id) throw new NetError('not-found', 'Download 404');
+      return fetch(id, ...rest);
+    };
+    const second = await c.load(c.manifest);
+    expect(second).toMatchObject({ added: 2, failed: [{ title: 'Night' }] });
+    c.source.fetchAudio = fetch;
+    const third = await c.load(second.manifest);
+    expect(c.titles(third.manifest)).toEqual(['Gate', 'Night', 'Home']);
+    expect(await c.load(third.manifest)).toMatchObject({ added: 0, removed: 0 });
   });
 });
 

@@ -63,6 +63,23 @@ export interface PlanInput {
   held?: Map<string, Set<string>>;
 }
 
+/**
+ * Albums whose files without a stamp, from an older version, can't be trusted: parts have come or
+ * gone since, so the same ID may stand for another. Once some have a stamp, a load has begun to
+ * put that right, and the others are still to do.
+ */
+function movedAlbums(tracks: Track[], files: ManifestFile[]): Set<string> {
+  const known = new Map(files.map((f) => [f.itemId, f]));
+  const now = new Set(tracks.map((t) => t.id));
+  const moved = new Set<string>();
+  for (const t of tracks) {
+    const f = known.get(t.id);
+    if (t.stamp && (!f || f.origin.etag)) moved.add(t.albumId);
+  }
+  for (const f of files) if (f.albumId && !now.has(f.itemId)) moved.add(f.albumId);
+  return moved;
+}
+
 export function plan(input: PlanInput): SyncPlan {
   const { preset: p } = input;
 
@@ -84,9 +101,11 @@ export function plan(input: PlanInput): SyncPlan {
   const kept = new Set<string>();
   /** Room taken by our files that something else is written over. */
   let overwritten = 0;
-  /** Replaced under another name: its folder is still its album's. */
-  const renamed: ManifestFile[] = [];
 
+  const moved = movedAlbums(
+    [...wanted.values()].map((w) => w.track),
+    input.manifestFiles,
+  );
   const pinned = input.pinned ?? new Set<string>();
   for (const f of input.manifestFiles) {
     const onCard = input.card.get(f.path);
@@ -103,14 +122,7 @@ export function plan(input: PlanInput): SyncPlan {
       continue;
     }
     const stamp = w.track.stamp;
-    const other = !!stamp && !!f.origin.etag && f.origin.etag !== stamp;
-    // A player goes by the name: MP3 can't be written into a file called .m4a.
-    const { ext } = decideOutput(w.track, p, input.bitrate, input.maxTranscode);
-    if (other && onCard === f.size && !f.path.toLowerCase().endsWith(`.${ext}`)) {
-      deletes.push(f);
-      renamed.push(f);
-      continue;
-    }
+    const other = !!stamp && (f.origin.etag ? f.origin.etag !== stamp : moved.has(w.track.albumId));
     if (other && onCard === f.size) overwritten += f.size;
     if (onCard === f.size && !other && !kept.has(f.itemId)) {
       keeps.push({ ...f, ownedBy: [...new Set([...w.ownedBy, ...pins])] });
@@ -125,13 +137,10 @@ export function plan(input: PlanInput): SyncPlan {
   // Paths: kept and re-added files keep their path; new tracks get fresh ones, album by album.
   const state = pathState(
     input.musicRoot,
-    input.manifestFiles.filter(
-      (f) => kept.has(f.itemId) || readd.has(f.itemId) || renamed.includes(f),
-    ),
+    input.manifestFiles.filter((f) => kept.has(f.itemId) || readd.has(f.itemId)),
     [...input.card.keys()],
     input.booksRoot,
   );
-  for (const f of renamed) state.existing.delete(f.itemId);
   const albums = new Map<string, Track[]>();
   for (const { track } of wanted.values()) {
     if (kept.has(track.id)) continue;

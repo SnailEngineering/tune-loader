@@ -146,20 +146,6 @@ describe('plan (PLAN §5.4)', () => {
       expect(go(now(t), on(f))).toMatchObject({ adds: [], bytesFreed: 0 });
   });
 
-  it('gives it a new name, in the same folder, if it is now another kind of file', () => {
-    const old = A1.replace(/mp3$/, 'm4a');
-    const p = plan(
-      base({
-        desired: [{ key: 'sel:A', tracks: [{ ...track('a1'), stamp: '6-14' }] }],
-        manifestFiles: [{ ...file('a1', old, 100), origin: { container: 'm4b', etag: '6-10' } }],
-        card: new Map([[old, 100]]),
-      }),
-    );
-    expect(p.deletes.map((f) => f.path)).toEqual([old]);
-    expect(p.adds).toMatchObject([{ path: A1, readd: false }]);
-    expect(p.bytesFreed).toBe(100);
-  });
-
   it('deletes unwanted files only when the size still matches; otherwise forgets them', () => {
     const p = plan(
       base({
