@@ -158,7 +158,16 @@ function Cover({ children }: { children: ReactNode }) {
 }
 
 /** Set, change or remove the PIN from the grown-ups screen. */
-export function PinSettings({ pinSet, onChanged }: { pinSet: boolean; onChanged: () => void }) {
+export function PinSettings({
+  pinSet,
+  quiet = false,
+  onChanged,
+}: {
+  pinSet: boolean;
+  /** One line that offers a PIN, where the page is about other things. */
+  quiet?: boolean;
+  onChanged: () => void;
+}) {
   const [step, setStep] = useState<'idle' | 'first' | 'again'>('idle');
   const [first, setFirst] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +202,15 @@ export function PinSettings({ pinSet, onChanged }: { pinSet: boolean; onChanged:
           }}
         />
       </Cover>
+    );
+  if (quiet)
+    return (
+      <p className="muted pinhint">
+        No PIN yet: anyone can open this screen.{' '}
+        <button className="link" onClick={() => setStep('first')}>
+          Set a PIN
+        </button>
+      </p>
     );
   return (
     <div className="row">

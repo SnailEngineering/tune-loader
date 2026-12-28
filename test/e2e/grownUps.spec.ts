@@ -53,6 +53,7 @@ test('removing a kid, a music folder or the PIN asks first', async () => {
     await page.getByRole('button', { name: 'Yes, remove' }).click();
     await expect(page.getByRole('button', { name: '🔒 Set a PIN' })).toBeVisible();
     await page.getByRole('button', { name: '← Back' }).click();
+    await expect(page.getByText('No PIN yet: anyone can open this screen.')).toBeVisible();
 
     await ava.getByRole('button', { name: 'Remove' }).click();
     await ava.getByRole('button', { name: 'Yes, remove' }).click();

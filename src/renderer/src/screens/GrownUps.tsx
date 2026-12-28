@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppState, CardView, SourceView, UpdateView } from '@shared/ipc';
+import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { Confirm } from '../components/Confirm';
 import { CardTools } from './CardTools';
@@ -7,6 +7,7 @@ import { EditKid } from './EditKid';
 import { Help } from './Help';
 import { KidBooks } from './KidBooks';
 import { KidSignIn } from './KidSignIn';
+import { PinSettings } from './PinPad';
 import { SettingsPage } from './SettingsPage';
 
 export function GrownUps({
@@ -30,6 +31,10 @@ export function GrownUps({
   const [kidError, setKidError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  const [parent, setParent] = useState<ParentStatusView | null>(null);
+  const refreshParent = () => void api.parentStatus().then(setParent);
+  // Again on the way back from Settings, where the PIN can change too.
+  useEffect(refreshParent, [settings]);
   const describe = (p: AppState['profiles'][number]) => {
     const source = state.sources.find((s) => s.id === p.sourceId);
     if (!source) return 'not signed in';
@@ -78,6 +83,7 @@ export function GrownUps({
           Done
         </button>
       </div>
+      {parent && !parent.pinSet && <PinSettings pinSet={false} quiet onChanged={refreshParent} />}
       <section className="section">
         <h2>Kids</h2>
         <ul className="plainlist">
