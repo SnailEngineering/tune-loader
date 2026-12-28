@@ -541,6 +541,31 @@ it('counts what was loaded before the card came out when it is stopped after', a
   expect(await second).toMatchObject({ status: 'cancelled', added: 1 });
 });
 
+it('counts songs even when the error does not say that the card went', async () => {
+  let ended: (o: SyncOutcome) => void = () => undefined;
+  const { sync, card, tap, cards } = await setUp({ cardGone: async () => true });
+  sync.onFinished((o) => ended(o));
+  await tap('a');
+  const save = cards.save.bind(cards);
+  let left = 1;
+  vi.spyOn(cards, 'save').mockImplementation(async (at, m) => {
+    // As the second song is written: what Windows may say of a drive that was pulled out.
+    if (m.files.length === 1 && m.inProgress?.created && left-- > 0)
+      throw Object.assign(new Error('UNKNOWN'), { code: 'UNKNOWN' });
+    return save(at, m);
+  });
+  const source = fakeSource({ a: [1, 2, 3].map((n) => fakeTrack('a', n)) });
+  const load = () => {
+    const outcome = new Promise<SyncOutcome>((resolve) => (ended = resolve));
+    sync.start(card, source);
+    return outcome;
+  };
+  expect(await load()).toEqual({ status: 'card-lost' });
+  const second = load();
+  sync.cancel();
+  expect(await second).toMatchObject({ status: 'cancelled', added: 1 });
+});
+
 describe('a load that ends with no window open', () => {
   async function ended(windowOpen: boolean) {
     const { sync, card, tap } = await setUp({ windowOpen: () => windowOpen });

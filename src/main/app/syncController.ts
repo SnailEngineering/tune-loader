@@ -600,6 +600,7 @@ export class SyncController {
         let result: SyncResult;
         for (;;) {
           const before = takenOff;
+          let addedNow = 0;
           // What was shown when this go began: it counts on from there.
           const from = this.progress!;
           try {
@@ -621,6 +622,7 @@ export class SyncController {
               forget: this.deps.forget && (() => this.deps.forget!(card.volumeId)),
               unchecked,
               onRemoved: (n) => (takenOff = before + n),
+              onAdded: (n) => (addedNow = n),
               copyDelayMs: this.deps.copyDelayMs,
               onProgress: (p) => {
                 this.progress = onward(from, this.progress!, {
@@ -641,11 +643,11 @@ export class SyncController {
             if (!trouble) throw err;
             const { lost } = trouble;
             gone = trouble.gone;
-            added += lost.added;
-            if (lost.added) this.emptyResumes = 0;
+            added += addedNow;
+            if (addedNow) this.emptyResumes = 0;
             // Still there: it may only have been nudged. Carry on, and once more for as long as
             // that gets songs across.
-            const again = !retries || lost.added > 0;
+            const again = !retries || addedNow > 0;
             if (gone || abort.signal.aborted || !again || retries === STAYED_RETRIES) throw lost;
             retries++;
             log('warn', `${lost.message}; the card is still there, carrying on`);

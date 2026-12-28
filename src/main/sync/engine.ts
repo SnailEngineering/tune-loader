@@ -110,6 +110,8 @@ export interface SyncDeps {
   log?: (level: 'info' | 'warn', message: string) => void;
   /** Songs taken off so far, for a load that ends in an error. */
   onRemoved?: (removed: number) => void;
+  /** Songs put on the card so far, for a card that goes in a way that doesn't say so. */
+  onAdded?: (added: number) => void;
   /** Covers for albums the source has none for. */
   findCover?: FindCover;
   /** Dev/test only: pause inside each card write, after the file is created. */
@@ -120,11 +122,7 @@ export interface SyncDeps {
 
 /** The card went away or failed under us (PLAN §5.6): pause and wait for it to come back. */
 export class CardLostError extends Error {
-  constructor(
-    cause: unknown,
-    /** Songs copied before it went. */
-    readonly added = 0,
-  ) {
+  constructor(cause: unknown) {
     super(`card lost: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
     this.name = 'CardLostError';
   }
@@ -134,13 +132,12 @@ const CARD_LOST_CODES = new Set(['EIO', 'EROFS', 'ENODEV', 'EBUSY', 'ENXIO']);
 const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code;
 
 /** `err` as a CardLostError if it says that the card has gone or is failing. */
-export function cardError(err: unknown, mount: string, added = 0): unknown {
-  if (err instanceof CardSwappedError) return new CardLostError(err, added);
-  if (err instanceof CardListError && err.state === 'unreadable')
-    return new CardLostError(err, added);
+export function cardError(err: unknown, mount: string): unknown {
+  if (err instanceof CardSwappedError) return new CardLostError(err);
+  if (err instanceof CardListError && err.state === 'unreadable') return new CardLostError(err);
   const code = codeOf(err);
   if ((code && CARD_LOST_CODES.has(code)) || (code === 'ENOENT' && !existsSync(mount)))
-    return new CardLostError(err, added);
+    return new CardLostError(err);
   return err;
 }
 
@@ -860,6 +857,7 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           unchecked.set(entry.path, written.hash);
           names.set(entry.path, named(track));
           added++;
+          deps.onAdded?.(added);
           have.add(track.id);
           songDone({ bytesDone: progress.bytesDone + s.add.estimatedBytes });
         }
@@ -895,7 +893,10 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
           else {
             lostFiles.add(f.path);
             have.delete(f.itemId);
-            if (name) added--;
+            if (name) {
+              added--;
+              deps.onAdded?.(added);
+            }
             failed.push({
               title: name?.title ?? f.path.split('/').at(-1)!,
               album: name?.album ?? '',
@@ -976,6 +977,6 @@ export async function runSync(start: CardManifest, deps: SyncDeps): Promise<Sync
       const m = read ? await recover(read.manifest, deps).catch(() => read.manifest) : start;
       return { status: 'cancelled', added, removed, failed, manifest: m };
     }
-    throw cardError(err, mount, added);
+    throw cardError(err, mount);
   }
 }
