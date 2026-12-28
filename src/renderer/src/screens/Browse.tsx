@@ -433,6 +433,7 @@ function ViewBody({
         case 'playlists':
           return (
             <PlaylistsTab
+              library={library}
               onCreated={(playlistId, name, waiting) => {
                 onLibraryChanged();
                 // A kid who has moved on stays where they went.
@@ -467,9 +468,11 @@ function ViewBody({
 }
 
 function PlaylistsTab({
+  library,
   children,
   onCreated,
 }: {
+  library: LibraryView;
   children: ReactNode;
   onCreated: (playlistId: string, name: string, waiting: boolean) => void;
 }) {
@@ -477,7 +480,7 @@ function PlaylistsTab({
   return (
     <>
       {making ? (
-        <NewPlaylist onCreated={onCreated} onCancel={() => setMaking(false)} />
+        <NewPlaylist library={library} onCreated={onCreated} onCancel={() => setMaking(false)} />
       ) : (
         <button className="button button--go newbutton" onClick={() => setMaking(true)}>
           <PlusIcon /> New playlist

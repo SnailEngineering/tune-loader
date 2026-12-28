@@ -15,7 +15,7 @@ import { count, duration } from '../words';
  * the kid's account on the server (or app data for a folder); "Load my card" then copies the playlist like an album.
  */
 
-export const NAME_IDEAS = [
+const NAME_IDEAS = [
   '🚗 Road Trip',
   '🌙 Bedtime',
   '💃 Dance Party',
@@ -42,10 +42,12 @@ function useEdit() {
  */
 export function NewPlaylist({
   trackIds = [],
+  library,
   onCreated,
   onCancel,
 }: {
   trackIds?: string[];
+  library: LibraryView;
   onCreated: (playlistId: string, name: string, waiting: boolean) => void;
   onCancel: () => void;
 }) {
@@ -60,6 +62,9 @@ export function NewPlaylist({
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A second playlist of the same name would only confuse.
+  const used = new Set(library.playlists.map((p) => p.name));
+  const ideas = NAME_IDEAS.filter((idea) => !used.has(idea));
   const create = async (n: string) => {
     const trimmed = n.trim();
     if (!trimmed) return;
@@ -75,13 +80,15 @@ export function NewPlaylist({
   return (
     <div className="newplaylist" role="dialog" aria-label="New playlist">
       <h3>Name your playlist</h3>
-      <div className="chips">
-        {NAME_IDEAS.map((idea) => (
-          <button key={idea} className="chip" disabled={busy} onClick={() => void create(idea)}>
-            {idea}
-          </button>
-        ))}
-      </div>
+      {ideas.length > 0 && (
+        <div className="chips">
+          {ideas.map((idea) => (
+            <button key={idea} className="chip" disabled={busy} onClick={() => void create(idea)}>
+              {idea}
+            </button>
+          ))}
+        </div>
+      )}
       <form
         className="newplaylist__form"
         onSubmit={(e) => {
@@ -93,7 +100,7 @@ export function NewPlaylist({
           className="search"
           value={name}
           maxLength={100}
-          placeholder="Or type a name…"
+          placeholder={ideas.length ? 'Or type a name…' : 'Type a name…'}
           aria-label="Playlist name"
           onChange={(e) => setName(e.target.value)}
         />
@@ -198,6 +205,7 @@ export function AddToPlaylist({
           ) : (
             <NewPlaylist
               trackIds={trackIds}
+              library={library}
               onCancel={() => setOpen('closed')}
               onCreated={(_, name) => {
                 setNote(`Made ${name} 🎉`);

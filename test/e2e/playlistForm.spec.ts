@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { song } from '../unit-helpers';
 import { launch } from './helpers';
 
-test('a kid who leaves while a playlist is being made stays where they went', async () => {
+test('a name idea is offered once, and a kid who leaves the form stays where they went', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
   song(join(userData, 'music'), 'Band/Sunshine/01 - One.mp3');
   const { app, page, close } = await launch({ userData });
@@ -20,6 +20,17 @@ test('a kid who leaves while a playlist is being made stays where they went', as
     await press('Just look around');
     await press(/Ava/);
     await page.locator('.tab', { hasText: 'Playlists' }).click();
+    const idea = (name: string) => page.locator('.chip', { hasText: name });
+    await press('New playlist');
+    await idea('Bedtime').click();
+    await expect(heading(/Bedtime/)).toBeVisible();
+    await page.locator('.tab', { hasText: 'Playlists' }).click();
+    await expect(page.locator('.tile', { hasText: 'Bedtime' })).toBeVisible();
+    await press('New playlist');
+    await expect(idea('Road Trip')).toBeVisible();
+    await expect(idea('Bedtime')).toHaveCount(0);
+    await press('Cancel');
+
     // Hold the making of it until the kid has moved on.
     await app.evaluate(({ ipcMain }) => {
       type Handler = (...args: unknown[]) => unknown;
