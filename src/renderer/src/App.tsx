@@ -20,7 +20,7 @@ import { SourceSetup } from './screens/SourceSetup';
 import { TakeOutCards } from './screens/TakeOutCards';
 import { useCards } from './useCards';
 
-type Screen = 'auto' | 'grown-ups' | 'source' | 'add-kid' | 'look-around' | 'not-now';
+type Screen = 'auto' | 'grown-ups' | 'source' | 'add-kid' | 'first-kid' | 'look-around' | 'not-now';
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null);
@@ -106,7 +106,7 @@ export function App() {
 
   // Lock on the way to any kid's screen, whichever way that was, and when the window opens again.
   const grownUps =
-    ['source', 'add-kid', 'grown-ups'].includes(screen) ||
+    ['source', 'add-kid', 'first-kid', 'grown-ups'].includes(screen) ||
     !state?.sources.length ||
     !state.profiles.length;
   const kidsTurn = !!state && !grownUps;
@@ -130,15 +130,17 @@ export function App() {
       </GrownUpsGate>
     );
   }
-  if (screen === 'add-kid' || state.profiles.length === 0) {
+  // Stay on the first kid's page until it is done with: the kid is there before it has had its say.
+  if (!state.profiles.length && screen !== 'first-kid') setScreen('first-kid');
+  if (screen === 'add-kid' || screen === 'first-kid' || !state.profiles.length) {
     return (
       <GrownUpsGate onCancel={() => setScreen('auto')}>
         <AddKid
           sources={state.sources}
           kids={state.profiles}
-          // Back where they came from; after the very first kid, on to the cards.
-          onDone={() => reload(state.profiles.length ? 'grown-ups' : 'auto')}
-          onCancel={state.profiles.length ? () => setScreen('grown-ups') : undefined}
+          // Back where they came from; after the first kid, on to the cards.
+          onDone={() => reload(screen === 'add-kid' ? 'grown-ups' : 'auto')}
+          onCancel={screen === 'add-kid' ? () => setScreen('grown-ups') : undefined}
         />
       </GrownUpsGate>
     );
