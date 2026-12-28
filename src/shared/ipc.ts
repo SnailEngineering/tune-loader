@@ -346,6 +346,15 @@ export interface TuneLoaderApi {
   search(term: string): Promise<Result<SearchResults>>;
 }
 
+/** What taking a pick off frees, by itself, on top of what is coming off already. */
+export interface PickSize {
+  bytes: number;
+  /** about: partly an estimate. up-to: less if something that is waiting has the same songs. */
+  is: 'exact' | 'about' | 'up-to';
+  /** How many of its songs stay when it goes, as another pick has them too. */
+  shared: 'none' | 'some' | 'all';
+}
+
 /** One thing the kid picked for their card. */
 export interface CardSelectionView {
   key: string;
@@ -365,6 +374,8 @@ export interface CardSelectionView {
   songs?: number;
   /** It comes from music this kid doesn't use any more: no load can change it. */
   unused?: boolean;
+  /** Missing if it isn't known. */
+  size?: PickSize;
   /** Songs the last load couldn't copy. */
   failedSongs?: number;
   /** The kid's account can't see it any more; its songs stay until a grown-up decides. */

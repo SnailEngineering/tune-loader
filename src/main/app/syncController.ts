@@ -24,6 +24,7 @@ import type { ContentSource } from '../sources/contentSource';
 import { neededBytes, overBy, pendingBytes, roomLeft, selectionBytes } from '../sync/budget';
 import { cardError, CardLostError, runSync, type SyncResult } from '../sync/engine';
 import { checkedPick, contentOf, pickState } from '../sync/picks';
+import { pickSizes } from '../sync/pickSizes';
 import { pickTracks } from '../sync/pickTracks';
 import { preset } from '../sync/presets';
 import type { FindCover } from '../sync/stage';
@@ -235,6 +236,7 @@ export class SyncController {
     for (const f of manifest.files)
       for (const k of f.ownedBy) counts.set(k, (counts.get(k) ?? 0) + 1);
     const albumOf = new Map(manifest.files.map((f) => [f.itemId, f.albumId]));
+    const sizes = pickSizes(manifest, this.inUse);
     const selections: CardSelectionView[] = manifest.selections.map((s) => {
       const key = selectionKey(s);
       const filesOnCard = counts.get(key) ?? 0;
@@ -252,6 +254,7 @@ export class SyncController {
         pending: unused && state !== 'remove' ? null : state,
         unused,
         songs: s.content?.songs,
+        size: sizes.get(key),
         failedSongs: s.failedSongs,
         unavailable,
       };

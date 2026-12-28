@@ -23,9 +23,17 @@ import { usePlaces } from '../place';
 import { useAsked, type Asked } from '../useAsked';
 import { useLibrary } from '../useLibrary';
 import { kidStyle } from '../colors';
-import { finishHint, loadLabel, pickLine, takeOutQuestion } from '../pickText';
+import {
+  biggestFirst,
+  finishHint,
+  loadLabel,
+  pickLine,
+  pickSize,
+  sharedLine,
+  takeOutQuestion,
+} from '../pickText';
 import { AVATARS, api, kidMessage } from '../api';
-import { about, count, duration, fullness, room } from '../words';
+import { about, count, duration, fullness, room, size } from '../words';
 import { meter } from '../space';
 import { Cover } from '../components/Cover';
 import { TryAgain } from '../components/TryAgain';
@@ -1031,6 +1039,8 @@ function SongTools({
 
 function MyCard({ library }: { library: LibraryView }) {
   const card = useCard();
+  // The order when it was asked for: sizes change as things come off, and rows mustn't jump.
+  const [order, setOrder] = useState<string[] | null>(null);
   if (card?.unreadable)
     return (
       <div className="mycard" role="alert">
@@ -1048,6 +1058,12 @@ function MyCard({ library }: { library: LibraryView }) {
   ]);
   const { full, staying, coming } = meter(contents);
   const pct = Math.round(full);
+  const at = (s: CardSelectionView) => {
+    const i = order!.indexOf(s.key);
+    return i < 0 ? order!.length : i;
+  };
+  const picks = order ? contents.selections.toSorted((a, b) => at(a) - at(b)) : contents.selections;
+  const sharing = picks.some((s) => sharedLine(s) || s.size?.is === 'up-to');
   const toggle = (s: CardSelectionView, on: boolean) =>
     void card.toggle({
       type: s.type,
@@ -1074,18 +1090,34 @@ function MyCard({ library }: { library: LibraryView }) {
         {contents.pendingAddBytes > 0 && ` · ${about(contents.pendingAddBytes)} coming`} ·{' '}
         {room(contents.roomBytes)}
       </p>
-      {loadLabel(contents) && (
-        <button className="button button--go" onClick={() => void card.startSync()}>
-          {loadLabel(contents)}
-        </button>
+      <div className="row">
+        {loadLabel(contents) && (
+          <button className="button button--go" onClick={() => void card.startSync()}>
+            {loadLabel(contents)}
+          </button>
+        )}
+        {picks.length > 1 && (
+          <button
+            className="button button--ghost button--small"
+            aria-pressed={!!order}
+            onClick={() => setOrder(order ? null : biggestFirst(picks))}
+          >
+            {order ? '✓ ' : ''}Biggest first
+          </button>
+        )}
+      </div>
+      {sharing && (
+        <p className="muted">
+          Songs that are in another pick too stay on your card when you take one off.
+        </p>
       )}
-      {contents.selections.length === 0 ? (
+      {picks.length === 0 ? (
         <p className="muted">
           Nothing picked yet. Find an album or a song and press <PlusIcon /> to put it on your card!
         </p>
       ) : (
         <ul className="plainlist">
-          {contents.selections.map((s) => (
+          {picks.map((s) => (
             <li key={s.key} className="mycard__item">
               <Cover
                 id={s.albumId ?? s.id}
@@ -1097,10 +1129,11 @@ function MyCard({ library }: { library: LibraryView }) {
                 {s.type === 'Playlist' ? '📜 ' : ''}
                 {s.name}
                 <span className="muted">
-                  {` · ${pickLine(s)}`}
+                  {` · ${[pickLine(s), sharedLine(s)].filter(Boolean).join(' · ')}`}
                   {s.unavailable ? ' · not on the music computer any more' : ''}
                 </span>
               </span>
+              <span className="mycard__size">{pickSize(s)}</span>
               <button
                 className="button button--ghost button--small"
                 aria-disabled={card.checking(s.id) || undefined}
@@ -1122,12 +1155,14 @@ function OtherStuff() {
   const card = useCard();
   const [items, setItems] = useState<OtherStuffView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // All there is to do with these is make room, so the biggest is on top.
+  const show = (found: OtherStuffView[]) => setItems(found.toSorted((a, b) => b.bytes - a.bytes));
   // Scans when the tab opens; the sync screen replaces this view, so it rescans after a load.
   useEffect(() => {
     let live = true;
     void api.otherStuff().then((r) => {
       if (!live) return;
-      if (r.ok) setItems(r.value);
+      if (r.ok) show(r.value);
       else setError(kidMessage(r.error));
     });
     return () => {
@@ -1139,7 +1174,7 @@ function OtherStuff() {
   const toggle = async (item: OtherStuffView) => {
     const r = await api.setOtherRemoval(item.id, !item.removing);
     if (r.ok) {
-      setItems(r.value);
+      show(r.value);
       await card?.refresh();
     } else setError(kidMessage(r.error));
   };
@@ -1164,6 +1199,7 @@ function OtherStuff() {
                 {i.removing ? ' · Coming off' : ''}
               </span>
             </span>
+            <span className="mycard__size">{size(i.bytes)}</span>
             <button className="button button--ghost button--small" onClick={() => void toggle(i)}>
               {i.removing ? 'Keep it' : 'Take off'}
             </button>

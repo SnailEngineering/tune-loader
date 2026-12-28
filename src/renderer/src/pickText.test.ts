@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { CardContentsView, CardSelectionView } from '@shared/ipc';
-import { finishHint, loadLabel, pickLine, takeOutQuestion, wontFit } from './pickText';
+import type { CardContentsView, CardSelectionView, PickSize } from '@shared/ipc';
+import {
+  biggestFirst,
+  finishHint,
+  loadLabel,
+  pickLine,
+  pickSize,
+  sharedLine,
+  takeOutQuestion,
+  wontFit,
+} from './pickText';
 
 const pick = (over: Partial<CardSelectionView>): CardSelectionView => ({
   key: 'jellyfin:s:MusicAlbum:a',
@@ -35,6 +44,31 @@ describe('pickLine', () => {
     [{ pending: 'finish', filesOnCard: 5, songs: 4 }, '4 songs · Not finished'],
   ] as const)('%o', (over, line) => {
     expect(pickLine(pick(over))).toBe(line);
+  });
+});
+
+describe('pickSize and sharedLine', () => {
+  const sized = (bytes: number, is: PickSize['is'], shared: PickSize['shared']) =>
+    pick({ size: { bytes, is, shared } });
+  it.each([
+    [pick({}), null, null],
+    [sized(84e6, 'exact', 'none'), '84 MB', null],
+    [sized(1.2e9, 'about', 'none'), 'about 1.2 GB', null],
+    [sized(84e6, 'up-to', 'some'), 'up to 84 MB', 'some in other picks too'],
+    [sized(5e5, 'up-to', 'none'), 'less than 1 MB', null],
+    [sized(0, 'exact', 'all'), null, 'all in other picks too'],
+    [{ ...sized(0, 'exact', 'all'), type: 'Audio' as const }, null, 'in another pick too'],
+  ])('%o', (s, bytes, shared) => {
+    expect(pickSize(s)).toBe(bytes);
+    expect(sharedLine(s)).toBe(shared);
+  });
+
+  it('sorts the biggest first, and the unknown last', () => {
+    const [a, b, c] = [undefined, 5e6, 9e6].map((bytes, i) => ({
+      ...(bytes ? sized(bytes, 'exact', 'none') : pick({})),
+      key: String(i),
+    }));
+    expect(biggestFirst([a!, b!, c!])).toEqual(['2', '1', '0']);
   });
 });
 

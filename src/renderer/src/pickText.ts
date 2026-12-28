@@ -1,5 +1,5 @@
 import type { CardContentsView, CardSelectionView } from '@shared/ipc';
-import { count } from './words';
+import { about, count, size } from './words';
 
 /** What the card says about each pick, in the kid's words. */
 
@@ -44,6 +44,24 @@ export function pickLine(s: CardSelectionView): string {
       return s.type === 'Audio' ? 'Song' : count(s.filesOnCard, unit);
   }
 }
+
+/** How much room it takes, or nothing to say. */
+export function pickSize({ size: s }: CardSelectionView): string | null {
+  if (!s?.bytes) return null;
+  if (s.bytes < 1e6 || s.is === 'exact') return size(s.bytes);
+  return s.is === 'about' ? about(s.bytes) : `up to ${size(s.bytes)}`;
+}
+
+/** Why it takes less room than its songs do. */
+export function sharedLine({ size: s, type }: CardSelectionView): string | null {
+  if (!s || s.shared === 'none') return null;
+  if (s.shared === 'some') return 'some in other picks too';
+  return type === 'Audio' ? 'in another pick too' : 'all in other picks too';
+}
+
+/** The picks' keys, biggest first; the ones of unknown size last. */
+export const biggestFirst = (picks: CardSelectionView[]): string[] =>
+  picks.toSorted((a, b) => (b.size?.bytes ?? -1) - (a.size?.bytes ?? -1)).map((s) => s.key);
 
 /** Under "Load your card first?". */
 export const takeOutQuestion = (waiting: CardContentsView['worthLoading']) =>
