@@ -136,7 +136,20 @@ async function make() {
       const account = s.profiles[0]!.account!;
       s.profiles[0]!.account = { ...account, sourceId };
     });
-  return { services, watcher, album, begin, load, picks, check, putAlbum, forget, moveKid, source };
+  return {
+    services,
+    secrets,
+    watcher,
+    album,
+    begin,
+    load,
+    picks,
+    check,
+    putAlbum,
+    forget,
+    moveKid,
+    source,
+  };
 }
 
 describe('checking picks against their source', () => {
@@ -251,6 +264,15 @@ describe('a pick from music the kid no longer uses', () => {
 });
 
 describe('removing a kid', () => {
+  it('forgets a sign-in even if it cannot be read just now', async () => {
+    const m = await make();
+    const [kid] = m.services.state().profiles;
+    await m.secrets.set(`jellyfin-token:${kid!.id}`, 'token');
+    vi.spyOn(m.secrets, 'get').mockReturnValue(null);
+    await m.services.removeKid(kid!.id);
+    expect(m.secrets.keys()).toEqual([]);
+  });
+
   it('lets go of their card, and takes it back when they are added again', async () => {
     const m = await make();
     const [kid] = m.services.state().profiles;

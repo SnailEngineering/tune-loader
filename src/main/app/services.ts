@@ -854,8 +854,7 @@ export class AppServices {
     this.grownUp();
     if (this.deps.sync?.status().running) fail('card-busy', 'Still loading music onto a card');
     for (const kind of ['jellyfin', 'plex', 'audiobookshelf'] as const)
-      if (this.deps.secrets.get(tokenKey(kind, profileId)) !== null)
-        await this.deps.secrets.delete(tokenKey(kind, profileId));
+      await this.deps.secrets.delete(tokenKey(kind, profileId));
     await this.deps.settings.update((s) => {
       s.profiles = s.profiles.filter((p) => p.id !== profileId);
     });

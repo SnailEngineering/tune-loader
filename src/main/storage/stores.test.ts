@@ -133,12 +133,55 @@ describe('SecretStore', () => {
     expect(b.get('profile:p1')).toBeNull();
   });
 
-  it('drops secrets written under a different protection mode', async () => {
+  /** A keychain, which can be locked: then what it wrote can't be read. */
+  const keychain: Cipher = {
+    mode: 'os',
+    encrypt: async (s) => `os:${[...s].reverse().join('')}`,
+    decrypt: async (s) => {
+      if (!s.startsWith('os:')) throw new Error('not ours');
+      return [...s.slice(3)].reverse().join('');
+    },
+  };
+  const opened = async (path: string, cipher: Cipher) => {
+    const store = new SecretStore(path, cipher);
+    const state = await store.load();
+    return { store, state };
+  };
+
+  it('keeps what another protection mode wrote, until that is back', async () => {
     const path = join(dir, 'secrets.json');
-    const a = new SecretStore(path, plaintextCipher);
-    await a.set('k', 'v');
-    const b = new SecretStore(path, { ...plaintextCipher, mode: 'os' });
-    await b.load();
-    expect(b.get('k')).toBeNull();
+    const a = new SecretStore(path, keychain);
+    await a.set('ava', 'token-a');
+    await a.set('ben', 'token-b');
+    await a.set('cleo', 'token-c');
+    const basic = { ...plaintextCipher, mode: 'basic' as const };
+    const { store: b } = await opened(path, basic);
+    expect(b.get('ava')).toBeNull();
+    await b.set('ava', 'token-new'); // signed in again meanwhile
+    await b.delete('ben'); // removed meanwhile
+    const { store: c } = await opened(path, keychain);
+    expect(['ava', 'ben', 'cleo'].map((k) => c.get(k))).toEqual([null, null, 'token-c']);
+    expect((await opened(path, basic)).store.get('ava')).toBe('token-new');
+  });
+
+  it('encrypts what had to be saved as plain text once it can', async () => {
+    const path = join(dir, 'secrets.json');
+    await new SecretStore(path, plaintextCipher).set('ava', 'token-a');
+    const plain = await plaintextCipher.encrypt('token-a');
+    expect(await readFile(path, 'utf8')).toContain(plain);
+    const { store } = await opened(path, keychain);
+    expect(store.get('ava')).toBe('token-a');
+    expect(await readFile(path, 'utf8')).not.toContain(plain);
+    expect((await opened(path, keychain)).store.get('ava')).toBe('token-a');
+  });
+
+  it('says when the file is unreadable, and never copies it', async () => {
+    const path = join(dir, 'secrets.json');
+    expect((await opened(path, keychain)).state).toBe('missing');
+    await writeFile(path, '{"mode": "none", "entries": {"ava": "dG9');
+    const { store, state } = await opened(path, keychain);
+    expect(state).toBe('unreadable');
+    await store.set('ava', 'token-a');
+    expect(await readdir(dir)).toEqual(['secrets.json']);
   });
 });

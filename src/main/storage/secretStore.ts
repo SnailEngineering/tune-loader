@@ -1,13 +1,17 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { atomicWriteJson, readJsonWithFallback } from './atomicJson';
+import { atomicWriteJson, readJson } from './atomicJson';
 
 /**
  * Server tokens per kid profile (and the grown-up's Plex sign-in), in userData/secrets.json (PLAN §3.3).
  * Values are encrypted with Electron safeStorage when available. On Linux without a keyring
  * (common on a Pi) safeStorage falls back to weak obfuscation; we accept that for a LAN media
  * token, log a warning, and record the mode in the file.
+ *
+ * The mode can change: a keychain is locked or missing one day and back the next. Sign-ins from
+ * another mode can't be used, but stay in the file for when it returns. No other copy is ever
+ * made of this file, readable or not: a kid can sign in again, and a copy could hold plain text.
  */
 
 export interface Cipher {
@@ -17,10 +21,14 @@ export interface Cipher {
   decrypt(cipherText: string): Promise<string>;
 }
 
+const Mode = z.enum(['os', 'basic', 'none']);
+const Entries = z.record(z.string(), z.string());
 const SecretsFile = z.object({
   schema: z.literal(1),
-  mode: z.enum(['os', 'basic', 'none']),
-  entries: z.record(z.string(), z.string()),
+  mode: Mode,
+  entries: Entries,
+  /** By mode, what was written under another one. A key is in one place only. */
+  others: z.partialRecord(Mode, Entries).optional(),
 });
 type SecretsFile = z.infer<typeof SecretsFile>;
 
@@ -36,14 +44,15 @@ export class SecretStore {
     this.file = { schema: 1, mode: cipher.mode, entries: {} };
   }
 
-  async load(): Promise<void> {
-    const read = await readJsonWithFallback(this.path, (raw) => SecretsFile.parse(raw));
-    if (!read) return;
-    // Secrets written under a different protection mode can't be decrypted: start clean.
-    this.file =
-      read.value.mode === this.cipher.mode
-        ? read.value
-        : { schema: 1, mode: this.cipher.mode, entries: {} };
+  /** `unreadable`: there were sign-ins, and they are lost. */
+  async load(): Promise<'ok' | 'missing' | 'unreadable'> {
+    const read = await readJson(this.path, (raw) => SecretsFile.parse(raw));
+    if (read.state !== 'ok') return read.state;
+    const { mode } = this.cipher;
+    const others = { ...read.value.others, [read.value.mode]: read.value.entries };
+    const entries = others[mode] ?? {};
+    delete others[mode];
+    this.file = { schema: 1, mode, entries, others };
     this.plain.clear();
     for (const [key, value] of Object.entries(this.file.entries)) {
       try {
@@ -52,6 +61,37 @@ export class SecretStore {
         /* undecryptable (e.g. keychain reset): treat as signed out */
       }
     }
+    if (mode !== 'none' && Object.keys(others.none ?? {}).length) await this.protect(others.none!);
+    return 'ok';
+  }
+
+  /** What had to be saved as plain text gets encrypted as soon as that works again. */
+  private async protect(unprotected: Record<string, string>): Promise<void> {
+    try {
+      for (const [key, value] of Object.entries(unprotected))
+        await this.keep(key, await plaintextCipher.decrypt(value));
+      await this.persist();
+    } catch {
+      // Still in the file as it was, for the next start.
+    }
+  }
+
+  private async keep(key: string, secret: string): Promise<void> {
+    const encrypted = await this.cipher.encrypt(secret);
+    this.forget(key);
+    this.file.entries[key] = encrypted;
+    this.plain.set(key, secret);
+  }
+
+  /** True if there was anything to forget. */
+  private forget(key: string): boolean {
+    this.plain.delete(key);
+    let found = false;
+    for (const entries of [this.file.entries, ...Object.values(this.file.others ?? {})]) {
+      found ||= key in entries;
+      delete entries[key];
+    }
+    return found;
   }
 
   get(key: string): string | null {
@@ -59,15 +99,12 @@ export class SecretStore {
   }
 
   async set(key: string, secret: string): Promise<void> {
-    this.file.entries[key] = await this.cipher.encrypt(secret);
-    this.plain.set(key, secret);
+    await this.keep(key, secret);
     await this.persist();
   }
 
   async delete(key: string): Promise<void> {
-    delete this.file.entries[key];
-    this.plain.delete(key);
-    await this.persist();
+    if (this.forget(key)) await this.persist();
   }
 
   keys(): string[] {

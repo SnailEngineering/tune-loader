@@ -265,7 +265,8 @@ async function start(): Promise<void> {
   const cipher = await electronCipher();
   if (cipher.mode !== 'os') log.warn(`token storage is ${cipher.mode} (no OS keychain available)`);
   const secrets = new SecretStore(join(userData, 'secrets.json'), cipher);
-  await secrets.load();
+  if ((await secrets.load()) === 'unreadable')
+    log.warn('sign-ins could not be read: everyone has to sign in again');
 
   // Staging lives on disk (on a Pi, /tmp may be RAM). Leftovers from a crash are useless.
   const stagingRoot = join(userData, 'staging');
