@@ -39,16 +39,40 @@ const PARENT_TEXT: Record<ErrorCode, string> = {
   internal: 'Something went wrong. Details are in the log.',
 };
 
+const GROWN_UP = 'Ask a grown-up to help with this.';
+
 /** Kid-facing text: short, no jargon (PLAN §4.1, Q11). */
-const KID_TEXT: Partial<Record<ErrorCode, string>> = {
+export const KID_TEXT: Record<ErrorCode, string> = {
   unreachable: "Can't reach the music computer right now.",
   'not-https': "Can't reach the music computer right now.",
+  'tls-untrusted': "Can't be sure that's the music computer. Ask a grown-up to check it.",
   timeout: 'The music computer is slow. Try again!',
   unauthorized: 'Ask a grown-up to sign you in again.',
+  forbidden: "You can't open that one. Ask a grown-up if you'd like to.",
+  'not-found': "That isn't there any more. Try something else.",
+  'server-too-old': 'The music computer needs an update. Ask a grown-up.',
+  'server-error': 'The music computer had a problem. Try again in a little while.',
+  'bad-response': 'The music computer got mixed up. Try again in a little while.',
+  'no-server': "There's no music set up yet. Ask a grown-up to add some.",
+  'folder-missing': "Can't find the music folder. Ask a grown-up to check that it's connected.",
+  'no-converter': "This computer can't get that song ready yet. Ask a grown-up to set that up.",
+  'convert-failed': "That song couldn't be made ready for your player.",
+  'in-the-way': 'Something else is in the way on your card. Ask a grown-up.',
+  damaged: "Your card didn't keep a song. Ask a grown-up to look at it.",
+  'no-profile': 'Pick who you are first.',
+  'invalid-input': "That didn't work. Check it and try again.",
+  // Only grown-ups' screens lead to these.
+  'source-in-use': GROWN_UP,
+  'wrong-account': GROWN_UP,
+  'plex-signed-out': GROWN_UP,
+  'folder-is-card': GROWN_UP,
+  'network-address': GROWN_UP,
+  'parent-locked': GROWN_UP,
   'read-only': "This playlist can't be changed.",
   'card-busy': 'Wait a sec… try again!',
   'card-full': "That won't fit on your card! Take something off first.",
   'card-protected': "This drive can't be used as a music card. Ask a grown-up.",
+  internal: 'Oops! Something went wrong. Ask a grown-up.',
 };
 
 /** The same error means different things for different sources. */
@@ -89,7 +113,7 @@ export function parentMessage(e: AppError, kind?: SourceView['kind']): string {
 }
 
 export function kidMessage(e: AppError): string {
-  return KID_TEXT[e.code] ?? 'Oops! Something went wrong. Ask a grown-up.';
+  return KID_TEXT[e.code] ?? KID_TEXT.internal;
 }
 
 export async function unwrap<T>(p: Promise<Result<T>>): Promise<T> {
