@@ -228,6 +228,8 @@ export interface LibraryView {
   fetchedAt: string | null;
   /** True when the server couldn't be reached and this is the cached copy. */
   offline: boolean;
+  /** `library()` had nothing saved and has just asked the source: no need to ask again. */
+  fresh?: boolean;
   /** The saved copy, because the server no longer accepts this kid's sign-in. */
   signedOut?: boolean;
   /** The music is fine but the audiobooks aren't (they may be the cached copy). */

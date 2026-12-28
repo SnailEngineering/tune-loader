@@ -153,6 +153,23 @@ describe('FolderSource library', () => {
     expect(albums.find((a) => a.name === 'Sunshine')!.trackCount).toBe(3);
   });
 
+  it('a rescan that finds nothing new writes nothing', async () => {
+    library();
+    const file = join(base, 'index.json');
+    const index = new FolderIndex(root, file);
+    await index.scan([]);
+    const { version } = index;
+    const { ino } = statSync(file);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    await index.scan([]);
+    expect([index.version, statSync(file).ino]).toEqual([version, ino]);
+    now.mockReturnValue(Date.now() + 20_000);
+    rmSync(join(root, 'Kids/Mix/2.mp3'));
+    await index.scan([]);
+    expect(index.version).toBe(version + 1);
+    vi.restoreAllMocks();
+  });
+
   it('a missing drive or an empty mount point is offline, never an empty library', async () => {
     library();
     const s = open();

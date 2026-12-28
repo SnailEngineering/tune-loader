@@ -1,5 +1,7 @@
+import type { Dirent } from 'node:fs';
 import { access, mkdir, readdir, stat } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { NetError } from '../net/errors';
 import { atomicWriteJson, readJsonWithFallback } from '../storage/atomicJson';
@@ -111,6 +113,8 @@ export class FolderIndex {
   private scanning = new Map<string, Promise<void>>();
   private scannedAt = new Map<string, number>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** The folder's own list, while it is being asked for. */
+  private listing: Promise<Dirent[]> | null = null;
   /** Goes up whenever the contents change, so views know when to rebuild. */
   version = 0;
 
@@ -139,7 +143,7 @@ export class FolderIndex {
 
   /** Top-level folders, for "which folders can this kid see?". */
   async topFolders(): Promise<string[]> {
-    const entries = await this.list('');
+    const entries = await this.top();
     return entries
       .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$'))
       .map((e) => e.name)
@@ -149,7 +153,7 @@ export class FolderIndex {
   /** Throws "unreachable" when the drive is gone, or an empty mount point is left behind. */
   async assertOnline(): Promise<void> {
     await this.load();
-    const names = await this.list('');
+    const names = await this.top();
     if (!names.length && Object.keys(this.contents.files).length) throw this.gone('empty');
   }
 
@@ -157,9 +161,16 @@ export class FolderIndex {
     return new NetError('unreachable', `Music folder is not available (${String(why)})`);
   }
 
-  private async list(rel: string) {
+  /**
+   * What is in the folder itself. A dead network drive may never answer, and only a few such
+   * questions fit in Node's thread pool: ask one at a time, however often someone wants to know.
+   */
+  private async top(): Promise<Dirent[]> {
+    this.listing ??= readdir(this.root, { withFileTypes: true }).finally(() => {
+      this.listing = null;
+    });
     try {
-      return await soon(readdir(this.abs(rel), { withFileTypes: true }));
+      return await soon(this.listing);
     } catch (err) {
       if (err instanceof NetError) throw err;
       throw this.gone(codeOf(err) ?? err);
@@ -273,9 +284,13 @@ export class FolderIndex {
         await this.save({ ...old, files: { ...old.files, ...next.files } });
     });
     await this.checkPictures(next);
-    this.data = next;
-    this.version++;
-    await this.save(next);
+    next.playlists.sort();
+    // Mostly nothing is new: then nothing is rebuilt, and nothing written.
+    if (!isDeepStrictEqual(next, old)) {
+      this.data = next;
+      this.version++;
+      await this.save(next);
+    }
     this.log('info', `folder scan: ${found.length} songs, ${read} read`);
   }
 

@@ -1350,7 +1350,7 @@ export class AppServices {
     const { cache, books } = this.activeSession();
     const profileId = this.activeProfileId!;
     const cached = await cache.loadCached();
-    if (!cached) return this.refreshLibrary();
+    if (!cached) return { ...(await this.refreshLibrary()), fresh: true };
     const shelf = (await books?.cache.loadCached())?.albums ?? [];
     return { profileId, offline: false, ...cached, albums: [...cached.albums, ...shelf] };
   }

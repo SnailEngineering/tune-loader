@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { AlbumSummary, ArtistSummary, PlaylistSummary, Track } from '@shared/library';
 import type { ContentSource } from '../sources/contentSource';
@@ -37,6 +38,11 @@ const safeSegment = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, '_');
 export class LibraryCache {
   readonly dir: string;
   private snapshot: LibrarySnapshot | null = null;
+  /** What this cache has written, to not write the same again. */
+  private written: Pick<LibrarySnapshot, 'albums' | 'artists' | 'playlists'> | null = null;
+  /** Questions are numbered, so an old one answered late never replaces a newer answer. */
+  private asked = 0;
+  private answered = 0;
 
   constructor(
     cacheRoot: string,
@@ -70,20 +76,23 @@ export class LibraryCache {
 
   /** Fetch everything from the source and replace the cache. Throws NetError when offline. */
   async refresh(now: () => Date = () => new Date()): Promise<LibrarySnapshot> {
+    const turn = ++this.asked;
     const [albums, artists, playlists] = await Promise.all([
       this.source.listAlbums(),
       this.source.listArtists(),
       this.source.listPlaylists(),
     ]);
-    const snapshot: LibrarySnapshot = {
-      fetchedAt: now().toISOString(),
-      albums,
-      artists,
-      playlists,
-    };
-    await mkdir(this.dir, { recursive: true });
-    await atomicWriteJson(this.libraryFile, { schema: 1, ...snapshot }, { backup: false });
+    if (turn < this.answered) return this.snapshot!;
+    this.answered = turn;
+    const found = { albums, artists, playlists };
+    const snapshot: LibrarySnapshot = { fetchedAt: now().toISOString(), ...found };
     this.snapshot = snapshot;
+    // Asked every few minutes, and mostly nothing is new: spare the disk.
+    if (!isDeepStrictEqual(found, this.written)) {
+      await mkdir(this.dir, { recursive: true });
+      await atomicWriteJson(this.libraryFile, { schema: 1, ...snapshot }, { backup: false });
+      this.written = found;
+    }
     return snapshot;
   }
 
