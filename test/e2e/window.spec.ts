@@ -2,24 +2,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { devCreds, launch, setUpKids } from './helpers';
+import { closeWindow, devCreds, launch, openAgain, setUpKids } from './helpers';
 
 const creds = await devCreds();
 test.skip(!creds, 'needs `npm run dev:jellyfin`');
 // Elsewhere closing the window quits the app.
 test.skip(process.platform !== 'darwin', 'Mac only');
 
-/** Close the window, as the red button does, and open the app again. */
 async function reopen(app: ElectronApplication, page: Page): Promise<Page> {
-  await Promise.all([
-    page.waitForEvent('close'),
-    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close()),
-  ]);
-  const [next] = await Promise.all([
-    app.waitForEvent('window'),
-    app.evaluate(({ app }) => void app.emit('activate')),
-  ]);
-  return next;
+  await closeWindow(app, page);
+  return openAgain(app);
 }
 
 test('a window opened again still sees cards come in', async () => {

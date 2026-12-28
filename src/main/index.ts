@@ -151,6 +151,9 @@ function createMainWindow(): BrowserWindow {
 let mainWindow: BrowserWindow | null = null;
 let onNewWindow: (win: BrowserWindow) => void = () => {};
 
+/** The window, if there is one that can still be used: 'closed' may come after it can't. */
+const currentWindow = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+
 /** Dev/test only: answers the question about quitting during a load. */
 const testAnswer = app.isPackaged ? undefined : process.env['TUNE_LOADER_TEST_QUIT_ANSWER'];
 
@@ -164,23 +167,26 @@ async function askToStop(): Promise<boolean> {
     defaultId: 0,
     cancelId: 0,
   };
-  const { response } = await (mainWindow
-    ? dialog.showMessageBox(mainWindow, opts)
-    : dialog.showMessageBox(opts));
+  const win = currentWindow();
+  const { response } = await (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
   return response === 1;
 }
 
 /** Bring the window forward, making one if there is none (on a Mac it can be closed). */
 function openWindow(): BrowserWindow {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    if (!hidden) mainWindow.focus();
-    return mainWindow;
+  const open = currentWindow();
+  if (open) {
+    if (open.isMinimized()) open.restore();
+    if (!hidden) open.focus();
+    return open;
   }
   const win = createMainWindow();
-  win.on('closed', () => {
+  const forget = () => {
     if (mainWindow === win) mainWindow = null;
-  });
+  };
+  win.on('closed', forget);
+  // Nothing stops a window from closing on a Mac, and the app can be opened again before it has.
+  if (process.platform === 'darwin') win.on('close', forget);
   onNewWindow(win);
   return (mainWindow = win);
 }
@@ -338,9 +344,8 @@ async function start(): Promise<void> {
         title: 'Pick your music folder',
         properties: ['openDirectory'],
       };
-      const r = await (mainWindow
-        ? dialog.showOpenDialog(mainWindow, opts)
-        : dialog.showOpenDialog(opts));
+      const win = currentWindow();
+      const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     openExternal: (url) => shell.openExternal(url),

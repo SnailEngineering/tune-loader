@@ -68,6 +68,23 @@ export async function launch(
   };
 }
 
+/** Close the window, as the red button does. The app stays, on a Mac. */
+export async function closeWindow(app: ElectronApplication, page: Page): Promise<void> {
+  await Promise.all([
+    page.waitForEvent('close'),
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close()),
+  ]);
+}
+
+/** Open the app again, as a click on its Dock icon does. */
+export async function openAgain(app: ElectronApplication): Promise<Page> {
+  const [next] = await Promise.all([
+    app.waitForEvent('window'),
+    app.evaluate(({ app }) => void app.emit('activate')),
+  ]);
+  return next;
+}
+
 export interface DevCreds {
   server: string;
   kids: { name: string; password: string }[];
