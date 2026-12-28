@@ -142,6 +142,8 @@ export async function removeOtherStuff(
   scan: OtherScan,
   pickedIds: string[],
   log?: (message: string) => void,
+  /** Each file as it goes, for a card that is pulled out half way. */
+  onRemoved?: () => void,
 ): Promise<RemoveResult> {
   const picked = new Set(pickedIds);
   const result: RemoveResult = { removed: [], refused: [] };
@@ -178,6 +180,7 @@ export async function removeOtherStuff(
       continue;
     }
     await unlink(abs);
+    onRemoved?.();
     await unlink(join(mount, ...parts.slice(0, -1), `._${parts[parts.length - 1]}`)).catch(
       () => undefined,
     );

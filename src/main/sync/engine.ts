@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import type { FailedSong, LoadKind } from '@shared/ipc';
 import type { Track } from '@shared/library';
 import { selectionKey, type CardManifest, type ManifestFile } from '@shared/schemas/manifest';
-import { CardSwappedError, type CardStore } from '../cards/cardStore';
+import { CardListError, CardSwappedError, type CardStore } from '../cards/cardStore';
 import { assertInside, cardPath } from '../devices/confine';
 import { NetError } from '../net/errors';
 import { unlessAborted } from '../net/idle';
@@ -133,8 +133,11 @@ export class CardLostError extends Error {
 const CARD_LOST_CODES = new Set(['EIO', 'EROFS', 'ENODEV', 'EBUSY', 'ENXIO']);
 const codeOf = (err: unknown) => (err as NodeJS.ErrnoException)?.code;
 
-function cardError(err: unknown, mount: string, added: number): unknown {
+/** `err` as a CardLostError if it says that the card has gone or is failing. */
+export function cardError(err: unknown, mount: string, added = 0): unknown {
   if (err instanceof CardSwappedError) return new CardLostError(err, added);
+  if (err instanceof CardListError && err.state === 'unreadable')
+    return new CardLostError(err, added);
   const code = codeOf(err);
   if ((code && CARD_LOST_CODES.has(code)) || (code === 'ENOENT' && !existsSync(mount)))
     return new CardLostError(err, added);

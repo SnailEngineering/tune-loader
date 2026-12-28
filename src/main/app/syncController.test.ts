@@ -1,11 +1,19 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardView, SyncOutcome, SyncProgressView } from '@shared/ipc';
 import { selectionKey } from '@shared/schemas/manifest';
 import { fakeSource, fakeTrack } from '../../../test/unit-helpers';
-import { CardStore, CardSwappedError } from '../cards/cardStore';
+import { CardListError, CardStore, CardSwappedError } from '../cards/cardStore';
 import type { VolumeInfo } from '../devices/types';
 import {
   CardFullError,
@@ -402,4 +410,111 @@ it('says what kind of change is waiting', async () => {
   expect(await kind([{}], ['Music/Theirs'])).toBe('both');
   // A pick that changed may gain songs, lose them, or both.
   expect(await kind([changed])).toBe('both');
+});
+
+describe('a card in trouble before its first song', () => {
+  /** A card with one album picked and one thing of somebody else's marked to come off. */
+  async function waiting(deps: Partial<SyncControllerDeps> = {}) {
+    const s = await setUp({ cardGone: async () => !existsSync(mount), ...deps });
+    let ended: (o: SyncOutcome) => void = () => undefined;
+    s.sync.onFinished((o) => ended(o));
+    await s.tap('a');
+    mkdirSync(join(mount, 'Theirs'));
+    writeFileSync(join(mount, 'Theirs/x.bin'), 'x');
+    const [item] = await s.sync.otherStuff(s.card);
+    await s.sync.setOtherRemoval(s.card, item!.id, true);
+    const source = fakeSource({ a: [fakeTrack('a', 1)] });
+    const load = () => {
+      const outcome = new Promise<SyncOutcome>((resolve) => (ended = resolve));
+      s.sync.start(s.card, source);
+      return outcome;
+    };
+    const pocket = join(base, 'pocket');
+    return {
+      ...s,
+      source,
+      load,
+      pull: () => renameSync(mount, pocket),
+      putBack: () => renameSync(pocket, mount),
+    };
+  }
+
+  it('waits for one pulled out before its list was read', async () => {
+    const c = await waiting();
+    const read = vi.spyOn(c.cards, 'read').mockImplementationOnce(async () => {
+      c.pull();
+      return null; // what a list that isn't there reads as
+    });
+    expect(await c.load()).toEqual({ status: 'card-lost' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(c.sync.waitingFor()).toBe(c.card.cardId);
+    c.putBack();
+    expect(await c.load()).toMatchObject({ status: 'done', added: 1, removed: 1 });
+  });
+
+  it('waits for one pulled out while other stuff comes off, and still counts that', async () => {
+    const c = await waiting();
+    const save = c.cards.save.bind(c.cards);
+    vi.spyOn(c.cards, 'save').mockImplementationOnce(async (at, m) => {
+      c.pull();
+      return save(at, m);
+    });
+    expect(await c.load()).toEqual({ status: 'card-lost' });
+    c.putBack();
+    expect(await c.load()).toMatchObject({ status: 'done', added: 1, removed: 1 });
+    expect(existsSync(join(mount, 'Theirs'))).toBe(false);
+  });
+
+  it('does not load another card that is in its place', async () => {
+    const c = await waiting();
+    const { manifest } = (await c.cards.read(mount))!;
+    const other = { ...manifest, cardId: '00000000-0000-4000-8000-000000000000' };
+    vi.spyOn(c.cards, 'read').mockResolvedValueOnce({ manifest: other, from: 'primary' });
+    expect(await c.load()).toEqual({ status: 'card-lost' });
+    expect(existsSync(join(mount, 'Theirs/x.bin'))).toBe(true);
+  });
+
+  it('says a card that is there but cannot be read is failing', async () => {
+    const c = await waiting();
+    vi.spyOn(c.cards, 'read').mockRejectedValue(new CardListError('unreadable'));
+    expect(await c.load()).toEqual({ status: 'card-failing' });
+  });
+
+  it('can be stopped while looking for the card', async () => {
+    const c: Awaited<ReturnType<typeof waiting>> = await waiting({
+      cardGone: () => new Promise(() => c.sync.cancel()),
+    });
+    vi.spyOn(c.cards, 'read').mockResolvedValueOnce(null);
+    expect(await c.load()).toMatchObject({ status: 'cancelled', added: 0, removed: 0 });
+  });
+
+  it('is not blamed for something else, and what came off is still told', async () => {
+    const c = await waiting();
+    c.source.albumTracks = () => Promise.reject(new Error('a bug'));
+    expect(await c.load()).toMatchObject({ status: 'error', removed: 1 });
+    expect(c.sync.waitingFor()).toBeNull();
+  });
+});
+
+it('counts what was loaded before the card came out when it is stopped after', async () => {
+  let ended: (o: SyncOutcome) => void = () => undefined;
+  const { sync, card, tap, cards } = await setUp();
+  sync.onFinished((o) => ended(o));
+  await tap('a');
+  const save = cards.save.bind(cards);
+  let left = 1;
+  vi.spyOn(cards, 'save').mockImplementation(async (at, m) => {
+    if (m.files.length === 2 && left-- > 0) throw Object.assign(new Error('EIO'), { code: 'EIO' });
+    return save(at, m);
+  });
+  const source = fakeSource({ a: [1, 2, 3].map((n) => fakeTrack('a', n)) });
+  const load = () => {
+    const outcome = new Promise<SyncOutcome>((resolve) => (ended = resolve));
+    sync.start(card, source);
+    return outcome;
+  };
+  expect(await load()).toEqual({ status: 'card-lost' });
+  const second = load();
+  sync.cancel();
+  expect(await second).toMatchObject({ status: 'cancelled', added: 1 });
 });

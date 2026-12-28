@@ -18,10 +18,11 @@ import { selectionKey, type CardManifest, type ManifestSelection } from '@shared
 import { CardSwappedError, type CardStore } from '../cards/cardStore';
 import { removeOtherStuff, scanOtherStuff, type OtherScan } from '../cards/otherStuff';
 import { onward } from './progress';
+import { NetError } from '../net/errors';
 import { unlessAborted } from '../net/idle';
 import type { ContentSource } from '../sources/contentSource';
 import { neededBytes, overBy, pendingBytes, roomLeft, selectionBytes } from '../sync/budget';
-import { CardLostError, runSync, type SyncResult } from '../sync/engine';
+import { cardError, CardLostError, runSync, type SyncResult } from '../sync/engine';
 import { checkedPick, contentOf, pickState } from '../sync/picks';
 import { pickTracks } from '../sync/pickTracks';
 import { preset } from '../sync/presets';
@@ -98,14 +99,18 @@ function worthLoading(
   return on ? 'additions' : off ? 'removals' : null;
 }
 
+/** A server's answer, or a refusal of our own: not something a pulled card causes. */
+const notTheCard = (err: unknown) =>
+  err instanceof NetError || (err instanceof Error && 'appError' in err);
+
 /** Goes one load has at a card that errors but is still there: a nudged card is back at once. */
 const STAYED_RETRIES = 3;
 
 export class SyncController {
   private running: { volumeId: string; abort: AbortController } | null = null;
   private progress: SyncProgressView | null = null;
-  /** How far the load waiting for its card had got. */
-  private reached: SyncProgressView | null = null;
+  /** How far the load waiting for its card had got, and what it had done. */
+  private reached: { progress: SyncProgressView; added: number; removed: number } | null = null;
   private lost: { cardId: string; name: string } | null = null;
   private emptyResumes = 0;
   private done: Promise<void> = Promise.resolve();
@@ -478,19 +483,53 @@ export class SyncController {
   }
 
   /** Take off the "other stuff" the kid picked; only files the latest scan saw, unchanged. */
-  private async removeOther(card: CardView, manifest: CardManifest): Promise<number> {
+  private async removeOther(
+    card: CardView,
+    manifest: CardManifest,
+    onRemoved: () => void,
+  ): Promise<CardManifest> {
     const paths = manifest.removeOther ?? [];
-    if (!paths.length) return 0;
+    if (!paths.length) return manifest;
     // After a restart there is no scan in memory: the kid's pick still names the folder.
     const scan =
       this.otherScans.get(manifest.cardId) ?? (await scanOtherStuff(card.mountPoint, manifest));
     const ids = scan.items.filter((i) => paths.includes(i.path)).map((i) => i.id);
-    const result = await removeOtherStuff(card.mountPoint, scan, ids, (m) =>
-      this.deps.log('info', m),
-    );
+    const log = (m: string) => this.deps.log('info', m);
+    await removeOtherStuff(card.mountPoint, scan, ids, log, onRemoved);
     this.otherScans.delete(manifest.cardId);
-    await this.deps.cards.save(card.mountPoint, { ...manifest, removeOther: undefined });
-    return result.removed.length;
+    return this.deps.cards.save(card.mountPoint, { ...manifest, removeOther: undefined });
+  }
+
+  /** The list of the card being loaded, which must still be that card. */
+  private async ownList(card: CardView): Promise<CardManifest> {
+    const manifest = await this.manifest(card);
+    if (card.cardId && manifest.cardId !== card.cardId) throw new CardSwappedError();
+    return manifest;
+  }
+
+  /**
+   * Whether an error that ended a go was the card's doing, and if so whether the card has gone;
+   * null if it was something else. A card pulled out early shows up as almost any error, so
+   * where the error doesn't say, the card being gone does.
+   */
+  private async cardTrouble(
+    err: unknown,
+    card: CardView,
+    signal: AbortSignal,
+  ): Promise<{ lost: CardLostError; gone: boolean } | null> {
+    const known = cardError(err, card.mountPoint);
+    const lost = known instanceof CardLostError ? known : null;
+    // Stopping throws too, and then there is nothing to look into.
+    if (!lost && (signal.aborted || notTheCard(err))) return null;
+    // Another card in its place is certainly gone.
+    const gone =
+      lost?.cause instanceof CardSwappedError ||
+      (await unlessAborted(
+        this.deps.cardGone?.(card.volumeId, card.mountPoint) ?? Promise.resolve(!!lost),
+        signal,
+      ).catch(() => !!lost));
+    if (lost) return { lost, gone };
+    return gone ? { lost: new CardLostError(err), gone } : null;
   }
 
   /** Start loading the card in the background; events go through `push`. */
@@ -508,9 +547,14 @@ export class SyncController {
     if (!resumed) this.emptyResumes = 0;
     this.lost = null;
     const nothing: SyncProgressView = { phase: 'preparing', filesDone: 0, filesTotal: 0 };
-    const reached = (resumed && this.reached) || nothing;
+    const prior = resumed ? this.reached : null;
     this.reached = null;
-    this.progress = { ...reached, phase: 'preparing', current: undefined, fetchedBytes: undefined };
+    this.progress = {
+      ...(prior?.progress ?? nothing),
+      phase: 'preparing',
+      current: undefined,
+      fetchedBytes: undefined,
+    };
     const { log } = this.deps;
     const unchecked = this.unchecked.get(card.cardId ?? '') ?? new Map<string, string>();
     if (card.cardId) this.unchecked.set(card.cardId, unchecked);
@@ -538,18 +582,23 @@ export class SyncController {
       let retries = 0;
       // Set when the card errored: whether it has gone.
       let gone = false;
+      /** All of it, with what was done before the card came out. */
+      const totals = () => ({
+        added: (prior?.added ?? 0) + added,
+        removed: (prior?.removed ?? 0) + takenOff + otherRemoved,
+      });
       try {
         letSleep = this.deps.keepAwake?.();
         await this.edits;
-        await guard?.();
-        otherRemoved = await this.removeOther(card, await this.manifest(card));
         let result: SyncResult;
         for (;;) {
+          const before = takenOff;
+          // What was shown when this go began: it counts on from there.
+          const from = this.progress!;
           try {
-            const manifest = await this.manifest(card);
-            const before = takenOff;
-            // What was shown when this go began: it counts on from there.
-            const from = this.progress!;
+            await guard?.();
+            const list = await this.ownList(card);
+            const manifest = await this.removeOther(card, list, () => otherRemoved++);
             result = await runSync(manifest, {
               source,
               books,
@@ -581,44 +630,39 @@ export class SyncController {
             });
             break;
           } catch (err) {
-            if (!(err instanceof CardLostError)) throw err;
-            // Another card in its place is certainly gone.
-            gone =
-              err.cause instanceof CardSwappedError ||
-              (await unlessAborted(
-                this.deps.cardGone?.(card.volumeId, card.mountPoint) ?? Promise.resolve(true),
-                abort.signal,
-              ).catch(() => true));
-            added += err.added;
-            if (err.added) this.emptyResumes = 0;
+            const trouble = await this.cardTrouble(err, card, abort.signal);
+            if (!trouble) throw err;
+            const { lost } = trouble;
+            gone = trouble.gone;
+            added += lost.added;
+            if (lost.added) this.emptyResumes = 0;
             // Still there: it may only have been nudged. Carry on, and once more for as long as
             // that gets songs across.
-            const again = !retries || err.added > 0;
-            if (gone || abort.signal.aborted || !again || retries === STAYED_RETRIES) throw err;
+            const again = !retries || lost.added > 0;
+            if (gone || abort.signal.aborted || !again || retries === STAYED_RETRIES) throw lost;
             retries++;
-            log('warn', `${err.message}; the card is still there, carrying on`);
+            log('warn', `${lost.message}; the card is still there, carrying on`);
           }
         }
+        if (result.status !== 'too-big') added += result.added;
         outcome =
           result.status === 'too-big'
             ? {
                 status: 'too-big',
                 shortByBytes: result.shortBy,
-                removed: takenOff + otherRemoved,
+                removed: totals().removed,
               }
             : result.status === 'server-lost'
               ? {
                   status: result.status,
-                  added: added + result.added,
-                  removed: takenOff + otherRemoved,
+                  ...totals(),
                   failed: [],
                   error: this.deps.toError(result.error),
                   what: this.progress?.what,
                 }
               : {
                   status: result.status,
-                  added: added + result.added,
-                  removed: takenOff + otherRemoved,
+                  ...totals(),
                   failed: result.failed.map(({ title, album, code }) => ({ title, album, code })),
                   notChecked: result.notChecked || undefined,
                   what: this.progress?.what,
@@ -632,18 +676,16 @@ export class SyncController {
           );
         }
       } catch (err) {
-        if (err instanceof CardLostError || err instanceof CardSwappedError) {
+        if (abort.signal.aborted) {
+          log('warn', `sync: stopped, after: ${String(err)}`);
+          outcome = { status: 'cancelled', ...totals(), failed: [], what: this.progress?.what };
+        } else if (err instanceof CardLostError) {
           log('warn', err.message);
-          // Only a load's own errors have been looked into: any other card error means gone.
-          if (err instanceof CardSwappedError) gone = true;
-          else if (!added && resumed) this.emptyResumes++;
-          if (abort.signal.aborted) {
-            const removed = takenOff + otherRemoved;
-            outcome = { status: 'cancelled', added, removed, failed: [] };
-          } else if (gone && this.emptyResumes < EMPTY_RESUMES) {
+          if (!added && resumed) this.emptyResumes++;
+          if (gone && this.emptyResumes < EMPTY_RESUMES) {
             outcome = { status: 'card-lost' };
             if (card.cardId) this.lost = { cardId: card.cardId, name: card.owner?.name ?? '' };
-            this.reached = this.progress;
+            this.reached = { progress: this.progress!, ...totals() };
           } else {
             this.emptyResumes = 0;
             outcome = { status: 'card-failing' };
@@ -656,7 +698,7 @@ export class SyncController {
           outcome = {
             status: 'error',
             error: this.deps.toError(err),
-            removed: takenOff + otherRemoved,
+            removed: totals().removed,
           };
         }
       } finally {
