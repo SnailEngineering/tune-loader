@@ -59,7 +59,6 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
 ];
 const BOOKS_TAB = { id: 'books' as const, label: 'Audiobooks', icon: '📚' };
 const isBook = (a: AlbumSummary) => a.kind === 'book';
-const CARD_TAB = { id: 'mycard' as const, label: 'My card', icon: <CardIcon /> };
 
 type BrowseProps = {
   profile: ProfileView;
@@ -204,9 +203,10 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
   const closeError = () => {
     cardCtx?.dismissError();
     // The button goes with the message: don't leave the keyboard at the top of the page.
-    // The current tab, or on a page without one the first. (One selector list can't say that.)
-    const bar = tabBar.current;
-    const to = bar?.querySelector<HTMLElement>('.tab--on') ?? bar?.querySelector('button');
+    // The current tab (My card's is by the card's buttons), or on a page without one the first.
+    const to =
+      document.querySelector<HTMLElement>('.topbar .tab--on') ??
+      tabBar.current?.querySelector('button');
     to?.focus({ preventScroll: true });
   };
 
@@ -222,7 +222,7 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
     );
 
   const contents = cardCtx?.contents;
-  const tabs = [...TABS, ...(hasBooks ? [BOOKS_TAB] : []), ...(card ? [CARD_TAB] : [])];
+  const tabs = hasBooks ? [...TABS, BOOKS_TAB] : TABS;
 
   return (
     <div className="browse" style={kidStyle(profile.color)}>
@@ -236,11 +236,17 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
           </button>
           {card && (
             <span className="cardinfo" data-testid="card-info">
-              {contents && (
-                <span className="cardinfo__free">
-                  <CardIcon /> {room(contents.roomBytes)}
+              <button
+                className={`tab mycardtab ${tab === 'mycard' ? 'tab--on' : ''}`}
+                aria-current={tab === 'mycard'}
+                onClick={() => setView({ kind: 'tab', tab: 'mycard' })}
+              >
+                <CardIcon />
+                <span>
+                  My card{' '}
+                  {contents && <span className="cardinfo__free">{room(contents.roomBytes)}</span>}
                 </span>
-              )}
+              </button>
               {contents && loadLabel(contents) && (
                 <button className="button button--go" onClick={() => void cardCtx?.startSync()}>
                   {loadLabel(contents)}
@@ -254,18 +260,26 @@ function BrowseInner({ profile, card, onSwitchKid, onEject }: BrowseProps) {
             </span>
           )}
         </div>
-        <nav className="tabs" aria-label="Browse" ref={tabBar}>
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              className={`tab ${tab === t.id ? 'tab--on' : ''}`}
-              aria-current={tab === t.id}
-              onClick={() => setView({ kind: 'tab', tab: t.id })}
-            >
-              <span aria-hidden>{t.icon}</span> {t.label}
+        <div className="topbar__row">
+          {/* Up here, so it is in reach however far down the page is. */}
+          {from && (
+            <button className="button button--ghost back" onClick={() => setView(from)}>
+              ← Back
             </button>
-          ))}
-        </nav>
+          )}
+          <nav className="tabs" aria-label="Browse" ref={tabBar}>
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                className={`tab ${tab === t.id ? 'tab--on' : ''}`}
+                aria-current={tab === t.id}
+                onClick={() => setView({ kind: 'tab', tab: t.id })}
+              >
+                <span aria-hidden>{t.icon}</span> {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
         {cardCtx?.error && (
           <div className="topbar__error" key={cardCtx.error.id}>
             <p role="alert">{cardCtx.error.text}</p>
@@ -370,7 +384,6 @@ function ViewBody({
           library={library}
           refreshed={refreshed}
           onLibraryChanged={onLibraryChanged}
-          onBack={() => setView(view.from)}
         />
       );
     case 'playlist':
@@ -382,7 +395,6 @@ function ViewBody({
           readOnly={view.readOnly}
           refreshed={refreshed}
           offline={library.offline}
-          onBack={() => setView(view.from)}
           onDeleted={() => {
             forget(view.from);
             setView(view.from);
@@ -396,7 +408,6 @@ function ViewBody({
       );
       return (
         <>
-          <BackButton onBack={() => setView(view.from)} />
           <PageTitle>{view.artistName}</PageTitle>
           <AlbumGrid albums={albums} onOpen={openAlbum} />
         </>
@@ -580,14 +591,6 @@ function PageTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function BackButton({ onBack }: { onBack: () => void }) {
-  return (
-    <button className="button button--ghost back" onClick={onBack}>
-      ← Back
-    </button>
-  );
-}
-
 function TrackList({ tracks, extra }: { tracks: Track[]; extra?: (t: Track) => ReactNode }) {
   const multiDisc = new Set(tracks.map((t) => t.discNumber ?? 1)).size > 1;
   return (
@@ -650,19 +653,16 @@ function AlbumPage({
   library,
   refreshed,
   onLibraryChanged,
-  onBack,
 }: {
   album: AlbumSummary;
   library: LibraryView;
   refreshed: number;
   onLibraryChanged: () => void;
-  onBack: () => void;
 }) {
   const page = useAsked((from) => from.albumTracks(album.id), refreshed);
   const tracks = page.view?.tracks;
   return (
     <div className="albumpage">
-      <BackButton onBack={onBack} />
       <div className="albumpage__head">
         <Cover id={album.id} tag={album.imageTag} size={500} label={album.name} />
         <div>
@@ -702,7 +702,6 @@ function PlaylistPage({
   readOnly,
   refreshed,
   offline,
-  onBack,
   onDeleted,
   onLibraryChanged,
 }: {
@@ -711,7 +710,6 @@ function PlaylistPage({
   readOnly?: boolean;
   refreshed: number;
   offline: boolean;
-  onBack: () => void;
   onDeleted: () => void;
   onLibraryChanged: () => void;
 }) {
@@ -719,7 +717,6 @@ function PlaylistPage({
   const [name, setName] = useState(initialName);
   return (
     <div>
-      <BackButton onBack={onBack} />
       <PageTitle>📜 {name}</PageTitle>
       <PutOnCard type="Playlist" id={playlistId} name={name} />
       <PageNote page={page} what="songs" offline={offline} />

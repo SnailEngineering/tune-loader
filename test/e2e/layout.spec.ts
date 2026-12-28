@@ -88,13 +88,13 @@ test('the header, the menus and the last rows stay on a small screen', async () 
     expect(await sideways(page)).toBe(0);
     // Room to spare beside the tabs: a scrollbar takes 15 to 17 pixels, and other fonts are wider.
     const tabsEnd = async () => {
-      const box = (await page.locator('.tab').last().boundingBox())!;
+      const box = (await page.locator('.tabs .tab').last().boundingBox())!;
       return box.x + box.width;
     };
     expect(await tabsEnd()).toBeLessThan(WIDTH - 50);
-    // One more, for audiobooks.
+    // One more, for audiobooks, next to Back.
     await page.evaluate(`{
-      const more = document.querySelector('.tab').cloneNode();
+      const more = document.querySelector('.tabs .tab').cloneNode();
       more.id = 'more';
       more.textContent = '📚 Audiobooks';
       document.querySelector('.tabs').append(more);
@@ -117,6 +117,8 @@ test('the header, the menus and the last rows stay on a small screen', async () 
     await expect(player).toBeVisible();
     await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)');
     const row = (await last.boundingBox())!;
+    // However far down, the way back is in sight.
+    await inWindow(page.getByRole('button', { name: '← Back' }));
     expect(row.y + row.height).toBeLessThanOrEqual((await player.boundingBox())!.y);
     await expect(player).toHaveCSS('border-top-color', 'rgb(123, 63, 228)');
 

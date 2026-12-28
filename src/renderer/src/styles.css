@@ -342,6 +342,8 @@ select {
   /* Room for the focus ring, which scrolling would cut off. */
   padding: 6px;
   margin: 0 -6px;
+  flex: 1;
+  min-width: 0;
 }
 .tab {
   font: inherit;
@@ -430,8 +432,20 @@ select {
   font-size: 3rem;
 }
 .back {
-  margin-bottom: 1rem;
+  flex: none;
   min-height: 64px;
+}
+/* The card's page, with the room left on it. */
+.mycardtab {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+  line-height: 1.2;
+}
+.mycardtab .cardinfo__free {
+  display: block;
+  font-size: 0.85rem;
 }
 .albumpage__head {
   display: grid;
@@ -1011,9 +1025,6 @@ html:has(.miniplayer) {
     margin-inline: -0.5rem;
     padding-inline: 0.5rem;
   }
-  .cardinfo__free {
-    font-size: 0.85rem;
-  }
   /* A long name gives way, not the numbers. */
   .kidchip {
     min-width: 0;
@@ -1046,8 +1057,8 @@ html:has(.miniplayer) {
     font-size: 0.9rem;
     padding-inline: 0.45rem;
   }
-  /* With audiobooks there is one more. */
-  .tabs:has(> :nth-child(7)) .tab {
+  /* Back and audiobooks make two more. */
+  .back + .tabs:has(> :nth-child(6)) .tab {
     font-size: 0.82rem;
     padding-inline: 0.25rem;
   }

@@ -119,15 +119,16 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 
 ### Picking and space
 
-| ID  | Finding                                               | Status |
-| --- | ----------------------------------------------------- | ------ |
-| N1  | "That won't fit" could appear off screen              | done   |
-| N2  | The space shown ignored the room the app keeps back   | done   |
-| N3  | No sign that a pick was being checked                 | done   |
-| N5  | Albums could be picked from their tile only in search | done   |
-| N6  | Looking around didn't say why nothing can be picked   | done   |
-| N16 | Free space was hidden in small windows                | done   |
-| N28 | "That won't fit" went away when another pick went on  | done   |
+| ID  | Finding                                                            | Status |
+| --- | ------------------------------------------------------------------ | ------ |
+| N1  | "That won't fit" could appear off screen                           | done   |
+| N2  | The space shown ignored the room the app keeps back                | done   |
+| N3  | No sign that a pick was being checked                              | done   |
+| N5  | Albums could be picked from their tile only in search              | done   |
+| N6  | Looking around didn't say why nothing can be picked                | done   |
+| N46 | Back scrolled away on a long page; My card is now by the room left | done   |
+| N16 | Free space was hidden in small windows                             | done   |
+| N28 | "That won't fit" went away when another pick went on               | done   |
 
 ### Loading
 
