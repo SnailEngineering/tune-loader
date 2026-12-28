@@ -165,14 +165,14 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N35 | Pausing a song before it started called it unplayable                | done   |
 | N36 | A book with a new chapter in the middle loaded the wrong chapters    | done   |
 | N37 | An album that was gone still opened from its saved copy              | done   |
-| N38 | A changed book still mixed up chapters on cards from older versions  | to do  |
-| N39 | Half a chapter could stay on a card for good after a pull            | to do  |
-| N40 | Saved music from folders a kid may no longer see could still show    | to do  |
+| N38 | A changed book still mixed up chapters on cards from older versions  | done   |
+| N39 | Half a chapter could stay on a card for good after a pull            | done   |
+| N40 | Saved music from folders a kid may no longer see could still show    | done   |
 
-Known limits of N26. Audiobooks loaded by an older version have no record of which stretch each file
-is: if one changes in the middle, take it off the card and put it on again. A chapter written over in
-place keeps its old file name. Marks that move without changing the number of chapters are only
-picked up by the next load.
+Known limits of N26. A book loaded by an older version whose marks move while the number of chapters
+stays the same still has to be taken off the card and put on again. A chapter written over in place
+keeps its old file name. Marks that move without changing the number of chapters are only picked up by
+the next load.
 
 ### Crashes, data and My card
 
