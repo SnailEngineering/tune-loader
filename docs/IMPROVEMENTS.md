@@ -97,6 +97,8 @@ Findings from a full review of the app, and where each one stands.
 - **N21: two kids as the same Plex person has not been tried with plex.tv.** Add both, then check
   that the first can still load music. If not, refuse it as for Jellyfin.
 - **N19: follow the forgotten-PIN steps once on Windows and on the Pi** (docs/INSTALL.md).
+- **N4: on the Pi with a big folder on a network drive, leave the app open for half an hour.** Does
+  browsing stay smooth while it looks for new music? Then pull the network cable, and put it back.
 
 ## Needs the owner
 
@@ -147,19 +149,27 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N21 | Two kids could be given the same account                             | done   |
 | N22 | The update notice showed only inside Grown-ups                       | done   |
 | N31 | The first kid's account warning could vanish                         | done   |
-| N32 | A wrong first music source couldn't be put right before adding a kid | to do  |
-| N33 | A slow answer could bring Grown-ups up over a kid's music            | to do  |
-| N34 | The update notice touched the buttons below it                       | to do  |
+| N32 | A wrong first music source couldn't be put right before adding a kid | done   |
+| N33 | A slow answer could bring Grown-ups up over a kid's music            | done   |
+| N34 | The update notice touched the buttons below it                       | done   |
 
 ### Fresh music and playing
 
 | ID  | Finding                                                              | Status |
 | --- | -------------------------------------------------------------------- | ------ |
-| N4  | New music never showed up while the app was open, and no "Try again" | to do  |
-| N7  | Playlists couldn't be opened offline or retried                      | to do  |
-| N8  | A preview that failed stayed failed                                  | to do  |
-| N9  | Long times showed as "183:20"                                        | to do  |
-| N26 | A changed audiobook wasn't noticed                                   | to do  |
+| N4  | New music never showed up while the app was open, and no "Try again" | done   |
+| N7  | Playlists couldn't be opened offline or retried                      | done   |
+| N8  | A preview that failed stayed failed                                  | done   |
+| N9  | Long times showed as "183:20"                                        | done   |
+| N26 | A changed audiobook wasn't noticed                                   | done   |
+| N35 | Pausing a song before it started called it unplayable                | done   |
+| N36 | A book with a new chapter in the middle loaded the wrong chapters    | done   |
+| N37 | An album that was gone still opened from its saved copy              | done   |
+
+Known limits of N26. Audiobooks loaded by an older version have no record of which stretch each file
+is: if one changes in the middle, take it off the card and put it on again. A chapter written over in
+place keeps its old file name. Marks that move without changing the number of chapters are only
+picked up by the next load.
 
 ### Crashes, data and My card
 
