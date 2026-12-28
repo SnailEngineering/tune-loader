@@ -80,12 +80,15 @@ export function AddKid({
   kids,
   onDone,
   onCancel,
+  onOtherSource,
 }: {
   sources: SourceView[];
   /** The kids there are, so a new one gets a picture and color of their own. */
   kids: ProfileView[];
   onDone: () => void;
   onCancel?: () => void;
+  /** Set up music from somewhere else first. */
+  onOtherSource?: () => void;
 }) {
   // Audiobooks can be added to any kid later, so offer music first.
   const first = sources.find((s) => s.kind !== 'audiobookshelf') ?? sources[0]!;
@@ -187,6 +190,16 @@ export function AddKid({
           {onCancel && (
             <button type="button" className="button button--ghost" onClick={onCancel}>
               Cancel
+            </button>
+          )}
+          {onOtherSource && (
+            <button
+              type="button"
+              className="button button--ghost"
+              disabled={busy}
+              onClick={onOtherSource}
+            >
+              Use other music
             </button>
           )}
           <button className="button" disabled={busy}>

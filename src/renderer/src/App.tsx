@@ -141,6 +141,15 @@ export function App() {
           // Back where they came from; after the first kid, on to the cards.
           onDone={() => reload(screen === 'add-kid' ? 'grown-ups' : 'auto')}
           onCancel={screen === 'add-kid' ? () => setScreen('grown-ups') : undefined}
+          // With no kid yet there is no Grown-ups page to put a wrong source right on.
+          onOtherSource={
+            screen === 'add-kid'
+              ? undefined
+              : () => {
+                  setEditing(null);
+                  setScreen('source');
+                }
+          }
         />
       </GrownUpsGate>
     );
