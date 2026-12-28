@@ -41,7 +41,13 @@ const inPage = (app: ElectronApplication, script: string) =>
   app.evaluate(async ({ BrowserWindow }, script) => {
     const { webContents } = BrowserWindow.getAllWindows()[0]!;
     if (webContents.isCrashed() || webContents.isLoadingMainFrame()) return null;
-    return (await webContents.executeJavaScript(script)) as unknown;
+    try {
+      return (await webContents.executeJavaScript(script)) as unknown;
+    } catch (err) {
+      // The page went while it was being asked: a crash takes a moment to show.
+      if (/disposed|destroyed/.test(String(err))) return null;
+      throw err;
+    }
   }, script);
 const shown = (app: ElectronApplication) => inPage(app, 'document.body.innerText');
 const click = (app: ElectronApplication, name: string) =>
