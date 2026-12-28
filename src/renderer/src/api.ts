@@ -1,6 +1,7 @@
 import type { AppError, ErrorCode, Result, SourceView } from '@shared/ipc';
+import { pinAgain } from './pinAgain';
 
-export const api = window.api;
+export const api = pinAgain(window.api);
 
 /** Grown-up-facing explanations for setup screens. */
 const PARENT_TEXT: Record<ErrorCode, string> = {

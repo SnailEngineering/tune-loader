@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { ParentStatusView } from '@shared/ipc';
 import { Confirm } from '../components/Confirm';
 import { count } from '../words';
 import { api, isAppError, parentMessage, unwrap } from '../api';
+import { onLocked } from '../pinAgain';
 
 const why = (err: unknown) => (isAppError(err) ? parentMessage(err) : String(err));
 
@@ -27,6 +28,7 @@ export function PinPad({
   onCancel?: () => void;
 }) {
   const [pin, setPin] = useState('');
+  const pad = useRef<HTMLElement>(null);
   const press = (k: string) => {
     if (disabled) return;
     if (k === '⌫') setPin((p) => p.slice(0, -1));
@@ -39,6 +41,8 @@ export function PinPad({
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Another pad is over this one.
+      if (pad.current?.closest('[inert]')) return;
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === 'Backspace') press('⌫');
       else if (e.key === 'Enter') press('OK');
@@ -48,7 +52,7 @@ export function PinPad({
     return () => window.removeEventListener('keydown', onKey);
   });
   return (
-    <main className="panel panel--center pinpad">
+    <main ref={pad} className="panel panel--center pinpad">
       <h1>{title}</h1>
       {hint && <p className="muted">{hint}</p>}
       <div className="pinpad__dots" aria-label={`${count(pin.length, 'digit')} entered`}>
@@ -109,22 +113,79 @@ export function GrownUpsGate({
   onCancel: () => void;
 }) {
   const [status, setStatus] = useState<ParentStatusView | null>(null);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     void api.parentStatus().then(setStatus);
   }, []);
+  if (!status) return <p className="muted panel">…</p>;
+  if (status.pinSet && !status.unlocked)
+    return <UnlockPad status={status} onStatus={setStatus} onCancel={onCancel} />;
+  return (
+    <>
+      {children}
+      <PinAgain />
+    </>
+  );
+}
+
+/** Over whatever a grown-up was doing when the unlock ran out; it carries on afterwards. */
+function PinAgain() {
+  const [status, setStatus] = useState<ParentStatusView | null>(null);
+  const answer = useRef<(unlocked: boolean) => void>(undefined);
+  const finish = (unlocked: boolean) => {
+    setStatus(null);
+    answer.current?.(unlocked);
+  };
+  useEffect(() => {
+    let live = true;
+    const off = onLocked(async () => {
+      const now = await api.parentStatus();
+      if (!live || now.unlocked) return now.unlocked;
+      setStatus(now);
+      return new Promise((resolve) => (answer.current = resolve));
+    });
+    return () => {
+      live = false;
+      off();
+      answer.current?.(false);
+    };
+  }, []);
+  if (!status) return null;
+  return (
+    <Cover>
+      <UnlockPad
+        status={status}
+        hint="It has been a while. Enter the PIN to carry on."
+        onStatus={(s) => (s.unlocked ? finish(true) : setStatus(s))}
+        onCancel={() => finish(false)}
+      />
+    </Cover>
+  );
+}
+
+/** The pad for the PIN there is, with its wrong tries and lockout. */
+function UnlockPad({
+  status,
+  hint,
+  onStatus,
+  onCancel,
+}: {
+  status: ParentStatusView;
+  hint?: string;
+  onStatus: (status: ParentStatusView) => void;
+  onCancel: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
   // Count down a lockout so the pad reopens by itself.
   useEffect(() => {
-    if (!status?.lockedForMs) return;
-    const t = setTimeout(() => void api.parentStatus().then(setStatus), status.lockedForMs + 100);
+    if (!status.lockedForMs) return;
+    const t = setTimeout(() => void api.parentStatus().then(onStatus), status.lockedForMs + 100);
     return () => clearTimeout(t);
-  }, [status?.lockedForMs]);
-  if (!status) return <p className="muted panel">…</p>;
-  if (!status.pinSet || status.unlocked) return <>{children}</>;
+  }, [status.lockedForMs]); // eslint-disable-line react-hooks/exhaustive-deps -- once per lockout
   const locked = status.lockedForMs > 0;
   return (
     <PinPad
       title="Grown-ups PIN"
+      hint={hint}
       error={error}
       notice={locked ? <LockedOut key={status.lockedForMs} ms={status.lockedForMs} /> : undefined}
       disabled={locked}
@@ -132,8 +193,8 @@ export function GrownUpsGate({
       onSubmit={(pin) =>
         void unwrap(api.unlockParent(pin)).then(
           (s) => {
-            setStatus(s);
             setError(s.unlocked ? null : "That's not the PIN.");
+            onStatus(s);
           },
           (err) => setError(why(err)),
         )
@@ -143,18 +204,28 @@ export function GrownUpsGate({
 }
 
 /**
- * Over the whole window: inside its box on the page it would be half out of sight. The screen
- * behind is out of reach, for the keyboard too.
+ * Over the whole window: inside its box on the page it would be half out of sight. Everything
+ * behind, another cover too, is out of reach, for the keyboard as well.
  */
 function Cover({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const app = document.getElementById('root')!;
-    app.inert = true;
+    const opener = document.activeElement as HTMLElement | null;
+    const behind = ([...document.body.children] as HTMLElement[]).filter(
+      (el) => el !== ref.current && !el.inert,
+    );
+    for (const el of behind) el.inert = true;
     return () => {
-      app.inert = false;
+      for (const el of behind) el.inert = false;
+      opener?.focus();
     };
   }, []);
-  return createPortal(<div className="cover-all">{children}</div>, document.body);
+  return createPortal(
+    <div ref={ref} className="cover-all">
+      {children}
+    </div>,
+    document.body,
+  );
 }
 
 /** Set, change or remove the PIN from the grown-ups screen. */

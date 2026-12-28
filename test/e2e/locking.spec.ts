@@ -22,6 +22,10 @@ const unlocked = (page: Page) =>
     return (await api.parentStatus()).unlocked;
   });
 
+/** The same as ten minutes going by. */
+const runOut = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { api: TuneLoaderApi }).api.lockParent());
+
 /** A kid on a folder, and a PIN set from the line on the Grown-ups page, which is where it ends. */
 async function withPin(page: Page) {
   await page.getByRole('button', { name: /Folder/ }).click();
@@ -78,6 +82,54 @@ test('every way out of the grown-ups screens locks them', async () => {
     const again = await openAgain(app);
     await kidsScreen(again);
     await expect.poll(() => unlocked(again)).toBe(false);
+  } finally {
+    await close();
+  }
+});
+
+test('when the unlock runs out, the PIN is asked for and the form carries on', async () => {
+  const { page, close } = await launch();
+  try {
+    await withPin(page);
+    await press(page, 'Add a kid');
+    const name = page.getByLabel("Kid's name");
+    await name.fill('Ben');
+    await press(page, 'frog');
+    await runOut(page);
+    await name.press('Enter');
+    await expect(pad(page)).toBeVisible();
+    await expect(page.getByText('It has been a while.')).toBeVisible();
+    await type(page, '1111');
+    await expect(page.getByText("That's not the PIN.")).toBeVisible();
+
+    // Giving up leaves everything as it was typed.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('alert')).toHaveText('Enter the grown-ups PIN first.');
+    await expect(name).toHaveValue('Ben');
+    await expect(page.getByRole('button', { name: 'frog' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await press(page, 'Add kid');
+    await type(page, '2468');
+    // It went through without pressing anything again.
+    await expect(page.getByRole('listitem').filter({ hasText: 'Ben' })).toBeVisible();
+
+    // A new PIN: what is typed for the old one must not reach the pad behind.
+    await press(page, 'Settings');
+    await press(page, '🔒 Change PIN');
+    await type(page, '1357');
+    await expect(page.getByRole('heading', { name: 'Type it again' })).toBeVisible();
+    await runOut(page);
+    await type(page, '1357');
+    await expect(pad(page)).toBeVisible();
+    await type(page, '2468');
+    await expect(page.getByRole('button', { name: '🔒 Change PIN' })).toBeVisible();
+    await press(page, '← Back');
+    await press(page, 'Done');
+    await press(page, 'Grown-ups');
+    await type(page, '1357');
+    await expect(page.getByRole('heading', { name: 'Kids' })).toBeVisible();
   } finally {
     await close();
   }
