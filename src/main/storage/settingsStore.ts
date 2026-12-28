@@ -12,6 +12,8 @@ export class SettingsStore {
   private current: Settings = defaultSettings();
   private writing: Promise<void> = Promise.resolve();
   private unreadable = false;
+  /** A file couldn't be read at the start: what is there is put by at the first save. */
+  private putByFirst = false;
 
   constructor(private readonly path: string) {}
 
@@ -23,6 +25,8 @@ export class SettingsStore {
     const ok = read.state === 'ok';
     this.current = ok ? read.value : defaultSettings();
     this.unreadable = read.state === 'unreadable';
+    // Older settings from the backup count too: the newer file may be fine.
+    this.putByFirst = this.unreadable || (read.state === 'ok' && !!read.err);
     return { settings: this.get(), recoveredFrom: ok ? read.from : read.state };
   }
 
@@ -43,8 +47,12 @@ export class SettingsStore {
     this.current = next;
     const write = this.writing.then(async () => {
       await mkdir(dirname(this.path), { recursive: true });
-      await atomicWriteJson(this.path, next, { keepUnreadable: migrateSettings });
+      await atomicWriteJson(this.path, next, {
+        keepUnreadable: migrateSettings,
+        startOver: this.putByFirst,
+      });
       this.unreadable = false;
+      this.putByFirst = false;
     });
     this.writing = write.catch(() => undefined);
     await write;

@@ -16,6 +16,8 @@ export interface AtomicWriteOptions {
    * `<name>.unreadable-<date>.json`. If that fails, nothing is written. Not for secrets.
    */
   keepUnreadable?: (raw: unknown) => unknown;
+  /** With `keepUnreadable`: it couldn't be read before, so put by what is there even if it can be now. */
+  startOver?: boolean;
   /** Test hook: called after the tmp file is durable, before the rename. */
   beforeRename?: () => void | Promise<void>;
 }
@@ -80,12 +82,12 @@ export function atomicWriteJson(
 }
 
 async function replaceFile(path: string, json: string, options: AtomicWriteOptions): Promise<void> {
-  const { backup = true, beforeRename, keepUnreadable } = options;
-  const broken = !!keepUnreadable && (await putBy(path, keepUnreadable));
+  const { backup = true, beforeRename, keepUnreadable, startOver = false } = options;
+  const replaced = !!keepUnreadable && (await putBy(path, keepUnreadable, startOver));
   await writeDurable(tmpPath(path), json);
 
-  // A broken file must not take the place of a good backup.
-  if (backup && !broken) {
+  // What was put by must not take the place of a good backup.
+  if (backup && !replaced) {
     try {
       await copyDurable(path, bakPath(path));
     } catch (err) {
@@ -118,15 +120,23 @@ async function holds(path: string, parse: (raw: unknown) => unknown): Promise<bo
   }
 }
 
-/** Copy the file, and its backup, to a dated name if they are no good. True if the file isn't. */
-async function putBy(path: string, parse: (raw: unknown) => unknown): Promise<boolean> {
+/**
+ * Copy the file, and its backup, to a dated name if they are no good, or both if `all`. True if
+ * the file was put by.
+ */
+async function putBy(
+  path: string,
+  parse: (raw: unknown) => unknown,
+  all: boolean,
+): Promise<boolean> {
+  const unwanted = (good: boolean | null) => good === false || (all && good === true);
   const good = await holds(path, parse);
-  if (good) return false;
+  if (good && !all) return false;
   const dir = dirname(path);
   const start = `${basename(path, '.json')}.unreadable-`;
   const date = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
-  if (good === false) await copyDurable(path, join(dir, `${start}${date}.json`));
-  if ((await holds(bakPath(path), parse)) === false)
+  if (unwanted(good)) await copyDurable(path, join(dir, `${start}${date}.json`));
+  if (unwanted(await holds(bakPath(path), parse)))
     await copyDurable(bakPath(path), join(dir, `${start}${date}.bak.json`));
   const names = (await readdir(dir).catch(() => [])).filter((n) => n.startsWith(start));
   const dateOf = (name: string) => name.slice(start.length).split('.')[0]!;
@@ -134,7 +144,7 @@ async function putBy(path: string, parse: (raw: unknown) => unknown): Promise<bo
   for (const name of names)
     if (!newest.includes(dateOf(name)))
       await rm(join(dir, name), { force: true }).catch(() => undefined);
-  return good === false;
+  return unwanted(good);
 }
 
 export type ReadSource = 'primary' | 'backup' | 'tmp';
@@ -144,7 +154,14 @@ export interface ReadResult<T> {
   from: ReadSource;
 }
 
-export type JsonRead<T> = ({ state: 'ok' } & ReadResult<T>) | { state: 'missing' | 'unreadable' };
+/**
+ * `err`: a file couldn't be opened, so what is in it may be fine. With `ok`, what was read is
+ * from a file that comes after it, and may be older.
+ */
+export type JsonRead<T> =
+  | ({ state: 'ok'; err?: unknown } & ReadResult<T>)
+  | { state: 'missing' }
+  | { state: 'unreadable'; err?: unknown };
 
 /**
  * Read `<path>`, falling back to `<path>.bak` then `<path>.tmp`. Each candidate must parse as
@@ -154,6 +171,7 @@ export type JsonRead<T> = ({ state: 'ok' } & ReadResult<T>) | { state: 'missing'
  */
 export async function readJson<T>(path: string, parse: (raw: unknown) => T): Promise<JsonRead<T>> {
   let state: 'missing' | 'unreadable' = 'missing';
+  let notOpened: unknown;
   const candidates: [ReadSource, string][] = [
     ['primary', path],
     ['backup', bakPath(path)],
@@ -164,16 +182,19 @@ export async function readJson<T>(path: string, parse: (raw: unknown) => T): Pro
     try {
       text = await readFile(candidate, 'utf8');
     } catch (err) {
-      if (from !== 'tmp' && !isMissing(err)) state = 'unreadable';
+      if (from !== 'tmp' && !isMissing(err)) {
+        state = 'unreadable';
+        notOpened ??= err;
+      }
       continue;
     }
     try {
-      return { state: 'ok', value: parse(JSON.parse(text)), from };
+      return { state: 'ok', value: parse(JSON.parse(text)), from, err: notOpened };
     } catch {
       if (from !== 'tmp') state = 'unreadable';
     }
   }
-  return { state };
+  return state === 'missing' ? { state } : { state, err: notOpened };
 }
 
 /** The same for files that can be made again: null if there is none that will do. */

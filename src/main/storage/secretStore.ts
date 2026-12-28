@@ -36,6 +36,9 @@ export class SecretStore {
   private file: SecretsFile;
   /** Decrypted values, held in main-process memory only. */
   private plain = new Map<string, string>();
+  /** The file couldn't be read: it is tried once more before anything is written over it. */
+  private unread = false;
+  private rereading: Promise<unknown> | null = null;
 
   constructor(
     private readonly path: string,
@@ -47,6 +50,7 @@ export class SecretStore {
   /** `unreadable`: there were sign-ins, and they are lost. */
   async load(): Promise<'ok' | 'missing' | 'unreadable'> {
     const read = await readJson(this.path, (raw) => SecretsFile.parse(raw));
+    this.unread = read.state === 'unreadable' || (read.state === 'ok' && !!read.err);
     if (read.state !== 'ok') return read.state;
     const { mode } = this.cipher;
     const others = { ...read.value.others, [read.value.mode]: read.value.entries };
@@ -94,16 +98,24 @@ export class SecretStore {
     return found;
   }
 
+  private async readAgain(): Promise<void> {
+    if (this.unread) this.rereading ??= this.load();
+    await this.rereading;
+    this.unread = false;
+  }
+
   get(key: string): string | null {
     return this.plain.get(key) ?? null;
   }
 
   async set(key: string, secret: string): Promise<void> {
+    await this.readAgain();
     await this.keep(key, secret);
     await this.persist();
   }
 
   async delete(key: string): Promise<void> {
+    await this.readAgain();
     if (this.forget(key)) await this.persist();
   }
 

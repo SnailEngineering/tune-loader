@@ -25,7 +25,14 @@ export class PlaylistStore {
 
   /** An unreadable file counts as empty here. It is put by before anything is written over it. */
   async list(): Promise<StoredPlaylist[]> {
-    const read = await readJson(this.path, (raw) => File.parse(raw));
+    return this.playlistsIn(await this.read());
+  }
+
+  private read() {
+    return readJson(this.path, (raw) => File.parse(raw));
+  }
+
+  private playlistsIn(read: Awaited<ReturnType<PlaylistStore['read']>>): StoredPlaylist[] {
     if (read.state === 'ok') return read.value.playlists;
     if (read.state === 'unreadable' && !this.warned) {
       this.warned = true;
@@ -59,7 +66,11 @@ export class PlaylistStore {
 
   private change(fn: (all: StoredPlaylist[]) => void): Promise<void> {
     const run = this.writing.then(async () => {
-      const playlists = await this.list();
+      const read = await this.read();
+      // It may be fine the next time: better to try again than to write an older or empty list
+      // over it.
+      if (read.state !== 'missing' && read.err) throw read.err;
+      const playlists = this.playlistsIn(read);
       fn(playlists);
       await mkdir(dirname(this.path), { recursive: true });
       const keepUnreadable = (raw: unknown) => File.parse(raw);

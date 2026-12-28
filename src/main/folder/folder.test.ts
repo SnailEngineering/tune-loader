@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -85,6 +86,25 @@ describe('PlaylistStore', () => {
     expect((await store.list()).map((p) => p.name)).toEqual(['Mine']);
     const kept = readdirSync(base).find((n) => n.startsWith('playlists.unreadable-'))!;
     expect(readFileSync(join(base, kept), 'utf8')).toBe('precious');
+  });
+});
+
+describe('PlaylistStore, when the disk fails for a moment', () => {
+  // Root may read anything, and Windows has no such permissions.
+  const canLock = process.platform !== 'win32' && process.getuid?.() !== 0;
+  it.runIf(canLock)('never starts a new list over one that is fine', async () => {
+    const path = join(base, 'playlists.json');
+    const old = new PlaylistStore(path);
+    await old.create('One', ['a']);
+    await old.create('Two', ['a']);
+    const lock = (mode: number) => [path, `${path}.bak`].forEach((p) => chmodSync(p, mode));
+    lock(0o000);
+    // It can be read again right after the list was found unreadable.
+    const store = new PlaylistStore(path, () => lock(0o600));
+    await expect(store.create('Three', ['a'])).rejects.toThrow('EACCES');
+    lock(0o600);
+    await store.create('Three', ['a']);
+    expect((await store.list()).map((p) => p.name)).toEqual(['One', 'Two', 'Three']);
   });
 });
 

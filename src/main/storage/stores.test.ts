@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,6 +13,10 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
+
+/** Root may read anything, and Windows has no such permissions. */
+const canLock = process.platform !== 'win32' && process.getuid?.() !== 0;
+const lock = (paths: string[], mode = 0o000) => Promise.all(paths.map((p) => chmod(p, mode)));
 
 describe('SettingsStore', () => {
   it('starts from defaults and persists updates', async () => {
@@ -99,6 +103,39 @@ describe('SettingsStore', () => {
     expect(await readFile(join(dir, kept), 'utf8')).toBe('not json');
   });
 
+  it.runIf(canLock)('keeps the old ones if only the disk failed when it started', async () => {
+    const path = join(dir, 'settings.json');
+    const old = new SettingsStore(path);
+    for (const theme of ['light', 'dark'] as const)
+      await old.update((s) => void (s.ui.theme = theme));
+    const both = [path, `${path}.bak`];
+    const before = await readFile(path, 'utf8');
+    await lock(both);
+    const store = new SettingsStore(path);
+    expect((await store.load()).recoveredFrom).toBe('unreadable');
+    // By now it could be read again.
+    await lock(both, 0o600);
+    for (let i = 0; i < 3; i++) await store.update(() => undefined);
+    const kept = (await readdir(dir)).filter((n) => n.startsWith('settings.unreadable-')).sort();
+    expect(kept).toHaveLength(2);
+    expect(await readFile(join(dir, kept[1]!), 'utf8')).toBe(before);
+  });
+
+  it.runIf(canLock)('keeps the newest if the backup had to stand in for it', async () => {
+    const path = join(dir, 'settings.json');
+    const old = new SettingsStore(path);
+    for (const theme of ['light', 'dark'] as const)
+      await old.update((s) => void (s.ui.theme = theme));
+    const newest = await readFile(path, 'utf8');
+    await lock([path]);
+    const store = new SettingsStore(path);
+    expect((await store.load()).recoveredFrom).toBe('backup');
+    await lock([path], 0o600);
+    for (let i = 0; i < 2; i++) await store.update(() => undefined);
+    const kept = (await readdir(dir)).filter((n) => n.startsWith('settings.unreadable-')).sort();
+    expect(await readFile(join(dir, kept.at(-1)!), 'utf8')).toBe(newest);
+  });
+
   it('serializes concurrent writes', async () => {
     const s = new SettingsStore(join(dir, 'settings.json'));
     await s.load();
@@ -173,6 +210,22 @@ describe('SecretStore', () => {
     expect(store.get('ava')).toBe('token-a');
     expect(await readFile(path, 'utf8')).not.toContain(plain);
     expect((await opened(path, keychain)).store.get('ava')).toBe('token-a');
+  });
+
+  it.runIf(canLock)('tries an unreadable file once more before writing over it', async () => {
+    const path = join(dir, 'secrets.json');
+    const old = new SecretStore(path, plaintextCipher);
+    await old.set('ava', 'one');
+    await old.set('ben', 'two');
+    await lock([path]);
+    const store = new SecretStore(path, plaintextCipher);
+    expect(await store.load()).toBe('unreadable');
+    await lock([path], 0o600);
+    await Promise.all([store.set('ava', 'new'), store.set('cat', 'three')]);
+    const after = new SecretStore(path, plaintextCipher);
+    await after.load();
+    expect(['ava', 'ben', 'cat'].map((k) => after.get(k))).toEqual(['new', 'two', 'three']);
+    expect(await readdir(dir)).toEqual(['secrets.json']);
   });
 
   it('says when the file is unreadable, and never copies it', async () => {
