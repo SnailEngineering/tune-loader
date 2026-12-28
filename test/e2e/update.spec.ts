@@ -1,10 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { devCreds, launch, setUpKids } from './helpers';
-
-const creds = await devCreds();
-test.skip(!creds, 'needs `npm run dev:jellyfin`');
+import { launch } from './helpers';
 
 let server: Server;
 let url = '';
@@ -39,7 +37,15 @@ test('Grown-ups shows a newer release with the right download', async () => {
     env: { TUNE_LOADER_UPDATE_CHECK: '1', TUNE_LOADER_TEST_RELEASES_URL: url },
   });
   try {
-    await setUpKids(page, creds!);
+    // The first run is all for grown-ups; from then on the kids' screens have a quiet dot.
+    await page.getByRole('button', { name: /Folder/ }).click();
+    await page.getByLabel('Folder', { exact: true }).fill(resolve('test/fixtures/music'));
+    await page.getByRole('button', { name: 'Use this folder' }).click();
+    await page.getByLabel("Kid's name").fill('Ava');
+    await page.getByRole('button', { name: 'Add kid' }).click();
+    const dot = page.getByRole('img', { name: 'update ready' });
+    await expect(dot).toBeVisible();
+    await expect(page.getByText(/9\.9\.9/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Grown-ups' }).click();
     await expect(
       page.getByRole('status').filter({ hasText: 'Tune Loader 9.9.9 is out' }),
@@ -52,6 +58,10 @@ test('Grown-ups shows a newer release with the right download', async () => {
     }[process.platform as 'darwin' | 'linux' | 'win32'];
     // Not clicked: that would open the real browser.
     await expect(page.getByRole('button', { name: `Download ${file}` })).toBeVisible();
+    // A grown-up knows now.
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('button', { name: 'Grown-ups' })).toBeVisible();
+    await expect(dot).toHaveCount(0);
   } finally {
     await close();
   }

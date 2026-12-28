@@ -1,5 +1,6 @@
 import type { ProfileView } from '@shared/ipc';
 import { AVATARS } from '../api';
+import { GrownUpsButton } from '../components/GrownUpsButton';
 
 /** Temporary: until card detection (Phase 2) picks the kid from the inserted card. */
 export function PickKid({
@@ -36,9 +37,7 @@ export function PickKid({
           Back
         </button>
       </div>
-      <button className="link" onClick={onGrownUps}>
-        Grown-ups
-      </button>
+      <GrownUpsButton onClick={onGrownUps} />
     </main>
   );
 }

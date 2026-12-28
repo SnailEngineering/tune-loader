@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CardProblem, CardView, ProfileView } from '@shared/ipc';
 import { AVATARS, api, isAppError, kidMessage, unwrap } from '../api';
 import { canTakeOut, ignoredNote, kindOf, ownerOf } from '../cardChoice';
+import { GrownUpsButton } from '../components/GrownUpsButton';
 import { CardIcon, NoteIcon } from '../components/icons';
 import { count, size } from '../words';
 
@@ -37,9 +38,7 @@ export function Exits({ onLookAround, onGrownUps }: ExitProps) {
           Just look around
         </button>
       </div>
-      <button className="link" onClick={onGrownUps}>
-        Grown-ups
-      </button>
+      <GrownUpsButton onClick={onGrownUps} />
     </>
   );
 }

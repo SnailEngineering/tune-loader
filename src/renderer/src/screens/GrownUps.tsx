@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AppState, CardView, ParentStatusView, SourceView, UpdateView } from '@shared/ipc';
+import type { AppState, CardView, ParentStatusView, SourceView } from '@shared/ipc';
 import { SOURCE_NAMES, api, isAppError, parentMessage, unwrap } from '../api';
 import { Confirm } from '../components/Confirm';
 import { CardTools } from './CardTools';
@@ -9,6 +9,7 @@ import { KidBooks } from './KidBooks';
 import { KidSignIn } from './KidSignIn';
 import { PinSettings } from './PinPad';
 import { SettingsPage } from './SettingsPage';
+import { sawUpdate, useUpdate } from '../useUpdate';
 
 export function GrownUps({
   state,
@@ -25,8 +26,8 @@ export function GrownUps({
   onSource: (source?: SourceView) => void;
   onDone: () => void;
 }) {
-  const [update, setUpdate] = useState<UpdateView | null>(null);
-  useEffect(() => void api.updateStatus().then(setUpdate), []);
+  const update = useUpdate();
+  useEffect(() => sawUpdate(update), [update]);
   const [error, setError] = useState<string | null>(null);
   const [kidError, setKidError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);

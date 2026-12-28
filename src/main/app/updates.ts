@@ -82,6 +82,8 @@ export class UpdateWatcher {
     private readonly check: () => Promise<UpdateView | null>,
     private readonly log: (level: 'info' | 'warn', message: string) => void,
     private readonly openExternal: (url: string) => Promise<void>,
+    /** Tell the window: the check may finish long after it opened. */
+    private readonly onFound: (update: UpdateView) => void = () => {},
   ) {}
 
   start(intervalMs = 24 * 60 * 60 * 1000): void {
@@ -97,7 +99,10 @@ export class UpdateWatcher {
   async refresh(): Promise<UpdateView | null> {
     try {
       this.found = await this.check();
-      if (this.found) this.log('info', `update available: ${this.found.version}`);
+      if (this.found) {
+        this.log('info', `update available: ${this.found.version}`);
+        this.onFound(this.found);
+      }
     } catch (err) {
       this.log('warn', `update check failed: ${err instanceof Error ? err.message : String(err)}`);
     }

@@ -440,6 +440,7 @@ async function start(): Promise<void> {
       }),
     (level, message) => log[level](message),
     (url) => shell.openExternal(url),
+    (update) => send(PushChannels.updateFound, update),
   );
   // Packaged builds only (dev builds are always "0.0.1"); TUNE_LOADER_NO_UPDATE_CHECK=1 opts out.
   const checkUpdates =

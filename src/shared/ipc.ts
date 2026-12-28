@@ -285,6 +285,8 @@ export interface TuneLoaderApi {
   setParentPin(pin: string | null): Promise<Result<ParentStatusView>>;
   /** Newer release on GitHub, if any (checked at start and daily). */
   updateStatus(): Promise<UpdateView | null>;
+  /** One was found while the window was open. Returns an unsubscribe function. */
+  onUpdateFound(listener: (update: UpdateView) => void): () => void;
   /** Open that release's download in the browser. */
   openUpdate(): Promise<Result<null>>;
   /** Show the log file, for working out what went wrong (grown-ups only). */
@@ -493,9 +495,10 @@ export type SyncEvent =
 export const PushChannels = {
   cardsChanged: 'cards:changed',
   sync: 'sync:event',
+  updateFound: 'app:update-found',
 } as const;
 
-type InvokeApi = Omit<TuneLoaderApi, 'onCardsChanged' | 'onSyncEvent'>;
+type InvokeApi = Omit<TuneLoaderApi, 'onCardsChanged' | 'onSyncEvent' | 'onUpdateFound'>;
 
 /** IPC channel names, one per request/response `TuneLoaderApi` method. */
 export const IpcChannels = {

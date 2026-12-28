@@ -169,6 +169,14 @@ legend {
   cursor: pointer;
   margin-top: 2rem;
 }
+.dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-left: 0.4rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
 .choices {
   display: flex;
   flex-wrap: wrap;

@@ -95,6 +95,7 @@ describe('UpdateWatcher', () => {
   it('remembers the result, logs failures, and opens only github.com', async () => {
     const opened: string[] = [];
     const logs: string[] = [];
+    const found: string[] = [];
     let next: () => Promise<unknown> = async () => ({
       version: '0.2.0',
       pageUrl: 'https://github.com/o/r/releases/tag/v0.2.0',
@@ -105,8 +106,10 @@ describe('UpdateWatcher', () => {
       () => next() as never,
       (l, m) => logs.push(`${l} ${m}`),
       async (u) => void opened.push(u),
+      (u) => found.push(u.version),
     );
     await w.refresh();
+    expect(found).toEqual(['0.2.0']);
     expect(w.status()?.version).toBe('0.2.0');
     await w.open();
     expect(opened).toEqual(['https://github.com/o/r/releases/tag/v0.2.0']);
