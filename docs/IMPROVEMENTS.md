@@ -94,6 +94,9 @@ Findings from a full review of the app, and where each one stands.
   app in front, on a Mac (installed app), Windows and the Pi: is there a notification, and does the
   icon show progress? The Mac app isn't signed, so there it may only bounce in the Dock.
 - **N11: pull a real card while it says "Getting ready…"**, and put it back: loading should carry on.
+- **N21: two kids as the same Plex person has not been tried with plex.tv.** Add both, then check
+  that the first can still load music. If not, refuse it as for Jellyfin.
+- **N19: follow the forgotten-PIN steps once on Windows and on the Pi** (docs/INSTALL.md).
 
 ## Needs the owner
 
@@ -130,19 +133,20 @@ Findings from a fresh look on 2026-12-28, worked through in this order.
 | N13 | Some errors had no words of their own                     | done   |
 | N14 | The progress bar had no name for screen readers           | done   |
 | N27 | Opening the window just as it closed could fail           | done   |
-| N29 | A file that couldn't be checked counted as taken off      | to do  |
-| N30 | Songs loaded before a pull could go uncounted             | to do  |
+| N29 | A file that couldn't be checked counted as taken off      | done   |
+| N30 | Songs loaded before a pull could go uncounted             | done   |
 
 ### Grown-ups and PIN
 
 | ID  | Finding                                        | Status |
 | --- | ---------------------------------------------- | ------ |
-| N17 | Grown-ups stayed unlocked after adding a kid   | to do  |
-| N18 | When the unlock ran out, actions just failed   | to do  |
-| N19 | No documented way back from a forgotten PIN    | to do  |
-| N20 | Nothing suggested setting a PIN                | to do  |
-| N21 | Two kids could be given the same account       | to do  |
-| N22 | The update notice showed only inside Grown-ups | to do  |
+| N17 | Grown-ups stayed unlocked after adding a kid   | done   |
+| N18 | When the unlock ran out, actions just failed   | done   |
+| N19 | No documented way back from a forgotten PIN    | done   |
+| N20 | Nothing suggested setting a PIN                | done   |
+| N21 | Two kids could be given the same account       | done   |
+| N22 | The update notice showed only inside Grown-ups | done   |
+| N31 | The first kid's account warning could vanish   | done   |
 
 ### Fresh music and playing
 
