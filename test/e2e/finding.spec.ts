@@ -42,6 +42,13 @@ const tile = (page: Page, name: string) =>
   page.locator('.tile').filter({ has: page.locator(`.tile__title:text-is("${name}")`) });
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
 const top = async (what: Locator) => (await what.boundingBox())!.y;
+/** Tiles take their real height a frame after they show: let that pass before measuring. */
+const settled = (page: Page) =>
+  page.evaluate(`new Promise((done) => {
+    let frames = 12;
+    const next = () => (frames-- ? requestAnimationFrame(next) : done());
+    next();
+  })`);
 const scrolled = (page: Page) => page.evaluate('window.scrollY');
 
 /** Below the header and above the window's end. */
@@ -265,6 +272,7 @@ test('what the server answers late goes underneath', async () => {
     await page.getByLabel('Search', { exact: true }).fill('friends');
     const artist = tile(page, 'Friends');
     await expect(artist).toBeVisible();
+    await settled(page);
     await expect(tile(page, 'Only On The Server')).toHaveCount(0);
     const before = await top(artist);
     await expect(tile(page, 'Only On The Server')).toBeVisible();
