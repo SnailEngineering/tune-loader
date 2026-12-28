@@ -39,6 +39,39 @@ describe('SettingsStore', () => {
     expect(s.get()).toEqual({ ...defaultSettings(), deviceId: s.get().deviceId });
   });
 
+  it('forgets the PIN as docs/INSTALL.md says, and survives a slip while doing it', async () => {
+    const path = join(dir, 'settings.json');
+    const a = new SettingsStore(path);
+    await a.load();
+    const pin = {
+      algo: 'scrypt' as const,
+      salt: 'c2FsdA==',
+      hash: 'aGFzaA==',
+      N: 16384,
+      r: 8,
+      p: 1,
+    };
+    await a.update((s) => {
+      s.pin = pin;
+    });
+    await a.update((s) => {
+      s.profiles.push({ id: 'p1', name: 'Kid A', avatar: 'fox', color: '#FF7A00' });
+    });
+    await a.update((s) => {
+      s.ui.theme = 'dark';
+    });
+    const text = await readFile(path, 'utf8');
+    const read = async () => (await new SettingsStore(path).load()).settings;
+    const edited = text.replace(/"pin": \{[^}]*\}/, '"pin": null');
+    expect(edited).toContain('"pin": null,\n');
+
+    await writeFile(path, edited);
+    expect(await read()).toEqual({ ...a.get(), pin: null });
+    // The comma went too: the app goes on with the copy it made itself, PIN and all.
+    await writeFile(path, edited.replace('"pin": null,', '"pin": null'));
+    expect(await read()).toMatchObject({ pin, profiles: [{ name: 'Kid A' }] });
+  });
+
   it('falls back to defaults on garbage', async () => {
     const path = join(dir, 'settings.json');
     await writeFile(path, 'not json');

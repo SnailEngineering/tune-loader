@@ -361,7 +361,7 @@ Write-confinement rules:
 8. **Offline server:** a banner "Can't reach the music computer. You can still look and take songs off." Adding is disabled.
 
 ### 4.3 Parent / admin mode
-- **Entry:** long-press (3 s) a small gear icon in a corner, then a 4 to 6 digit PIN on a big keypad. The PIN is created on first run and stored as an scrypt hash. Five wrong attempts trigger a 60 s cooldown. Recovery is to delete `settings.json`, which is documented.
+- **Entry:** long-press (3 s) a small gear icon in a corner, then a 4 to 6 digit PIN on a big keypad. The PIN is created on first run and stored as an scrypt hash. Five wrong attempts trigger a 60 s cooldown. Recovery is to set `pin` to `null` in `settings.json` (docs/INSTALL.md); deleting the file would also lose every kid and source.
 - **First-run wizard** (parent): Welcome → Create PIN → Find server (discovered list plus manual URL; cert trust prompt for self-signed) → Sign in (Quick Connect code shown large, or username/password) → Policy check (download and transcode allowed?) → Pick music libraries → Create kid profiles (name, avatar from a bundled set, color) → Player settings (pick a preset, see §5.3) → Done.
 - **Sections:**
   - **Server:** URL, re-login, test connection, server version, refresh library now.

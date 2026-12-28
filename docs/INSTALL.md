@@ -99,6 +99,44 @@ While a card loads you can use other apps: Tune Loader's icon shows how far it i
 says when it is done. On a Mac you can even close the window. The Mac app isn't signed, so macOS may
 not show the notification; the Dock icon bounces instead.
 
+## If you forget the grown-ups PIN
+
+The PIN can't be looked up, only taken out. Kids, music sources, sign-ins and cards all stay.
+
+1. **Quit Tune Loader.** On a Mac use Tune Loader → **Quit** (⌘Q): closing the window isn't enough.
+   Edited while it runs, the file is written over.
+2. **Open the settings folder:**
+   - **Mac:** in Finder, Go → **Go to Folder…**, and type `~/Library/Application Support/Tune Loader`.
+   - **Windows:** press Windows+R and type `%APPDATA%\Tune Loader`.
+   - **Linux and Raspberry Pi:** in the Files app press Ctrl+L and type `~/.config/Tune Loader`.
+3. **Copy `settings.json`** to your desktop, in case something goes wrong. (Windows may show it as
+   just `settings`. Leave `settings.json.bak` alone.)
+4. **Open `settings.json` in a plain text editor:** TextEdit, Notepad or Text Editor. Find the part
+   that looks like this:
+
+   ```json
+   "pin": {
+     "algo": "scrypt",
+     "salt": "…",
+     "hash": "…",
+     "N": 16384,
+     "r": 8,
+     "p": 1
+   },
+   ```
+
+   Replace all of it with this one line, comma included, and save:
+
+   ```json
+   "pin": null,
+   ```
+
+5. **Start Tune Loader.** Grown-ups opens without a PIN, and offers to set a new one.
+
+If it still asks for the old PIN, or kids or music are missing, there was a slip in the edit and Tune
+Loader went on without that file. Quit it, put your copy from step 3 back in the folder, and do step 4
+again.
+
 ## Where things are
 
 |                   | Mac                                         | Linux / Pi              | Windows                 |

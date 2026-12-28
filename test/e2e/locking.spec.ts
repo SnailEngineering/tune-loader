@@ -1,4 +1,6 @@
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { TuneLoaderApi } from '../../src/shared/ipc';
 import { closeWindow, launch, openAgain } from './helpers';
@@ -130,6 +132,23 @@ test('when the unlock runs out, the PIN is asked for and the form carries on', a
     await press(page, 'Grown-ups');
     await type(page, '1357');
     await expect(page.getByRole('heading', { name: 'Kids' })).toBeVisible();
+  } finally {
+    await close();
+  }
+});
+
+test('a forgotten PIN is taken out of the settings file, as docs/INSTALL.md says', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'tune-loader-e2e-'));
+  const first = await launch({ userData, keep: true });
+  await withPin(first.page).finally(first.close);
+  const file = join(userData, 'settings.json');
+  const text = readFileSync(file, 'utf8');
+  writeFileSync(file, text.replace(/"pin": \{[^}]*\}/, '"pin": null'));
+  const { page, close } = await launch({ userData });
+  try {
+    await press(page, 'Grown-ups');
+    await expect(page.getByText('No PIN yet')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Ava' })).toBeVisible();
   } finally {
     await close();
   }
